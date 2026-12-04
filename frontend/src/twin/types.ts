@@ -110,7 +110,7 @@ export interface Fault {
   label: string;
   severity: Severity;
   t: number;
-  source: "local" | "backend" | "player";       // player = caused by an operator mistake (trips the line interlock)
+  source: "local" | "backend" | "player" | "ai"; // player = operator mistake (trips the line interlock), ai = twin early warning
   acknowledged: boolean;
 }
 

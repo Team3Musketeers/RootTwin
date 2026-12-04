@@ -1,9 +1,11 @@
 // Generic renderer: any MachineDef -> kinematic CAD part tree with live motion, staggered exploded view, X-ray cutaway,
-// isolation ghosting, selection/hover highlight, emissive crimson faulty parts, CAD axis guides, leader-line callouts, beacon.
+// isolation ghosting, selection/hover highlight, emissive crimson faulty parts, CAD axis guides, leader-line callouts, beacon,
+// and the maintenance-game overrides: repair-bench poses, thermal-camera colours, hint glows, faults hidden until diagnosed.
 import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
+import { heatColor, partTemp } from "../twin/diagnostics";
 import { explodeProgress } from "../twin/explode";
 import type { MachineDef, Part } from "../twin/types";
 import { geometryFor } from "./cad";
@@ -15,6 +17,7 @@ import { useAssetAvailable } from "./assetLoader";
 import { GlbMachine } from "./GlbMachine";
 import { hostedBy, ROBOT_MODELS, useRobotMeshes } from "./robotMeshes";
 import { glbKey, useGlbParts, useModelUrl } from "./models";
+import { fx, now } from "./fx";
 
 const noRaycast = () => undefined;              // ghosted machines are not clickable
 const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
@@ -37,6 +40,9 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
   const leader = useRef<any>(null);
   const label = useRef<HTMLDivElement>(null);
   const ring = useRef<THREE.Mesh>(null);
+  const mesh = useRef<THREE.Mesh>(null);
+  const heat = useRef({ temp: 22, at: -1 });
+  const rest = useMemo(() => new THREE.Vector3(), []);                          // mounted position (parent frame) for the bench
   const real = glb?.get(glbKey(p.id));
   const hidden = real === null;
   const geometry = useMemo(() => real ?? geometryFor(p.geo), [p.geo, real]);   // real CAD mesh when provided
@@ -47,6 +53,9 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
     return m;
   }, [p.mat, p.color, vcol]);
   useEffect(() => () => mat.dispose(), [mat]);
+  const pbr = useMemo(() => ({ metalness: mat.metalness, roughness: mat.roughness, env: mat.envMapIntensity }), [mat]);
+  useEffect(() => { fx.rest.set(p.id, rest); return () => { fx.rest.delete(p.id); }; }, [p.id, rest]);
+  useEffect(() => { if (hidden) fx.inside.add(p.id); else fx.inside.delete(p.id); }, [p.id, hidden]);
   useEffect(() => { if (group.current) objects.set(p.id, group.current); return () => { objects.delete(p.id); }; }, [p.id]);
   const mine = v.machine === def.id;
   const isolatedOther = v.mode !== "factory" && v.machine !== null && !mine;
@@ -64,15 +73,47 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
     const m = p.motion?.(rt, v.sim.t) ?? {};
     const e = explodeProgress(explodeRef.current, p.explodeOrder, maxOrder);
     const pos = m.pos ?? p.pos;
-    g.position.set(pos[0] + p.explodeVector[0] * e, pos[1] + p.explodeVector[1] * e, pos[2] + p.explodeVector[2] * e);
+    rest.set(pos[0], pos[1], pos[2]);
+    const pose = fx.pose.get(p.id);                       // on the repair bench: flying / lying on the cart (world space)
+    if (pose && g.parent) {
+      g.parent.updateWorldMatrix(true, false);
+      g.position.copy(g.parent.worldToLocal(tmpV.copy(pose.pos)));
+      g.scale.setScalar(pose.scale);
+    } else {
+      g.position.set(pos[0] + p.explodeVector[0] * e, pos[1] + p.explodeVector[1] * e, pos[2] + p.explodeVector[2] * e);
+      if (g.scale.x !== 1) g.scale.setScalar(1);
+    }
     const r = m.rot ?? p.rot ?? [0, 0, 0];
     g.rotation.set(r[0], r[1], r[2]);
-    // --- material state: fault > selection > X-ray > ghost > base
-    const fault = v.sim.partFault(p.id) ?? (glb ? hostedBy.get(p.id)?.map((h) => v.sim.partFault(h)).find(Boolean) : undefined);
+    // --- material state: thermal > fault > glow > selection > X-ray > ghost > base
+    const thermal = v.thermal && mine;
+    const shown = !hidden || thermal || fx.show.has(p.id);  // parts inside a real casting appear on the bench / thermal view
+    if (mesh.current && mesh.current.visible !== shown) mesh.current.visible = shown;
+    // during a shift a fault is only drawn once diagnosed; a freshly fitted part is healthy
+    const fault = fx.fresh.has(p.id) ? undefined
+      : v.sim.shownFault(p.id) ?? (glb ? hostedBy.get(p.id)?.map((h) => v.sim.shownFault(h)).find(Boolean) : undefined);
     const sel = v.part === p.id, hov = v.hoverPart === p.id;
+    const gw = fx.glow.get(p.id), t = now();
+    if (gw && gw.until <= t) fx.glow.delete(p.id);
+    const glowing = !!gw && gw.until > t && (!gw.blink || Math.sin(t * 20) > -0.2);
     let opacity = base.opacity, transparent = base.transparent;
-    if (vcol && mat.vertexColors === !!fault) { mat.vertexColors = !fault; mat.needsUpdate = true; }   // pure crimson on painted castings
-    if (fault) {
+    const flat = thermal || !!fault;
+    if (vcol && mat.vertexColors === flat) { mat.vertexColors = !flat; mat.needsUpdate = true; }   // pure colour on painted castings
+    if (thermal !== (mat.metalness !== pbr.metalness || mat.roughness !== pbr.roughness)) {   // thermal: matte, no reflections
+      mat.metalness = thermal ? 0 : pbr.metalness; mat.roughness = thermal ? 1 : pbr.roughness; mat.envMapIntensity = thermal ? 0.15 : pbr.env;
+    }
+    if (thermal) {
+      const h = heat.current;
+      if (clock.elapsedTime - h.at > 0.25) {             // the camera refreshes a few times a second, values ease in
+        const target = partTemp(v.sim, p);
+        h.temp = h.at < 0 ? target : h.temp + (target - h.temp) * 0.5; h.at = clock.elapsedTime;
+      }
+      const [r, gg, b] = heatColor(h.temp);
+      mat.color.setRGB(r, gg, b, THREE.SRGBColorSpace);
+      mat.emissive.copy(mat.color);
+      mat.emissiveIntensity = 0.55 + Math.max(0, (h.temp - 70) / 30) * 1.4;   // hot spots bloom
+      if (p.housing) { opacity = 0.14; transparent = true; } else { opacity = 1; transparent = false; }
+    } else if (fault) {
       const pulse = 0.55 + 0.45 * Math.sin(clock.elapsedTime * 7);
       mat.color.copy(fault.severity === "critical" ? CRIMSON : AMBER);
       mat.emissive.copy(fault.severity === "critical" ? CRIMSON : AMBER);
@@ -80,11 +121,12 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
       opacity = 1; transparent = false;
     } else {
       mat.color.copy(base.color);
-      if (sel || hov) { mat.emissive.copy(CYAN); mat.emissiveIntensity = sel ? 0.55 : 0.25; }
+      if (glowing) { mat.color.lerp(gw!.color, 0.35); mat.emissive.copy(gw!.color); mat.emissiveIntensity = 1.6; }
+      else if (sel || hov) { mat.emissive.copy(CYAN); mat.emissiveIntensity = sel ? 0.55 : 0.25; }
       else { mat.emissive.copy(base.emissive); mat.emissiveIntensity = base.emissiveIntensity; }
-      if (v.xray && p.housing && (mine || v.mode === "factory")) { mat.color.copy(XRAY); opacity = 0.12; transparent = true; }
+      if (!glowing && !pose && v.xray && p.housing && (mine || v.mode === "factory")) { mat.color.copy(XRAY); opacity = 0.12; transparent = true; }
       if (isolatedOther) { opacity = Math.min(opacity, v.sim.line.ghost); transparent = true; }
-      else if (v.mode !== "factory" && mine && v.part && !sel && !isEmissivePreset(p.mat)) {
+      else if (!glowing && !pose && v.mode !== "factory" && mine && v.part && !sel && !isEmissivePreset(p.mat)) {
         mat.color.lerp(GHOST, 0.75);                      // desaturate context parts so only the selected / faulty part carries colour
         opacity = Math.min(opacity, 0.3); transparent = true;
       }
@@ -100,7 +142,7 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
     }
     // target ring around a faulted part: always faces the camera, drawn through housings, pulses
     if (ring.current) {
-      const r = ring.current, on = !!fault && !isolatedOther && !hidden;
+      const r = ring.current, on = !!fault && !isolatedOther && shown && !thermal && !pose;
       r.visible = on;
       if (on) {
         g.getWorldQuaternion(tmpQ).invert();
@@ -110,7 +152,7 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
       }
     }
     // callouts: only hovered / selected / faulted parts (all of them with the "All labels" toggle), never under the HUD
-    let showLabel = mine && (sel || hov || !!fault || (v.labels && explodeRef.current > 0.25));
+    let showLabel = mine && shown && !pose && (sel || hov || !!fault || (v.labels && explodeRef.current > 0.25));
     if (showLabel) showLabel = labelVisible(g.localToWorld(tmpV.copy(labelOffset)), camera, gl.domElement);
     if (leader.current) leader.current.visible = showLabel;
     if (label.current) {
@@ -122,23 +164,24 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
   const onClick = (ev: ThreeEvent<MouseEvent>) => {
     ev.stopPropagation();
     if (isolatedOther) return;
+    if (v.pick?.(p.id, def.id)) return;                  // game tools first: repair bench, find-the-part quiz, probes
     if (mine && v.mode !== "factory") v.selectPart(p.id); else v.selectMachine(def.id);
   };
   return (
     <>
       <group ref={group}>
-        <mesh visible={!hidden} geometry={geometry} material={mat} position={p.meshPos} rotation={p.meshRot} castShadow={!isEmissivePreset(p.mat) && p.mat !== "glass"} receiveShadow
+        <mesh ref={mesh} visible={!hidden} geometry={geometry} material={mat} position={p.meshPos} rotation={p.meshRot} castShadow={!isEmissivePreset(p.mat) && p.mat !== "glass"} receiveShadow
               onClick={onClick} onDoubleClick={(ev) => { ev.stopPropagation(); if (!isolatedOther) v.isolate(def.id); }}
               onPointerOver={(ev) => { ev.stopPropagation(); if (!isolatedOther) { v.hover(p.id); document.body.style.cursor = "pointer"; } }}
               onPointerOut={() => { v.hover(null); document.body.style.cursor = ""; }}
               raycast={isolatedOther ? noRaycast : THREE.Mesh.prototype.raycast} />
-        <mesh ref={ring} visible={false} renderOrder={20}>
+        <mesh ref={ring} visible={false} renderOrder={20} userData={{ helper: true }}>
           <torusGeometry args={[ringR, ringR * 0.04, 8, 48]} />
           <meshBasicMaterial transparent opacity={0.9} depthTest={false} toneMapped={false} />
         </mesh>
         {mine && (
           <>
-            <Line ref={leader} points={[[0, 0, 0], labelOffset.toArray() as [number, number, number]]} color="#8a94a6" lineWidth={0.75} transparent opacity={0.8} visible={false} />
+            <Line ref={leader} points={[[0, 0, 0], labelOffset.toArray() as [number, number, number]]} color="#8a94a6" lineWidth={0.75} transparent opacity={0.8} visible={false} userData={{ helper: true }} />
             <Html position={labelOffset.toArray() as [number, number, number]} zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
               <div ref={label} style={{ display: "none" }} className="-translate-y-1/2 whitespace-nowrap border-l-2 rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-[10px] text-[#e6eaf0] shadow-sm backdrop-blur">
                 <span style={{ fontFamily: "var(--font-mono)", color: "#8a94a6" }}>{p.partNumber}</span> {p.name}

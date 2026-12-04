@@ -1,5 +1,5 @@
 // The 3D canvas: environment & lights, hall, machines, flow, camera rig with smooth fly-to / fit, bloom for beacons.
-import { Suspense } from "react";
+import { Component, Suspense, type ReactNode } from "react";
 import { advance, Canvas, useFrame } from "@react-three/fiber";
 import { CameraControls, ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
@@ -7,11 +7,14 @@ import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import { MACHINES } from "../twin/registry";
 import { objects, ViewContext, type ViewState } from "./context";
+import { partBox } from "./fx";
 import { Flow } from "./Flow";
 import { Hall } from "./Hall";
 import { ControlStation } from "./ControlStation";
 import { MachineView } from "./MachineView";
+import { Probes } from "./Probes";
 import { Props } from "./Props";
+import { RepairBench } from "./RepairBench";
 import { Workers } from "./Worker";
 
 export type CameraPreset = "overview" | "logistics" | "machining" | "assembly" | "packaging" | "control";
@@ -24,22 +27,70 @@ export const CAMERA_PRESETS: Record<CameraPreset, { label: string; pos: [number,
   control: { label: "Electrical & control", pos: [2.5, 2.3, -8.6], target: [0, 1.3, -13] },   // below the catwalk
 };
 
-/** Imperative camera API used by the HUD (presets, fly to machine/part, reset). */
+/** Camera directions for a machine, in its own frame (+z = operator side). */
+export type ViewDir = "34" | "top" | "front" | "side";
+const DIRS: Record<ViewDir | "bench", THREE.Vector3> = {
+  "34": new THREE.Vector3(0.75, 0.62, 0.9), top: new THREE.Vector3(0, 1, 0.12), front: new THREE.Vector3(0, 0.32, 1), side: new THREE.Vector3(1, 0.32, 0),
+  bench: new THREE.Vector3(0.3, 0.68, 1),                    // repair bench: from the operator side, the cart in the foreground
+};
+const yawQ = (o: THREE.Object3D) => {
+  const q = o.getWorldQuaternion(new THREE.Quaternion());
+  return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), new THREE.Euler().setFromQuaternion(q, "YXZ").y);
+};
+
+/** Imperative camera API used by the HUD (presets, fly to machine/part, views, turntable, reset). */
 export const cameraApi = {
   controls: null as CameraControls | null,
+  spin: false,                                   // turntable: slow orbit around the target until the user grabs the camera
   preset(p: CameraPreset) { const c = CAMERA_PRESETS[p]; this.controls?.setLookAt(...c.pos, ...c.target, true); },
   fit(id: string, padding = 1.2) {
     const o = objects.get(id);
     if (!o || !this.controls) return;
-    const box = new THREE.Box3().setFromObject(o);
+    const box = partBox(o);
     if (box.isEmpty()) return;
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const dist = Math.max(size.x, size.y, size.z) * 1.6 * padding + 1.2;
     this.controls.setLookAt(center.x + dist * 0.75, center.y + dist * 0.55, center.z + dist * 0.9, center.x, center.y, center.z, true);
   },
+  /** Frame a box from a direction (world), far enough for the whole box to fit the 40 deg view. */
+  frameBox(box: THREE.Box3, dir: THREE.Vector3 = DIRS["34"], pad = 1.1) {
+    if (!this.controls || box.isEmpty()) return;
+    const c = box.getCenter(new THREE.Vector3()), r = box.getBoundingSphere(new THREE.Sphere()).radius;
+    const eye = dir.clone().normalize().multiplyScalar((r / Math.sin((20 * Math.PI) / 180)) * pad).add(c);
+    eye.y = Math.max(eye.y, 0.6);
+    this.controls.setLookAt(eye.x, eye.y, eye.z, c.x, c.y, c.z, true);
+  },
+  /** Machine seen from a standard view (3/4, top, front, side), relative to the machine's own orientation; `extra`
+   *  widens the framing (the repair cart). */
+  view(id: string, kind: ViewDir | "bench", extra?: THREE.Box3) {
+    const o = objects.get(id);
+    if (!o) return;
+    const box = partBox(o);
+    if (extra) box.union(extra);
+    this.frameBox(box, DIRS[kind].clone().applyQuaternion(yawQ(o)), kind === "34" ? 0.95 : kind === "bench" ? 0.8 : 0.9);
+  },
 };
+const grabbed = new WeakSet<CameraControls>();
+function bindControls(c: CameraControls | null) {        // stable ref callback: one listener per controls instance
+  cameraApi.controls = c;
+  if (c && !grabbed.has(c)) { grabbed.add(c); c.addEventListener("controlstart", () => { cameraApi.spin = false; }); }
+}
 
-if (import.meta.env.DEV) Object.assign(window, { __advance: advance, __objects: objects });   // dev-only: render frames from the console
+function Spinner() {
+  useFrame((_, dt) => { if (cameraApi.spin && cameraApi.controls) void cameraApi.controls.rotate(Math.min(dt, 0.05) * 0.32, 0, true); });
+  return null;
+}
+
+if (import.meta.env.DEV) Object.assign(window, { __advance: advance, __objects: objects, __camera: cameraApi });   // dev-only: render frames / drive the camera from the console
+
+/** Post-processing is optional: if it fails (lost WebGL context, old GPU) the scene renders without it instead of
+ *  taking the whole app down. */
+class Optional extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.warn("Post-processing disabled:", e); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 function Ticker({ v }: { v: ViewState }) {
   useFrame((_, dt) => v.sim.tick(Math.min(dt, 0.1)));     // the render loop drives the simulation
@@ -76,9 +127,12 @@ export function TwinCanvas({ view }: { view: ViewState }) {
         <Workers />
         <Props />
         <Flow />
+        <RepairBench />
+        <Probes />
         <Ticker v={view} />
-        <CameraControls ref={(c) => { cameraApi.controls = c; }} maxPolarAngle={Math.PI / 2.05} minDistance={1.5} maxDistance={120} smoothTime={0.45} />
-        {view.quality && (
+        <Spinner />
+        <CameraControls ref={bindControls} maxPolarAngle={Math.PI / 2.05} minDistance={1.5} maxDistance={120} smoothTime={0.45} />
+        {view.quality && (<Optional>
           <EffectComposer multisampling={0} enableNormalPass={false}>
             <N8AO aoRadius={1.1} distanceFalloff={0.8} intensity={3} quality="medium" halfRes />
             {/* threshold 1: only HDR emissives (LEDs, laser beams, crimson faults, arcs) bloom */}
@@ -86,7 +140,7 @@ export function TwinCanvas({ view }: { view: ViewState }) {
             <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
             <SMAA />
           </EffectComposer>
-        )}
+        </Optional>)}
       </ViewContext.Provider>
     </Canvas>
   );

@@ -23,7 +23,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     <div role="group" aria-label={label} className="flex h-7 overflow-hidden rounded-[4px] border border-hmi-line bg-hmi-panel">
       {options.map(([v, l, disabled]) => (
         <button key={v} onClick={() => onChange(v)} disabled={disabled} aria-pressed={value === v}
-                className={`px-2.5 text-[11px] transition-colors disabled:opacity-35 ${value === v ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:text-hmi-text"}`}>{l}</button>
+                className={`whitespace-nowrap px-2.5 text-[11px] transition-colors disabled:opacity-35 ${value === v ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:text-hmi-text"}`}>{l}</button>
       ))}
     </div>
   );
@@ -36,7 +36,7 @@ export function Dot({ level }: { level: "critical" | "warning" | "ok" | "off" })
 
 /** Health of a machine (or a set of parts) for the status dots that bubble up the tree. */
 export function levelOf(sim: TwinSim, machineIds: string[], partIds?: string[]): "critical" | "warning" | "ok" | "off" {
-  const fs = sim.faults.filter((f) => machineIds.includes(f.machineId) && (!partIds || partIds.includes(f.partId)));
+  const fs = sim.faults.filter((f) => machineIds.includes(f.machineId) && (!partIds || (partIds.includes(f.partId) && sim.game.revealed(f))));   // sub-assembly dots never give an undiagnosed part away
   if (fs.some((f) => f.severity === "critical")) return "critical";
   if (fs.length) return "warning";
   if (!partIds && machineIds.every((id) => sim.rt[id].status !== "RUN")) return "off";

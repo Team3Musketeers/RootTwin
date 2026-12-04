@@ -1,5 +1,6 @@
-// Right inspector drawer: Controls (line or machine), Exploded / BOM, I/O, Faults; component engineering card. ISA-101 styling.
-import { useState } from "react";
+// Right inspector drawer: Jobs (maintenance game), Controls (line or machine), Exploded / BOM, I/O, Faults; component
+// engineering card. ISA-101 styling. During a shift a fault's part is only named once it has been diagnosed.
+import { useState, type ReactNode } from "react";
 import { api, type BackendEvent } from "../api";
 import type { Action } from "../services/floor";
 import { liveComponents } from "../services/productionBridge";
@@ -9,7 +10,7 @@ import type { TwinSim } from "../twin/sim";
 import type { Fault, MachineRuntime, Part } from "../twin/types";
 import { Btn, Dot, GuardedEstop, ValueControl } from "./common";
 
-export type Tab = "controls" | "exploded" | "io" | "diagnostics";
+export type Tab = "jobs" | "controls" | "exploded" | "io" | "diagnostics";
 
 function defaultTelemetry(p: Part, rt: MachineRuntime, fault?: Fault): Record<string, string> {
   const hot = fault ? 1 : 0;
@@ -26,12 +27,13 @@ function defaultTelemetry(p: Part, rt: MachineRuntime, fault?: Fault): Record<st
 const H = ({ children }: { children: React.ReactNode }) => <h4 className="mb-1 mt-1 text-[10px] font-semibold uppercase tracking-wider text-hmi-dim">{children}</h4>;
 const Row = ({ k, v, mono = true }: { k: string; v: React.ReactNode; mono?: boolean }) => (
   <div className="flex justify-between gap-3 py-[2px]"><span className="text-hmi-muted">{k}</span><span className={`${mono ? "num" : ""} text-right text-hmi-text`}>{v}</span></div>);
-const repairLabel = (sim: TwinSim, f: Fault) => (sim.repairs[f.id] ? `Repairing ${sim.repairs[f.id].left.toFixed(1)} s` : "Repair");
+const repairLeft = (sim: TwinSim, f: Fault) => { const r = sim.repairs[f.id]; return !r ? "" : Number.isFinite(r.left) ? `${r.left.toFixed(1)} s` : "on the bench"; };
+const repairLabel = (sim: TwinSim, f: Fault) => (sim.repairs[f.id] ? `Repairing ${repairLeft(sim, f)}` : "Repair");
 
 export function PartCard({ sim, part, onLocate, onRepair, onInject, onClear }: { sim: TwinSim; part: Part; onLocate: () => void; onRepair?: (f: Fault) => void;
   onInject?: (machineId: string, code: string) => void; onClear?: (f: Fault) => void }) {
   const m = Object.values(MACHINE).find((x) => allParts(x).includes(part))!;
-  const rt = sim.rt[m.id], fault = sim.partFault(part.id);
+  const rt = sim.rt[m.id], fault = sim.shownFault(part.id);
   const live = liveComponents.get(part.id);             // backend component telemetry wins when connected
   const tele = live
     ? Object.fromEntries(Object.entries(live.channels).map(([k, c]) => [k.replace(/_/g, " "), `${c.value.toFixed(2)} ${c.unit}`]))
@@ -84,6 +86,7 @@ interface Props {
   onInject: (machineId: string, code: string) => void; onClear: (f: Fault) => void; animateAssembly: () => void; reset: () => void;
   act: (a: Action) => void; me: string; onRepair: (f: Fault) => void; onClaim: (machineId: string) => void;
   alarms: BackendEvent[]; onMachine: (machineId: string) => void;
+  jobs: ReactNode; jobCount: number;
 }
 
 /** Compact command bar: neutral icon + label buttons, colour only on the button's state meaning. */
@@ -194,7 +197,7 @@ function Exploded(p: Props) {
           ...s.parts.map((x) => (
             <tr key={x.id} onClick={() => p.onPart(x.id)} className={`cursor-pointer border-t border-hmi-line/50 ${p.part === x.id ? "bg-sel/15" : "hover:bg-white/[.04]"}`}>
               <td className="num py-[3px] text-hmi-dim">{x.partNumber}</td>
-              <td className="py-[3px]"><span className="flex items-center gap-1.5">{p.sim.partFault(x.id) && <Dot level={p.sim.partFault(x.id)!.severity} />}<span className={p.sim.partFault(x.id) ? "text-alarm" : ""}>{x.name}</span></span></td>
+              <td className="py-[3px]"><span className="flex items-center gap-1.5">{p.sim.shownFault(x.id) && <Dot level={p.sim.shownFault(x.id)!.severity} />}<span className={p.sim.shownFault(x.id) ? "text-alarm" : ""}>{x.name}</span></span></td>
               <td className="text-hmi-dim">{x.category.slice(0, 4)}</td>
             </tr>)),
         ])}</tbody>
@@ -249,12 +252,13 @@ function Diagnostics(p: Props) {
           <div key={f.id} className={`mb-1.5 rounded-[4px] border border-hmi-line p-2 ${f.severity === "critical" ? "shadow-[inset_3px_0_0_var(--color-alarm)]" : "shadow-[inset_3px_0_0_var(--color-warn)]"} ${f.acknowledged ? "opacity-70" : ""}`}>
             <div className="flex items-center gap-2"><Dot level={f.severity} /><span className="num">{f.id}</span><span className="num text-hmi-dim">{fmt(f.t)}</span>
               <span className="num ml-auto text-[10px] text-hmi-dim">{f.code}</span></div>
-            <div className="mt-0.5">{MACHINE[f.machineId].name} → <span className={f.severity === "critical" ? "text-alarm" : "text-warn"}>{partById(f.partId)?.name}</span></div>
-            <div className="text-hmi-muted">{f.label}{f.source === "backend" ? " · from line / AI" : f.source === "player" ? " · operator mistake" : ""}</div>
+            <div className="mt-0.5">{MACHINE[f.machineId].name} → {p.sim.game.revealed(f) ? <span className={f.severity === "critical" ? "text-alarm" : "text-warn"}>{partById(f.partId)?.name}</span>
+              : <span className="text-hmi-dim">component not identified yet: measure and tag it</span>}</div>
+            <div className="text-hmi-muted">{f.label}{f.source === "backend" ? " · from line / AI" : f.source === "player" ? " · operator mistake" : f.source === "ai" ? " · predicted" : ""}</div>
             <div className="mt-1.5 grid grid-cols-4 gap-1">
               <Btn onClick={() => p.onLocate(f)}>Locate</Btn>
               <Btn onClick={() => p.sim.acknowledge(f.id)} disabled={f.acknowledged}>Ack</Btn>
-              <Btn c="amber" onClick={() => p.onRepair(f)} disabled={!!p.sim.repairs[f.id]}>{p.sim.repairs[f.id] ? `${p.sim.repairs[f.id].left.toFixed(1)}s` : "Repair"}</Btn>
+              <Btn c="amber" onClick={() => p.onRepair(f)} disabled={!!p.sim.repairs[f.id]}>{p.sim.repairs[f.id] ? repairLeft(p.sim, f) : "Repair"}</Btn>
               <Btn onClick={() => p.onClear(f)}>Clear</Btn>
             </div>
           </div>
@@ -287,7 +291,7 @@ function Diagnostics(p: Props) {
 
 export function RightPanel(p: Props) {
   const part = p.part ? partById(p.part) : undefined;
-  const tabs: [Tab, string][] = [["controls", "Controls"], ["exploded", "Exploded / BOM"], ["io", "I/O"], ["diagnostics", "Faults"]];
+  const tabs: [Tab, string][] = [["jobs", "Jobs"], ["controls", "Controls"], ["exploded", "Exploded / BOM"], ["io", "I/O"], ["diagnostics", "Faults"]];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" className="flex gap-3 border-b border-hmi-line px-3">
@@ -295,10 +299,12 @@ export function RightPanel(p: Props) {
           <button key={t} role="tab" aria-selected={p.tab === t} onClick={() => p.setTab(t)}
                   className={`-mb-px border-b py-2 text-[11px] transition-colors ${p.tab === t ? "border-sel text-hmi-text" : "border-transparent text-hmi-muted hover:text-hmi-text"}`}>
             {l}{t === "diagnostics" && p.sim.faults.length > 0 && <span className="num ml-1 text-alarm">{p.sim.faults.length}</span>}
+            {t === "jobs" && p.jobCount > 0 && <span className="num ml-1 text-warn">{p.jobCount}</span>}
           </button>))}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        {part && <PartCard sim={p.sim} part={part} onLocate={p.onFramePart} onRepair={p.onRepair} onInject={p.onInject} onClear={p.onClear} />}
+        {p.tab === "jobs" && p.jobs}
+        {part && p.tab !== "jobs" && <PartCard sim={p.sim} part={part} onLocate={p.onFramePart} onRepair={p.onRepair} onInject={p.onInject} onClear={p.onClear} />}
         {p.tab === "controls" && (p.machine
           ? <MachineControls sim={p.sim} id={p.machine} onIsolate={p.onIsolate} onXray={p.toggleXray} act={p.act} me={p.me} onClaim={p.onClaim} />
           : <LineControls sim={p.sim} reset={p.reset} act={p.act} />)}

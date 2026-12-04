@@ -25,6 +25,8 @@ export interface ViewState {
   fp: boolean;                     // first-person camera (eye at 1.7 m, mouse look)
   floor: FloorClient;              // multiplayer presence + claims
   act: (a: Action) => void;        // every operator action goes through here (shared with the other players)
+  thermal: boolean;                // thermal camera on the selected machine (parts coloured by surface temperature)
+  pick?: (partId: string, machineId: string) => boolean;   // game tools take part clicks first (true = handled)
 }
 
 export const ViewContext = createContext<ViewState | null>(null);

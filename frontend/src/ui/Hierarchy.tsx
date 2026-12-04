@@ -53,7 +53,7 @@ export function Hierarchy({ sim, machine, part, onMachine, onPart }: {
                             <Dot level={levelOf(sim, [mid], s.parts.map((p) => p.id))} />
                           </button>
                           {isOpen(s.id) && parts.map((p) => {
-                            const f = sim.partFault(p.id);
+                            const f = sim.shownFault(p.id);
                             return (
                               <button key={p.id} onClick={() => onPart(mid, p.id)}
                                       className={`${row} ml-3 w-[calc(100%-0.75rem)] ${part === p.id ? "bg-sel/15 text-hmi-text shadow-[inset_2px_0_0_var(--color-sel)]" : "text-hmi-muted hover:bg-white/[.04] hover:text-hmi-text"}`}>

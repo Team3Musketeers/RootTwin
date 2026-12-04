@@ -1,7 +1,7 @@
 // Multiplayer factory floor client (/ws/floor): presence of the other workers, machine claims and the shared
 // operator action stream. Every client runs the same TwinSim and applies the same actions, so a mistake on one
 // screen (overload -> red part -> line stop) happens on all of them. Works offline: actions then apply locally only.
-import { MACHINE } from "../twin/registry";
+import { MACHINE, partById } from "../twin/registry";
 import type { TwinSim } from "../twin/sim";
 
 export type Action =
@@ -13,7 +13,15 @@ export type Action =
   | { m: "claim"; id: string; who: string | null }
   | { m: "line"; state: "RUNNING" | "PAUSED" }
   | { m: "speed"; v: number }
-  | { m: "force"; id: string; tag: string; v: number | null; part?: string };   // v null = release
+  | { m: "force"; id: string; tag: string; v: number | null; part?: string }    // v null = release
+  // maintenance game (twin/game.ts): shift, work orders (by machine + fault code), AI early warnings, shop, intrusions
+  | { m: "shift"; op: "start" | "end"; v?: number }
+  | { m: "job"; op: "accept" | "diagnose" | "hint" | "repair" | "done" | "abort" | "escalate"; id: string; code: string; part?: string; v?: number }
+  | { m: "warn"; id: string; code: string }
+  | { m: "buy"; item: string }
+  | { m: "cyber"; op: "attack" | "lock" | "restore"; id?: string; key?: string };
+
+const partOf = (id: string) => partById(id)?.name ?? id;
 
 export interface Player { id: string; name: string; role: string; x: number; z: number; yaw: number }
 
@@ -44,6 +52,54 @@ export function applyAction(sim: TwinSim, a: Action, from = "you") {
       break;
     }
     case "speed": sim.line.timeScale = Math.min(4, Math.max(0, a.v)); sim.log("info", `${from}: simulation speed ${sim.line.timeScale}×`); break;
+    case "shift":
+      if (a.op === "start") { sim.game.start(sim.t, a.v ?? 1, from); sim.log("info", `${from} started a shift (06:00)`); }
+      else { sim.game.end(sim.t); sim.log("info", "Shift ended"); }
+      break;
+    case "warn": {                                 // AI early warning: the fault starts as a warning, escalates if ignored
+      const spec = MACHINE[a.id]?.faults.find((f) => f.code === a.code);
+      if (spec) sim.injectFault(a.id, a.code, "ai", `AI early warning: ${spec.label}`, "warning", true);
+      break;
+    }
+    case "job": {
+      const j = sim.game.jobOf(a.id, a.code);
+      if (!j) break;
+      const name = MACHINE[j.machineId].name;
+      if (a.op === "accept") { sim.game.accept(j, from); sim.log("info", `${from} accepted ${j.id} (${name})`); }
+      else if (a.op === "diagnose" && a.part) {
+        const ok = sim.game.diagnose(j, a.part, sim.t);
+        sim.log(ok ? "success" : "warning", `${j.id}: ${from} tagged ${partOf(a.part)} - ${ok ? "correct" : "wrong part"}`);
+      } else if (a.op === "hint") sim.game.hint(j, sim.t);
+      else if (a.op === "repair") {
+        sim.game.startRepair(j, !!a.v, sim.t);
+        sim.repairs[j.faultId] = { by: from, left: Infinity };          // repair bench: ends with "done", not a timer
+        if (sim.rt[j.machineId].status === "RUN") sim.rt[j.machineId].status = "STOP";
+        sim.log(a.v ? "info" : "warning", `${from}: ${a.v ? "lockout/tagout on" : "NO LOCKOUT on"} ${name}, repair started`);
+      } else if (a.op === "abort") { sim.game.abort(j); delete sim.repairs[j.faultId]; sim.log("info", `${from} stopped the repair of ${j.id}`); }
+      else if (a.op === "done") {
+        const paid = sim.game.complete(j, sim.t, !!a.v);
+        sim.clearFault(j.faultId);
+        sim.setMachine(j.machineId, "RUN");                              // test run
+        if (sim.line.state === "STOPPED" || sim.line.state === "PAUSED") sim.setLine("RUNNING");
+        sim.log("success", `${j.id} repaired by ${from}${paid ? ` (+€${paid})` : ""}`);
+      } else if (a.op === "escalate" && !j.escalated && j.state !== "repairing") { j.escalated = true; sim.escalate(j.faultId); }
+      break;
+    }
+    case "buy": if (sim.game.buy(a.item, sim.t)) sim.log("info", `${from} bought ${a.item}`); break;
+    case "cyber":
+      if (a.op === "attack" && a.id && a.key) {
+        const c = MACHINE[a.id]?.controls.find((x) => x.key === a.key);
+        if (!c) break;
+        if (sim.game.attack(a.id, a.key, sim.t)) {                      // unauthorized remote write: setpoint near its max
+          sim.setValue(a.id, a.key, +(c.min + 0.97 * (c.max - c.min)).toFixed(2));
+          sim.log("fault", `INTRUSION: unauthorized OPC UA write to ${MACHINE[a.id].name} ${c.label}`);
+        } else sim.log("success", `Firewall blocked a write to ${MACHINE[a.id].name} ${c.label}`);
+      } else if (a.op === "lock") { sim.game.lock(); sim.log("info", `${from} locked remote writes (OPC UA read-only)`); }
+      else if (a.op === "restore") {
+        const at = sim.game.cyber.attack;
+        if (at) { sim.setValue(at.id, at.key, MACHINE[at.id].defaults[at.key]); sim.game.restore(sim.t); sim.log("success", `${from} restored the ${MACHINE[at.id].name} setpoint`); }
+      }
+      break;
   }
 }
 

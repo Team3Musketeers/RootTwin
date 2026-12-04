@@ -23,7 +23,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 router = APIRouter()
 
 ROLES = {"operator", "technician", "maintenance", "supervisor"}
-ACTIONS = {"start", "stop", "estop", "reset", "mode", "set", "repair", "claim", "fault", "clear", "line", "speed", "force"}
+ACTIONS = {"start", "stop", "estop", "reset", "mode", "set", "repair", "claim", "fault", "clear", "line", "speed", "force",
+           "shift", "job", "warn", "buy", "cyber"}                  # maintenance game (frontend twin/game.ts)
+ANYONE = {"estop", "repair", "job", "warn", "cyber"}                   # allowed on a machine someone else operates
 MAX_MSG, LOG_LEN, OUTBOX = 2000, 400, 256
 
 
@@ -60,7 +62,7 @@ class Floor:
             return None, "bad machine id"
         if "v" in a and not (a["v"] is None and a["m"] == "force") and not isinstance(a["v"], (int, float)):
             return None, "bad value"
-        if any(not isinstance(a.get(k, ""), str) or len(a.get(k, "")) > 80 for k in ("tag", "part", "key", "code")):
+        if any(not isinstance(a.get(k, ""), str) or len(a.get(k, "")) > 80 for k in ("tag", "part", "key", "code", "op", "item")):
             return None, "bad field"
         owner = self.claims.get(mid) if mid else None
         if a["m"] == "claim":
@@ -73,7 +75,7 @@ class Floor:
                 return None, f"{mid} is operated by {self.players[owner]['name']}"
             self.claims[mid] = pid
             return {"m": "claim", "id": mid, "who": self.players[pid]["name"]}, None   # never trust the client's name
-        if owner and owner != pid and a["m"] not in ("estop", "repair"):              # anyone may hit an E-stop or repair
+        if owner and owner != pid and a["m"] not in ANYONE:                          # anyone may hit an E-stop or repair
             return None, f"{mid} is operated by {self.players[owner]['name']}"
         return a, None
 

@@ -1,17 +1,20 @@
 // A whole machine replaced by a real .glb model (manifest { "url", "replace": true }): fitted to the machine footprint,
 // grounded, shadows on, and still part of the twin - every mesh explodes away from the model centre (staggered by
 // distance), turns to glass in X-ray mode, ghosts when another machine is isolated, and pulses red when its name is
-// the id of a faulted part (GLTFLoader names: "PRS.brgIn" -> "PRSbrgIn").
+// the id of a faulted part (GLTFLoader names: "PRS.brgIn" -> "PRSbrgIn"). During a shift only diagnosed faults are red;
+// the casting turns to a faint ghost under the thermal camera and while the machine is taken apart on the repair bench.
 import { useMemo } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { explodeProgress } from "../twin/explode";
 import type { MachineDef } from "../twin/types";
+import { bench } from "./bench";
 import { useView } from "./context";
+import { fx } from "./fx";
 import { glbKey } from "./models";
 
-const RED = new THREE.Color("#ff0a1e"), XRAY = new THREE.Color("#7dd3fc");
+const RED = new THREE.Color("#ff0a1e"), XRAY = new THREE.Color("#7dd3fc"), COLD = new THREE.Color("#1e1440");
 
 export function GlbMachine({ url, def, explodeRef, rotY = 0 }: { url: string; def: MachineDef; explodeRef: { current: number }; rotY?: number }) {
   const v = useView();
@@ -50,15 +53,18 @@ export function GlbMachine({ url, def, explodeRef, rotY = 0 }: { url: string; de
 
   useFrame(({ clock }) => {
     const mine = v.machine === def.id, other = v.mode !== "factory" && v.machine !== null && !mine;
-    const faulted = new Set(v.sim.machineFaults(def.id).map((f) => glbKey(f.partId)));
+    const faulted = new Set(v.sim.machineFaults(def.id).filter((f) => v.sim.game.revealed(f) && !fx.fresh.has(f.partId)).map((f) => glbKey(f.partId)));
+    const thermal = v.thermal && mine, open = bench.s?.machineId === def.id;
     for (const p of pieces) {
       const e = explodeProgress(explodeRef.current, p.order, 6);
       p.m.position.copy(p.home).addScaledVector(p.dir, e);
-      const red = faulted.has(p.key);
+      const red = faulted.has(p.key) && !thermal;
       let opacity = p.base.opacity, transparent = p.base.transparent;
       p.mat.color.copy(red ? RED : p.base.color);
       if (p.mat.emissive) { p.mat.emissive.copy(red ? RED : p.base.emissive ?? new THREE.Color(0)); p.mat.emissiveIntensity = red ? 2 + 2 * Math.sin(clock.elapsedTime * 7) : 1; }
-      if (!red && v.xray && (mine || v.mode === "factory")) { p.mat.color.lerp(XRAY, 0.6); opacity = 0.2; transparent = true; }
+      if (thermal) { p.mat.color.copy(COLD); if (p.mat.emissive) { p.mat.emissive.copy(COLD); p.mat.emissiveIntensity = 0.4; } opacity = 0.1; transparent = true; }
+      else if (open && !red) { p.mat.color.lerp(XRAY, 0.5); opacity = 0.16; transparent = true; }
+      else if (!red && v.xray && (mine || v.mode === "factory")) { p.mat.color.lerp(XRAY, 0.6); opacity = 0.2; transparent = true; }
       if (other) { opacity = Math.min(opacity, v.sim.line.ghost); transparent = true; }
       if (p.mat.transparent !== transparent) { p.mat.transparent = transparent; p.mat.needsUpdate = true; }
       p.mat.opacity = opacity; p.mat.depthWrite = opacity >= 0.5;

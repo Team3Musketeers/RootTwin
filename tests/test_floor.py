@@ -54,6 +54,22 @@ def test_floor_claims_and_actions():
         srv.should_exit = True
 
 
+def test_game_actions_pass_and_are_validated():
+    from roottwin.floor import Floor
+
+    f = Floor()
+    f.players = {"P1": {"name": "Ana"}, "P2": {"name": "Bo"}}
+    f.claims = {"PRS": "P1"}
+    # work orders and AI warnings may target a machine someone else operates (maintenance works on it)
+    for a in ({"m": "job", "op": "diagnose", "id": "PRS", "code": "PRS-INBRG", "part": "PRS.brgIn"},
+              {"m": "warn", "id": "PRS", "code": "PRS-INBRG"}, {"m": "shift", "op": "start", "v": 7},
+              {"m": "buy", "item": "thermal"}, {"m": "cyber", "op": "attack", "id": "PRS", "key": "force"}):
+        assert f.check("P2", a) == (a, None)
+    assert f.check("P2", {"m": "set", "id": "PRS", "key": "force", "v": 1})[1] == "PRS is operated by Ana"
+    assert f.check("P2", {"m": "buy", "item": "x" * 200})[1] == "bad field"
+    assert f.check("P2", {"m": "job", "op": ["accept"], "id": "PRS", "code": "c"})[1] == "bad field"
+
+
 def test_slow_client_is_dropped_not_waited_for():
     import asyncio
 

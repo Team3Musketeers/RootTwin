@@ -1,18 +1,31 @@
-// RootTwin - production-line digital twin (3D) + Play mode. Viewport-first industrial HUD.
+// RootTwin - production-line digital twin (3D) + Play mode. Viewport-first industrial HUD, with the maintenance game:
+// shifts, work orders from AI early warnings, diagnosis tools, the repair bench, the find-the-part quiz, intrusions.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
 import { useLive } from "./api";
 import Play from "./Play";
 import { CAMERA_PRESETS, cameraApi, TwinCanvas, type CameraPreset } from "./scene3d/TwinCanvas";
+import { bench, benchClick, closeBench, openBench } from "./scene3d/bench";
 import type { ViewMode, ViewState } from "./scene3d/context";
+import { glow } from "./scene3d/fx";
+import { probes } from "./scene3d/Probes";
 import { FloorClient, type Action } from "./services/floor";
 import { pushFault, useBackendSync } from "./services/productionBridge";
 import { HAT, player } from "./scene3d/Worker";
-import { MACHINE, MACHINES, ZONES, machineOfPart } from "./twin/registry";
+import { partTemp, probe } from "./twin/diagnostics";
+import { ESCALATE_AFTER, PRICE, money, schedule, type Job } from "./twin/game";
+import { MACHINE, MACHINES, ZONES, allParts, machineOfPart, partById } from "./twin/registry";
 import { TwinSim } from "./twin/sim";
 import type { Fault } from "./twin/types";
+import { Companion, companion } from "./ui/Companion";
+import { IntrusionBanner, JobsPanel, ShiftHud, ShiftSummary } from "./ui/Game";
 import { Hierarchy } from "./ui/Hierarchy";
+import { Loading } from "./ui/Loading";
+import { MachineBar, QuizCard, newQuiz, quizAnswer, type Quiz, type ToolMode } from "./ui/MachineBar";
+import { RepairPanel } from "./ui/RepairPanel";
 import { Btn, Segmented } from "./ui/common";
 import { RightPanel, type Tab } from "./ui/RightPanel";
+import { setSound, sfx, sound } from "./ui/sfx";
 
 
 export default function App() {
@@ -58,6 +71,14 @@ export default function App() {
   const [right, setRight] = useState(() => window.innerWidth > 1000);
   const [preset, setPreset] = useState<CameraPreset>("overview");
   const anim = useRef<number | null>(null);
+  // maintenance game: diagnosis tool, find-the-part quiz, repair bench, sound
+  const [tool, setToolState] = useState<ToolMode>("select");
+  const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [benchJob, setBenchJob] = useState<string | null>(null);
+  const [seenSummary, setSeenSummary] = useState<unknown>(null);
+  const [soundOn, setSoundOn] = useState(sound.on);
+  const [, bump] = useState(0);                                  // immediate HUD refresh after a click in the 3D view
+  const refresh = () => bump((x) => x + 1);
 
   const selectMachine = useCallback((id: string | null) => {
     setMachine(id); setPart(null);
@@ -70,6 +91,11 @@ export default function App() {
   }, [machine, mode]);
   const framePart = () => part && cameraApi.fit(part, 2.2);
   const locate = useCallback((f: Fault) => {                  // fly to the machine, isolate, auto-explode, highlight the red part
+    if (!simRef.current.game.revealed(f)) {                    // shift: the part is not known yet, only the machine
+      setMachine(f.machineId); setPart(null); setMode("isolate"); setExplode(0); setTab("jobs");
+      setTimeout(() => cameraApi.view(f.machineId, "34"), 30);
+      return;
+    }
     setMachine(f.machineId); setPart(f.partId); setMode("exploded"); setExplode(1); setTab("diagnostics");
     setTimeout(() => cameraApi.fit(f.machineId, 1.25), 30);
     setTimeout(() => cameraApi.fit(f.partId, 3), 1300);
@@ -87,7 +113,95 @@ export default function App() {
   };
   const inject = (mid: string, code: string) => { act({ m: "fault", id: mid, code }); pushFault(mid, code, live.connected).catch(() => {}); };
   const clear = (f: Fault) => { act({ m: "clear", id: f.machineId, code: f.code }); pushFault(f.machineId, f.code, live.connected, true).catch(() => {}); };
-  const repair = (f: Fault) => act({ m: "repair", id: f.machineId, code: f.code, by: floor.myName });
+  const jobOfFault = (f: Fault) => sim.game.jobs.find((j) => j.faultId === f.id && j.state !== "done" && j.state !== "closed");
+  /** Repair: through the repair bench when the fault has a work order, else the quick timed repair. */
+  const repair = (f: Fault) => { const j = jobOfFault(f); if (j) openRepair(j); else act({ m: "repair", id: f.machineId, code: f.code, by: floor.myName }); };
+  const setTool = (t: ToolMode) => {
+    if (t === "thermal" && !sim.game.has("thermal")) { companion.say("The thermal camera is in the shop (Jobs tab).", "warn"); return; }
+    setToolState(t); setQuiz(null); if (t !== "select") sfx.click();
+    if (t === "select") probes.clear();
+  };
+  /** Work order: accept it, fly to the machine and take the vibration pen. */
+  const goJob = (j: Job) => {
+    const g = sim.game;
+    if (j.state === "open" && g.on) act({ m: "job", op: "accept", id: j.machineId, code: j.code });
+    setQuiz(null); setMachine(j.machineId); setPart(null); setMode("isolate"); setExplode(0); setXray(false);
+    setTimeout(() => cameraApi.view(j.machineId, "34"), 30);
+    if (g.on && (j.state === "open" || j.state === "accepted")) {
+      if (tool === "select") setToolState("pen");
+      companion.say(`Measure the ${MACHINE[j.machineId].name}: vibration pen on moving parts, multimeter on electrics and sensors. The faulty part reads far outside the normal zone: tag it.`);
+    }
+  };
+  /** Repair bench: lockout, teardown onto the cart, refit, test run (the job must be diagnosed during a shift). */
+  const openRepair = (j: Job) => {
+    const g = sim.game;
+    if (g.on && (j.state === "open" || j.state === "accepted")) { companion.say("Find the faulty part first: measure, then tag it. Then the repair.", "warn"); goJob(j); return; }
+    if (j.state === "repairing" && j.by && j.by !== floor.myName) { companion.say(`${j.by} is already repairing it.`); return; }
+    if (!g.on && (j.state === "open" || j.state === "accepted")) act({ m: "job", op: "diagnose", id: j.machineId, code: j.code, part: j.partId });   // free play: nothing to find
+    if (touring) stopTour();
+    setQuiz(null); setToolState("select"); probes.clear(); setXray(false); setExplode(0); cameraApi.spin = false;
+    setMachine(j.machineId); setPart(null); setMode("isolate"); setLeft(false);
+    setTimeout(() => {                                         // after the isolate render, with the machine assembled
+      const b = openBench(j.machineId, j.code, j.partId, false);
+      if (!b) return;
+      const c = b.cart, q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw), extra = new THREE.Box3();
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0, 1.3]) extra.expandByPoint(new THREE.Vector3(sx * (c.w / 2 + 1.1), y, sz * (c.d / 2 + 0.2)).applyQuaternion(q).add(c.pos));
+      cameraApi.view(j.machineId, "bench", extra);
+      setBenchJob(j.id);
+      sfx.click();
+    }, 40);
+  };
+  /** Tag a part as the faulty one for the open work order on its machine. */
+  const tagPart = (partId: string) => {
+    const m = machineOfPart(partId);
+    const open = m ? sim.game.active().filter((j) => j.machineId === m.id && (j.state === "open" || j.state === "accepted")) : [];
+    const j = open.find((x) => x.partId === partId) ?? open[0];
+    if (!j) return;
+    if (j.state === "open") act({ m: "job", op: "accept", id: j.machineId, code: j.code });
+    act({ m: "job", op: "diagnose", id: j.machineId, code: j.code, part: partId });
+    const name = partById(partId)?.name;
+    if (j.partId === partId) {
+      glow(partId, "#22c55e", 1.6); sfx.ok(); probes.clear();
+      companion.say(`Right: the ${name} is the cause. Lock the machine out and swap it on the repair bench.`, "good");
+    } else {
+      glow(partId, "#f59e0b", 0.9, true); sfx.error();
+      companion.say(`Not the ${name} (−${money(PRICE.wrong)}). The faulty part reads far outside the normal zone; its neighbours are only a bit raised.`, "bad");
+    }
+    refresh();
+  };
+  probes.canTag = (partId) => {
+    const m = machineOfPart(partId);
+    return !!m && sim.game.on && sim.game.active().some((j) => j.machineId === m.id && (j.state === "open" || j.state === "accepted"));
+  };
+  probes.onTag = tagPart;
+  // clicks on parts go to the game first: repair bench > quiz > measuring tool
+  const pickRef = useRef<(partId: string, machineId: string) => boolean>(() => false);
+  pickRef.current = (partId, machineId) => {
+    if (bench.s) { if (bench.s.machineId === machineId && benchClick(partId) !== "ignore") refresh(); return true; }
+    if (quiz && !quiz.t1 && quiz.machineId === machineId) { quizAnswer(quiz, partId); refresh(); return true; }
+    if (tool !== "select" && !walk) {
+      probes.add(probe(sim, partId, tool)); sfx.beep();
+      if (machineId !== machine) setMachine(machineId);
+      refresh();
+      return true;
+    }
+    return false;
+  };
+  const pick = useCallback((partId: string, machineId: string) => pickRef.current(partId, machineId), []);
+  const startShift = () => {
+    closeBench(); setBenchJob(null); probes.clear(); setQuiz(null); setToolState("select"); setSeenSummary(null);
+    act({ m: "shift", op: "start", v: 1 + Math.floor(Math.random() * 999999) });
+    setTab("jobs"); setRight(true); sfx.ok();
+  };
+  const startQuiz = () => {
+    if (quiz) { setQuiz(null); return; }
+    if (!machine) return;
+    const q = newQuiz(machine);
+    if (!q) { companion.say("Not enough visible parts on this machine for the quiz."); return; }
+    setToolState("select"); probes.clear(); setXray(false); setMode("exploded"); setExplode(0.55); setQuiz(q);
+    setTimeout(() => cameraApi.view(machine, "34"), 30);
+    companion.say("Find the part: click the named part in 3D. Two misses and I show it to you.");
+  };
   /** Machine whose footprint is closest to the worker (within 3 m), for E (open) and C (take control). */
   const nearest = () => {
     let best: string | null = null, bd = 3;
@@ -146,7 +260,7 @@ export default function App() {
     if (live()) { setTouring(null); setXray(false); changeMode("factory"); setMachine(null); setPart(null); }
   };
   const stopTour = () => { tour.current++; setTouring(null); setXray(false); setExplode(0); };
-  const resetSim = () => { simRef.current = new TwinSim(); setMachine(null); setPart(null); setMode("factory"); };
+  const resetSim = () => { closeBench(); setBenchJob(null); setQuiz(null); probes.clear(); simRef.current = new TwinSim(); setMachine(null); setPart(null); setMode("factory"); };
   const changeMode = (m: ViewMode) => {
     if (m !== "factory" && !machine) return;
     setMode(m);
@@ -170,18 +284,75 @@ export default function App() {
       else if (k === "f") { const f = sim.faults[0]; if (f) locate(f); else if (part) framePart(); else if (machine) cameraApi.fit(machine); }
       else if (k === "r") cameraApi.preset(preset);
       else if (k === "x") setXray((x) => !x);
-      else if (k === "escape") { if (mode !== "factory") changeMode("factory"); else selectMachine(null); }
+      else if (k === "v" && machine) setTool(tool === "pen" ? "select" : "pen");
+      else if (k === "m" && machine) setTool(tool === "meter" ? "select" : "meter");
+      else if (k === "h" && machine) setTool(tool === "thermal" ? "select" : "thermal");
+      else if (k === "escape") {
+        if (bench.s) return;                                   // the bench is closed from its panel (abort or test run)
+        if (quiz) setQuiz(null); else if (tool !== "select") setTool("select");
+        else if (mode !== "factory") changeMode("factory"); else selectMachine(null);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const thermal = tool === "thermal" && !!machine && sim.game.has("thermal");
   const view: ViewState = useMemo(() => ({
     sim, mode, machine, part, hoverPart, explode, guides, xray, labels, quality,
-    selectMachine, selectPart, hover: setHover, isolate, walk, fp, floor, act,
+    selectMachine, selectPart, hover: setHover, isolate, walk, fp, floor, act, thermal, pick,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- floorV: re-render scene consumers when players join/leave/claim
-  }), [sim, mode, machine, part, hoverPart, explode, guides, xray, labels, quality, selectMachine, selectPart, isolate, walk, fp, floor, act, floorV]);
+  }), [sim, mode, machine, part, hoverPart, explode, guides, xray, labels, quality, selectMachine, selectPart, isolate, walk, fp, floor, act, floorV, thermal, pick]);
+
+  // shift director (only on the client that started the shift: AI warnings and the intrusion on schedule, ignored
+  // warnings escalate) and the assistant's reactions to what happens
+  const plan = useMemo(() => schedule(sim.game.seed), [sim.game.seed]);
+  const seen = useRef({ jobs: new Set<string>(), esc: new Set<string>(), fired: new Set<string>(), sent: new Set<string>(), attack: null as unknown, on: false, red: false, summary: null as unknown });
+  useEffect(() => {
+    const g = sim.game, s = seen.current;
+    if (g.on && g.host === floor.myName) {
+      const el = g.elapsed(sim.t);
+      plan.forEach((e, i) => {
+        const key = `${g.t0}:${i}`;
+        if (el < e.at || s.fired.has(key)) return;
+        s.fired.add(key);
+        act(e.kind === "warn" ? { m: "warn", id: e.id, code: e.code } : { m: "cyber", op: "attack", id: e.id, key: e.code });
+      });
+      for (const j of g.active()) {
+        if (!j.early || j.escalated || j.state === "repairing" || sim.t - j.created < ESCALATE_AFTER || s.sent.has(j.id)) continue;
+        s.sent.add(j.id); act({ m: "job", op: "escalate", id: j.machineId, code: j.code });
+      }
+    }
+    if (g.on && !s.on) companion.say("Shift started. I watch every sensor: when one drifts you get an AI early warning. Fix it before it breaks down for +50 %.");
+    s.on = g.on;
+    for (const j of g.jobs) {
+      if (s.jobs.has(j.id)) continue;
+      s.jobs.add(j.id);
+      if (!g.on || j.state !== "open") continue;
+      companion.say(j.early ? `AI early warning on the ${MACHINE[j.machineId].name}: “${j.symptom}”. Accept ${j.id} and measure.`
+        : `${MACHINE[j.machineId].name}: “${j.symptom}” (${j.id}).`, j.early ? "info" : "warn");
+      sfx.beep();
+    }
+    for (const j of g.jobs) if (j.escalated && !s.esc.has(j.id)) {
+      s.esc.add(j.id);
+      companion.say(`Too late: the ${MACHINE[j.machineId].name} broke down. Downtime costs ${money(PRICE.downtime)} a minute.`, "bad"); sfx.alarm();
+    }
+    const att = g.cyber.attack;
+    if (att && att !== s.attack) { companion.say("Someone is writing setpoints over OPC UA! Restore the value, then lock remote writes.", "bad"); sfx.alarm(); }
+    s.attack = att;
+    if (g.on && g.cash < 0 && !s.red) companion.say("We are in the red. Breakdowns cost the most: fix them first.", "warn");
+    s.red = g.on && g.cash < 0;
+    if (g.summary && g.summary !== s.summary) { s.summary = g.summary; companion.say(`Shift over: grade ${g.summary.grade}.`, g.summary.profit >= 0 ? "good" : "bad"); }
+    const bj = benchJob ? g.jobs.find((j) => j.id === benchJob) : undefined;   // the job went away (cleared elsewhere): close the bench
+    if (benchJob && bench.s && (!bj || bj.state === "closed")) { closeBench(); setBenchJob(null); }
+    else if (benchJob && !bench.s) setBenchJob(null);           // bench gone (reset / hot reload): the job can reopen it
+  });
   const near = walk ? nearest() : null;
+  const jobOnBench = benchJob && bench.s ? sim.game.jobs.find((j) => j.id === benchJob) : undefined;
+  const readyJob = machine && !bench.s ? sim.game.active().find((j) => j.machineId === machine && (j.state === "diagnosed" || (!sim.game.on && j.state !== "repairing"))) ?? null : null;
+  const maxTemp = thermal && machine ? Math.max(...allParts(MACHINE[machine]).map((x) => partTemp(sim, x))) : null;
+  const showBar = page === "twin" && !!machine && !walk && !touring;
+  const summary = sim.game.summary && sim.game.summary !== seenSummary ? sim.game.summary : null;
 
   const health = sim.health(), k = sim.kpis(), crit = sim.faults.filter((f) => f.severity === "critical");
   const first = crit[0] ?? sim.faults[0];
@@ -203,7 +374,7 @@ export default function App() {
           <span className="text-[13px] font-semibold tracking-tight">Root<span className="text-hmi-muted">Twin</span></span>
           <Segmented label="Page" value={page} onChange={setPage} options={[["twin", "Twin"], ["play", "Play"]]} />
           {page === "twin" && <>
-            <span className="hidden truncate text-[11px] text-hmi-muted xl:inline">Factory Floor{zone && <> / {zone.name}</>}{machine && <> / <span className="text-hmi-text">{MACHINE[machine].name}</span></>}</span>
+            <span className="hidden truncate text-[11px] text-hmi-muted 2xl:inline">Factory Floor{zone && <> / {zone.name}</>}{machine && <> / <span className="text-hmi-text">{MACHINE[machine].name}</span></>}</span>
             <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium">
               <span className={`h-2 w-2 rounded-full ${{ ok: "bg-ok", warn: "bg-warn", alarm: "bg-alarm animate-pulse", dim: "bg-hmi-dim" }[status.c]}`} />
               <span className={{ ok: "text-ok", warn: "text-warn", alarm: "text-alarm", dim: "text-hmi-muted" }[status.c]}>{status.t}</span>
@@ -221,7 +392,8 @@ export default function App() {
           </div>
           {/* right: KPIs, link, player, view menu, drawers */}
           <div className="flex items-center gap-3 text-[11px]">
-            <span className="num hidden text-hmi-muted lg:inline" title={`A ${(k.availability * 100).toFixed(0)} · P ${(k.performance * 100).toFixed(0)} · Q ${(k.quality * 100).toFixed(0)}`}>
+            <ShiftHud sim={sim} onStart={startShift} onOpen={() => { setTab("jobs"); setRight(true); }} />
+            <span className={`num hidden whitespace-nowrap text-hmi-muted ${sim.game.on ? "2xl:inline" : "xl:inline"}`} title={`A ${(k.availability * 100).toFixed(0)} · P ${(k.performance * 100).toFixed(0)} · Q ${(k.quality * 100).toFixed(0)}`}>
               OEE <span className="text-hmi-text">{(k.oee * 100).toFixed(0)}%</span> · <span className="text-hmi-text">{k.throughput.toFixed(0)}</span> parts/h · <span className="text-hmi-text">{k.good}</span> good
             </span>
             <span className={`flex items-center gap-1 ${live.connected ? "text-hmi-muted" : "text-hmi-dim"}`} title="Backend line link (faults, AI alarms, copilot)">
@@ -258,6 +430,7 @@ export default function App() {
                   </select></label>
                 <Btn className="w-full" onClick={() => (touring ? stopTour() : showcase())}>{touring ? `Stop tour (${touring.split(" ")[0]})` : "Showcase tour (all stations)"}</Btn>
                 <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={quality} onChange={() => setQuality(!quality)} className="accent-[#3b82f6]" /> High quality rendering</label>
+                <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={soundOn} onChange={() => { setSound(!soundOn); setSoundOn(!soundOn); if (!soundOn) sfx.ok(); }} className="accent-[#3b82f6]" /> Sound effects</label>
               </div>
             </details>
             <div className="flex">
@@ -271,6 +444,7 @@ export default function App() {
       {page === "play" ? <Play /> : (
         <main className="relative min-h-0 flex-1 overflow-hidden">
           <TwinCanvas view={view} />
+          <Loading />
           {/* left drawer: zones -> machines -> components */}
           <aside className={`${drawer} bottom-14 left-3 top-3 w-[260px] ${left ? "" : "-translate-x-[280px]"}`} aria-label="Factory hierarchy">
             <div className="flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-hmi-muted">Hierarchy & BOM
@@ -291,12 +465,28 @@ export default function App() {
               onIsolate={() => machine && isolate(machine)} onExploded={() => changeMode(mode === "exploded" ? "isolate" : "exploded")}
               onPart={(id) => { setPart(id); setTimeout(() => cameraApi.fit(id, 2.5), 30); }} onLocate={locate} onFramePart={framePart}
               onInject={inject} onClear={clear} animateAssembly={animateAssembly} reset={resetSim}
-              alarms={live.events.filter((e) => e.event_type === "alarm")} onMachine={(id) => { selectMachine(id); setTab("controls"); }} />}
+              alarms={live.events.filter((e) => e.event_type === "alarm")} onMachine={(id) => { selectMachine(id); setTab("controls"); }}
+              jobCount={sim.game.active().length}
+              jobs={<JobsPanel sim={sim} me={floor.myName} act={act} benchJob={benchJob} onStart={startShift} onGo={goJob} onRepair={openRepair} />} />}
           </aside>
-          {toast && (
-            <div key={toast.t} className={`glass pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 px-3 py-1.5 text-[12px] shadow-xl ${toast.level === "fault" ? "shadow-[inset_3px_0_0_var(--color-alarm)]" : "shadow-[inset_3px_0_0_var(--color-ok)]"}`}>
-              <span className={toast.level === "fault" ? "text-alarm" : "text-ok"}>{toast.level === "fault" ? "ALARM" : "OK"}</span> <span className="text-hmi-text">{toast.text}</span>
-            </div>)}
+          {/* top centre: intrusion alert, machine toolbar (views, tools, quiz), quiz card, alarm toast */}
+          <div className="pointer-events-none absolute left-1/2 top-3 z-30 flex -translate-x-1/2 flex-col items-center gap-2"
+               style={{ width: `calc(100% - ${2 * Math.max(left || jobOnBench ? 330 : 16, right ? 330 : 16)}px)`, minWidth: 480 }}>
+            <IntrusionBanner sim={sim} act={act} />
+            {showBar && <MachineBar tool={tool} setTool={setTool} thermalOk={sim.game.has("thermal")} spin={cameraApi.spin} onSpin={() => { cameraApi.spin = !cameraApi.spin; refresh(); }}
+              onView={(v) => { cameraApi.spin = false; cameraApi.view(machine!, v); }} quizOn={!!quiz} onQuiz={startQuiz} repair={readyJob} onRepair={openRepair} maxTemp={maxTemp} />}
+            {quiz && quiz.machineId === machine && <QuizCard q={quiz} onAgain={() => { setQuiz(null); setTimeout(startQuiz, 0); }} onClose={() => setQuiz(null)} />}
+            {toast && !sim.game.cyber.attack && (
+              <div key={toast.t} className={`glass rt-drop px-3 py-1.5 text-[12px] shadow-xl ${toast.level === "fault" ? "shadow-[inset_3px_0_0_var(--color-alarm)]" : "shadow-[inset_3px_0_0_var(--color-ok)]"}`}>
+                <span className={toast.level === "fault" ? "text-alarm" : "text-ok"}>{toast.level === "fault" ? "ALARM" : "OK"}</span> <span className="text-hmi-text">{toast.text}</span>
+              </div>)}
+          </div>
+          {jobOnBench && <RepairPanel job={jobOnBench} act={act} onClose={(done) => {
+            setBenchJob(null);
+            if (done) { companion.say(`${jobOnBench.id} done: the ${MACHINE[jobOnBench.machineId].name} is back in production.`, "good"); setTimeout(() => cameraApi.view(jobOnBench.machineId, "34"), 30); }
+          }} />}
+          <Companion left={left && !jobOnBench ? 284 : jobOnBench ? 324 : 12} />
+          {summary && <ShiftSummary sim={sim} onClose={() => setSeenSummary(summary)} onAgain={() => { setSeenSummary(summary); startShift(); }} />}
           {walk && (
             <div className="glass pointer-events-none absolute bottom-14 left-1/2 -translate-x-1/2 px-3 py-1 text-[11px] text-hmi-muted">
               {near ? <>At <span className="text-hmi-text">{MACHINE[near].name}</span>{sim.owner[near] ? ` · operated by ${sim.owner[near]}` : " · automatic"} · <kbd className="num text-hmi-text">E</kbd> controls · <kbd className="num text-hmi-text">C</kbd> {sim.owner[near] === floor.myName ? "release" : "take control"}</>
@@ -322,7 +512,8 @@ export default function App() {
               <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-hmi-muted">Keyboard</div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-hmi-muted">
                 {[["Click / dbl-click", "select / isolate"], ["Space", "run / pause"], ["E", "exploded view"], ["X", "X-ray"], ["I", "isolate"], ["F", "locate fault"], ["R", "reset camera"], ["Esc", "back"],
-                  ["1 / 2 / 3", "orbit / worker / first person"], ["P", "worker mode"], ["WASD, Shift", "walk, run"], ["E / C (worker)", "open machine / take control"]].map(([key, what]) => (
+                  ["1 / 2 / 3", "orbit / worker / first person"], ["P", "worker mode"], ["WASD, Shift", "walk, run"], ["E / C (worker)", "open machine / take control"],
+                  ["V / M / H", "vibration pen / multimeter / thermal"], ["Esc (tool)", "back to select"]].map(([key, what]) => (
                   <div key={key} className="flex justify-between gap-2"><kbd className="num text-hmi-text">{key}</kbd><span className="text-right">{what}</span></div>))}
               </div>
             </div>)}

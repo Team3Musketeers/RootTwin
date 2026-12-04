@@ -216,6 +216,40 @@ low-poly decoration if wanted.
 
 Planning: [docs/Planning_Projet_IA_Usine_3D_v2.xlsx](docs/Planning_Projet_IA_Usine_3D_v2.xlsx) (v2 = interactive production, see below).
 
+## Maintenance game in the 3D twin (04/12)
+
+**Start shift** (header) turns the twin into a maintenance game: 8 hours in 8 minutes (1 s = 1 shift minute), a
+€1,000 budget, and the AI's early warnings as work orders. Inspired by the mechanics of the game *ServiceIT* (jobs,
+budget, tools, a helper, intruders) and by the animations of the *Robotics Lab* web app (assembly kit, find the part,
+camera views, motion). Only mechanics were taken: names, characters and look are our own.
+
+- **Work orders** (*Jobs* tab): every fault opens a work order with the operator's symptom (never the part), a deadline,
+  a reward and a stepper (Accept → Diagnose → Repair → Test). The client that started the shift plays a seeded schedule:
+  5 AI early warnings that become breakdowns if ignored for 75 min, and one intrusion. Good parts +€15, downtime
+  −€4/min, wrong diagnosis −€120, hint −€60 (sub-assembly, then the part). Fixed before the breakdown: +50 %; late: −30 %.
+- **Diagnosis by measurement**: during a shift the faulty part is not shown anywhere (3D, BOM, hierarchy, alarms, log)
+  until it is tagged. Toolbar over the 3D view: *Vibration* pen (mm/s with ISO 10816 zones; stroke time on actuators),
+  *Meter* (24 V supply, DC bus, 4-20 mA loops, motor current, insulation) and *Thermal* camera (ironbow palette, parts
+  coloured by surface temperature through the housings). Readings float as tags in 3D with **Tag as the faulty part**.
+- **Repair bench**: lockout / tagout checklist (in order, or skip it for −€500), then the machine is taken apart: covers
+  fly onto a parts cart (one slot per part, sized to its footprint), the worn part drops into the scrap bin, a new one
+  pops out of the spare-parts crate. Refit by clicking the glowing part, its slot or the crate (it flies home and snaps
+  in); wrong order = blink and shake. Hint, auto-place, and a
+  challenge mode without highlight (+€150). **Test run** closes the job.
+- **Shop**: thermal camera (€600) and AI diagnosis assistant (€400, suggests the part, right ~75 % of the time).
+- **Intrusion**: an unknown OPC UA client writes a setpoint near its maximum; restore it within 25 min (shift time)
+  or the overload damages the machine; *Lock remote writes* blocks the next ones (+€250 per intrusion contained).
+- **Shift report** with a grade (S ≥ €5,000 profit, A ≥ 3,500, B ≥ 2,000, C ≥ 500), **Find the part** quiz (5 parts,
+  two misses and it shows you), camera views (3/4, top, front, side) and turntable, twin assistant (bottom left),
+  loading screen, motion (entrances, pops, shake, rising rewards, shimmer) and optional sound effects (*View* menu).
+  Outside a shift everything stays free play: faults are visible, tools free, the bench opens on any fault.
+
+Multiplayer: game actions (`shift`, `job`, `warn`, `buy`, `cyber`) go through the floor server like the other actions,
+so every player sees the same work orders and budget. Code: `twin/game.ts` (rules), `twin/diagnostics.ts` (readings),
+`twin/repair.ts` (what to take off), `scene3d/bench.ts` + `RepairBench.tsx` (cart, flights), `scene3d/Probes.tsx`,
+`ui/Game.tsx`, `ui/RepairPanel.tsx`, `ui/MachineBar.tsx`, `ui/Companion.tsx`. Tests: `twin/game.test.ts` (12),
+`scene3d/bench.test.ts` (2: teardown, refit order, auto-place, close) and `tests/test_floor.py`. Keys: V / M / H tools, Esc back to select.
+
 ## Person A's tasks (done 28/11)
 
 | Task | What exists now | Result | Where |

@@ -1,11 +1,12 @@
 // Factory runtime: material flow, station cycles, robot programs, AGV fleet, faults, E-stop, KPIs.
 // Pure TypeScript, frame-rate independent (fixed sub-steps); the 3D scene only reads it.
+import { CYBER_GRACE, Game, symptomOf } from "./game";
 import { armIK } from "./kinematics";
 import { AGV_PATH, AGV_STOPS, BELT_Y, LINE_X0, ST, STOPS } from "./layout";
 import { PAL_BASE, PAL_DIMS, PAL_PALLET, PAL_PICK, PAL_SCALE, WELD_BASE, WELD_DIMS, WELD_SCALE } from "./machines/cells";
 import { SEGMENTS } from "./machines/line";
 import { AGV_IDS, MACHINE, MACHINES, allParts, partById } from "./registry";
-import type { Fault, LineState, MachineRuntime, TwinEvent, V3 } from "./types";
+import type { Fault, LineState, MachineRuntime, Severity, TwinEvent, V3 } from "./types";
 
 export type WpKind = "raw" | "machined" | "pressed" | "welded";
 export interface Workpiece { id: number; x: number; kind: WpKind; where: "line" | "robot" | "pallet"; slot: number; done: Set<string>; reject: boolean }
@@ -83,7 +84,8 @@ export class TwinSim {
   private faultSeq = 1;
   forced: Record<string, number> = {};             // I/O tag name -> forced value (1/0 for digital tags)
   owner: Record<string, string> = {};             // machine id -> player who claimed it (unclaimed machines run their automatic cycle)
-  repairs: Record<string, { by: string; left: number }> = {};   // fault id -> repair in progress
+  repairs: Record<string, { by: string; left: number }> = {};   // fault id -> repair in progress (left = Infinity: repair bench)
+  game = new Game();                               // work orders, shift, budget (twin/game.ts)
 
   constructor() {
     for (const m of MACHINES) {
@@ -154,12 +156,16 @@ export class TwinSim {
     this.log("info", player ? `${player} took control of ${MACHINE[machineId].name}` : `${MACHINE[machineId].name} back to automatic`);
   }
 
-  injectFault(machineId: string, code: string, source: Fault["source"] = "local", label?: string): Fault | null {
+  /** severity overrides the spec (AI early warning = "warning" first); early marks the work order as predictive. */
+  injectFault(machineId: string, code: string, source: Fault["source"] = "local", label?: string, severity?: Severity, early = false): Fault | null {
     const spec = MACHINE[machineId]?.faults.find((f) => f.code === code);
     if (!spec || this.faults.some((f) => f.machineId === machineId && f.code === code)) return null;
-    const f: Fault = { id: `F-${String(this.faultSeq++).padStart(4, "0")}`, machineId, partId: spec.partId, code, label: label ?? spec.label,
-      severity: spec.severity, t: this.t, source, acknowledged: false };
+    // during a shift alarms only tell the symptom: the faulty part is found by measuring, not read from the log
+    const text = this.game.on ? `${early ? "AI early warning: " : ""}${symptomOf(code)}` : label ?? spec.label;
+    const f: Fault = { id: `F-${String(this.faultSeq++).padStart(4, "0")}`, machineId, partId: spec.partId, code, label: text,
+      severity: severity ?? spec.severity, t: this.t, source, acknowledged: false };
     this.faults.unshift(f);
+    this.game.onFault(f, this.t, early);
     if (f.severity === "critical") this.rt[machineId].status = "FAULT";
     if (source === "player" && f.severity === "critical" && this.line.state === "RUNNING") {
       this.line.state = "STOPPED";                              // safety interlock: the whole line stops (IEC 60204-1 stop cat. 1)
@@ -174,12 +180,25 @@ export class TwinSim {
     if (!f) return;
     this.faults = this.faults.filter((x) => x.id !== id);
     delete this.repairs[id];
+    this.game.onClear(id);
     if (!this.faults.some((x) => x.machineId === f.machineId && x.severity === "critical")) {
       if (this.rt[f.machineId].status === "FAULT") this.rt[f.machineId].status = "RUN";
     }
     this.applyFaultEffects();
     this.log("success", `${f.id} cleared - ${f.label}`);
   }
+  /** An ignored AI early warning becomes the breakdown it predicted (spec severity: the machine stops). */
+  escalate(faultId: string) {
+    const f = this.faults.find((x) => x.id === faultId);
+    const spec = f && MACHINE[f.machineId].faults.find((s) => s.code === f.code);
+    if (!f || !spec) return;
+    f.severity = spec.severity; f.label = this.game.on ? symptomOf(f.code) : spec.label; f.acknowledged = false;
+    if (f.severity === "critical") this.rt[f.machineId].status = "FAULT";
+    this.applyFaultEffects();
+    this.log("fault", `${f.id} ${MACHINE[f.machineId].name}: breakdown - ${f.label}`);
+  }
+  /** Fault of a part as the player may see it (during a shift: only once diagnosed). */
+  shownFault(partId: string) { const f = this.partFault(partId); return f && this.game.revealed(f) ? f : undefined; }
   acknowledge(id: string) { const f = this.faults.find((x) => x.id === id); if (f) f.acknowledged = true; }
   partFault(partId: string) { return this.faults.find((f) => f.partId === partId); }
   machineFaults(machineId: string) { return this.faults.filter((f) => f.machineId === machineId); }
@@ -244,6 +263,7 @@ export class TwinSim {
       this.fleet(dt);
     }
     this.robots(dt, k, estop);
+    this.game.tick(dt, this.t, this.faults.some((f) => f.severity === "critical"));
     this.version++;
   }
 
@@ -258,7 +278,8 @@ export class TwinSim {
         const over = this.running(m.id) && (r.set[c.key] ?? 0) >= c.min + 0.9 * (c.max - c.min);
         const k = `over_${c.key}`;
         r.phase[k] = over ? (r.phase[k] ?? 0) + dt : 0;
-        if (r.phase[k] > 4) {
+        const att = this.game.cyber.attack, grace = att && att.id === m.id && att.key === c.key ? CYBER_GRACE : 4;   // intrusion: time to react
+        if (r.phase[k] > grace) {
           r.phase[k] = 0;
           const free = m.faults.filter((f) => !this.faults.some((x) => x.machineId === m.id && x.code === f.code));
           const spec = free.find((f) => rule.test(f.code)) ?? free.find((f) => f.severity === "critical");   // every overload has a consequence
@@ -416,7 +437,7 @@ export class TwinSim {
       const w = this.wps.find((x) => x.id === this.palWp);
       if (this.palStep === 2 && w) w.where = "robot";
       if (this.palStep === 6 && w) {
-        w.where = "pallet"; this.pallet[w.slot] = w.id; this.stats.good++; pr.cycles++;
+        w.where = "pallet"; this.pallet[w.slot] = w.id; this.stats.good++; pr.cycles++; this.game.produced();
         if (this.pallet.every((s) => s !== null)) this.log("success", "Pallet complete (9 parts) - waiting for an AGV");
       }
       this.palStep++;

@@ -19,6 +19,8 @@ export const ZONES: Zone[] = [
 export const allParts = (m: MachineDef): Part[] => m.subAssemblies.flatMap((s) => s.parts);
 const PARTS = new Map<string, Part>(MACHINES.flatMap((m) => allParts(m).map((p) => [p.id, p] as const)));
 export const partById = (id: string) => PARTS.get(id);
-export const machineOfPart = (partId: string) => MACHINES.find((m) => allParts(m).some((p) => p.id === partId));
+const OWNER = new Map<string, MachineDef>();
+for (const m of MACHINES) for (const p of allParts(m)) if (!OWNER.has(p.id)) OWNER.set(p.id, m);
+export const machineOfPart = (partId: string) => OWNER.get(partId);
 export const zoneOf = (machineId: string) => ZONES.find((z) => z.machines.includes(machineId));
 export const BACKEND_TO_MACHINE: Record<string, string> = Object.fromEntries(MACHINES.filter((m) => m.backendId).map((m) => [m.backendId!, m.id]));

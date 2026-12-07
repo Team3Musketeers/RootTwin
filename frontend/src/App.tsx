@@ -9,6 +9,7 @@ import { bench, benchClick, closeBench, openBench } from "./scene3d/bench";
 import type { ViewMode, ViewState } from "./scene3d/context";
 import { glow } from "./scene3d/fx";
 import { probes } from "./scene3d/Probes";
+import { gfx, perfStats, TIER_LABEL, useGfx, useGfxSetting, type GfxSetting } from "./scene3d/perf";
 import { FloorClient, type Action } from "./services/floor";
 import { pushFault, useBackendSync } from "./services/productionBridge";
 import { HAT, player } from "./scene3d/Worker";
@@ -65,7 +66,8 @@ export default function App() {
     if (top.level === "fault" || (top.level === "success" && /cleared|reset/.test(top.text))) setTimeout(() => setToast({ text: top.text, level: top.level, t: Date.now() }), 0);
   }
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 4000); return () => clearTimeout(t); }, [toast]);
-  const [quality, setQuality] = useState(true);
+  const gfxSetting = useGfxSetting(), gfxNow = useGfx();
+  const [stats, setStats] = useState(false);
   const [tab, setTab] = useState<Tab>("controls");
   const [left, setLeft] = useState(() => window.innerWidth > 1350);      // keep 75-80 % of the screen for the 3D view
   const [right, setRight] = useState(() => window.innerWidth > 1000);
@@ -299,10 +301,10 @@ export default function App() {
 
   const thermal = tool === "thermal" && !!machine && sim.game.has("thermal");
   const view: ViewState = useMemo(() => ({
-    sim, mode, machine, part, hoverPart, explode, guides, xray, labels, quality,
+    sim, mode, machine, part, hoverPart, explode, guides, xray, labels,
     selectMachine, selectPart, hover: setHover, isolate, walk, fp, floor, act, thermal, pick,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- floorV: re-render scene consumers when players join/leave/claim
-  }), [sim, mode, machine, part, hoverPart, explode, guides, xray, labels, quality, selectMachine, selectPart, isolate, walk, fp, floor, act, floorV, thermal, pick]);
+  }), [sim, mode, machine, part, hoverPart, explode, guides, xray, labels, selectMachine, selectPart, isolate, walk, fp, floor, act, floorV, thermal, pick]);
 
   // shift director (only on the client that started the shift: AI warnings and the intrusion on schedule, ignored
   // warnings escalate) and the assistant's reactions to what happens
@@ -429,7 +431,11 @@ export default function App() {
                     {MACHINES.filter((m) => m.type !== "agv" || m.id === "AGV1").map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select></label>
                 <Btn className="w-full" onClick={() => (touring ? stopTour() : showcase())}>{touring ? `Stop tour (${touring.split(" ")[0]})` : "Showcase tour (all stations)"}</Btn>
-                <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={quality} onChange={() => setQuality(!quality)} className="accent-[#3b82f6]" /> High quality rendering</label>
+                <label className="block text-[10px] uppercase tracking-wider text-hmi-dim">Graphics
+                  <select value={gfxSetting} aria-label="Graphics quality" onChange={(e) => gfx.set(e.target.value as GfxSetting)} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 text-[11px] normal-case tracking-normal text-hmi-text">
+                    {(Object.keys(TIER_LABEL) as GfxSetting[]).map((k) => <option key={k} value={k}>{k === "auto" ? `Auto (${TIER_LABEL[gfxNow.tier]})` : TIER_LABEL[k]}</option>)}
+                  </select></label>
+                <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={stats} onChange={() => setStats(!stats)} className="accent-[#3b82f6]" /> Performance stats</label>
                 <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={soundOn} onChange={() => { setSound(!soundOn); setSoundOn(!soundOn); if (!soundOn) sfx.ok(); }} className="accent-[#3b82f6]" /> Sound effects</label>
               </div>
             </details>
@@ -445,6 +451,10 @@ export default function App() {
         <main className="relative min-h-0 flex-1 overflow-hidden">
           <TwinCanvas view={view} />
           <Loading />
+          {stats && (
+            <div className="num pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-[4px] border border-hmi-line bg-hmi-bg/85 px-2 py-0.5 text-[10.5px] text-hmi-muted" title={gfx.gpu}>
+              {perfStats.fps.toFixed(0)} fps · {perfStats.ms.toFixed(1)} ms CPU · {perfStats.calls} draws · {(perfStats.tris / 1e6).toFixed(2)} M tris · {TIER_LABEL[perfStats.tier]}{perfStats.stepped ? " (auto stepped down)" : ""}
+            </div>)}
           {/* left drawer: zones -> machines -> components */}
           <aside className={`${drawer} bottom-14 left-3 top-3 w-[260px] ${left ? "" : "-translate-x-[280px]"}`} aria-label="Factory hierarchy">
             <div className="flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-hmi-muted">Hierarchy & BOM

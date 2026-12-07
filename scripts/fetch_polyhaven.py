@@ -1,6 +1,8 @@
 """Download CC0 assets from Poly Haven (polyhaven.com, public domain) for the 3D twin.
 
     python scripts/fetch_polyhaven.py            # props + pipes (glTF 1k) and PBR texture sets (1k jpg)
+    python scripts/fetch_polyhaven.py --optimize # same, then each prop gets ~half the triangles and 512 px textures
+                                                 # (4x less GPU memory; needs Node: runs npx @gltf-transform/cli@4)
 
 Models go to frontend/public/models/polyhaven/<id>/<id>.gltf (+ .bin + textures), textures to
 frontend/public/textures/<id>/{diff,nor_gl,rough,metal}.jpg. Already downloaded files are skipped.
@@ -10,6 +12,10 @@ part-by-part CAD for the exploded view (see frontend/src/twin/machines/).
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -39,17 +45,40 @@ def save(url: str, dest: Path) -> int:
     return len(data)
 
 
+def optimize(mid: str, d: Path) -> None:
+    """Props are small on screen: weld + simplify (35 %, 0.08 % max error) and 512 px textures, with glTF-Transform."""
+    npx = shutil.which("npx")
+    if not npx:
+        print("  (npx not found: install Node.js to optimize)", flush=True)
+        return
+    cli = [npx, "--yes", "@gltf-transform/cli@4"]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for step in (["weld", d / f"{mid}.gltf", t / "a.glb"],
+                     ["simplify", t / "a.glb", t / "b.glb", "--ratio", "0.35", "--error", "0.0008"],
+                     ["resize", t / "b.glb", t / "c.glb", "--width", "512", "--height", "512"],
+                     ["copy", t / "c.glb", t / "out" / f"{mid}.gltf"]):
+            subprocess.run([*cli, *map(str, step)], check=True, capture_output=True)
+        shutil.rmtree(d)
+        shutil.copytree(t / "out", d)
+    (d / ".optimized").write_text("weld + simplify 0.35 + 512 px textures (scripts/fetch_polyhaven.py --optimize)\n")
+
+
 def main():
-    total = 0
+    total, opt = 0, "--optimize" in sys.argv
     for mid in MODELS:
-        g = json.loads(get(f"{API}/files/{mid}"))["gltf"]["1k"]["gltf"]
         d = ROOT / "models" / "polyhaven" / mid
+        if (d / ".optimized").exists():                      # already fetched and optimized
+            continue
+        g = json.loads(get(f"{API}/files/{mid}"))["gltf"]["1k"]["gltf"]
         total += save(g["url"], d / f"{mid}.gltf")
         for rel, f in g.get("include", {}).items():
             if ".." in Path(rel).parts:                     # never write outside the asset folder
                 raise ValueError(f"{mid}: unsafe path {rel}")
             total += save(f["url"], d / rel)
-        print("model  ", mid, flush=True)
+        if opt:
+            optimize(mid, d)
+        print("model  ", mid, "(optimized)" if opt else "", flush=True)
     for tid, maps in TEXTURES.items():
         files = json.loads(get(f"{API}/files/{tid}"))
         for m in maps:

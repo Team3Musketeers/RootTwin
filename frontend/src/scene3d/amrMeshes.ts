@@ -9,7 +9,7 @@ import { useMemo } from "react";
 import { useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { AGV_IDS, MACHINE } from "../twin/registry";
 import { glbKey } from "./models";
 
@@ -28,6 +28,9 @@ function place(g: THREE.BufferGeometry, m: THREE.Matrix4) {
   return x.index ? x.toNonIndexed() : x;
 }
 
+/** STL facets -> smooth shading on curved surfaces with sharp edges kept (creased normals), then welded and indexed. */
+const weld = (g: THREE.BufferGeometry) => mergeVertices(toCreasedNormals(g, Math.PI / 6), 1e-5);
+
 /** Absolute (AGV-frame) geometry -> the frame of a part at rest (pos, rot). */
 function toPart(g: THREE.BufferGeometry, partId: string) {
   const p = MACHINE[partId.split(".")[0]].subAssemblies.flatMap((s) => s.parts).find((x) => x.id === partId)!;
@@ -35,9 +38,11 @@ function toPart(g: THREE.BufferGeometry, partId: string) {
   return g.applyMatrix4(m.invert());
 }
 
+let built: Map<string, THREE.BufferGeometry | null> | null = null;   // every AGV id at once, built once for all AGVs
 export function useAmrMeshes(): Map<string, THREE.BufferGeometry | null> {
   const stl = useLoader(STLLoader, files.map((f) => `${AMR_DIR}/${f}.stl`)) as THREE.BufferGeometry[];
   return useMemo(() => {
+    if (built) return built;
     const [base, wheel, casterBase, sick] = stl;
     const caster = (x: number, y: number) => mergeGeometries([
       place(casterBase, tf([x, y, 0.1565]).multiply(tf([0, 0, -0.0425], [24 * Math.PI / 180, 0, Math.PI / 2]))),
@@ -48,7 +53,7 @@ export function useAmrMeshes(): Map<string, THREE.BufferGeometry | null> {
     drive.computeVertexNormals();
     const out = new Map<string, THREE.BufferGeometry | null>();
     for (const id of AGV_IDS) {
-      const set = (part: string, g: THREE.BufferGeometry | null) => { if (g) g.computeBoundingSphere(); out.set(glbKey(`${id}.${part}`), g); };
+      const set = (part: string, raw: THREE.BufferGeometry | null) => { const g = raw && weld(raw); if (g) g.computeBoundingSphere(); out.set(glbKey(`${id}.${part}`), g); };
       set("chassis", toPart(place(base, new THREE.Matrix4()), `${id}.chassis`));
       set("wheelL", drive.clone()); set("wheelR", drive.clone());
       set("casterF", toPart(mergeGeometries([caster(0.3037, 0.188), caster(0.3037, -0.188)])!, `${id}.casterF`));
@@ -57,6 +62,6 @@ export function useAmrMeshes(): Map<string, THREE.BufferGeometry | null> {
       set("lidarR", toPart(place(sick, tf([-0.315, 0.205, 0.1914], [0, 0, (3 * Math.PI) / 4])), `${id}.lidarR`));
       set("skirt", null); set("lidarWin", null);
     }
-    return out;
+    return (built = out);
   }, [stl]);
 }

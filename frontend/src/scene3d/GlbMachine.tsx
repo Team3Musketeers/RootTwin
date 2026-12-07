@@ -3,7 +3,7 @@
 // distance), turns to glass in X-ray mode, ghosts when another machine is isolated, and pulses red when its name is
 // the id of a faulted part (GLTFLoader names: "PRS.brgIn" -> "PRSbrgIn"). During a shift only diagnosed faults are red;
 // the casting turns to a faint ghost under the thermal camera and while the machine is taken apart on the repair bench.
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -13,6 +13,7 @@ import { bench } from "./bench";
 import { useView } from "./context";
 import { fx } from "./fx";
 import { glbKey } from "./models";
+import { detailCull } from "./perf";
 
 const RED = new THREE.Color("#ff0a1e"), XRAY = new THREE.Color("#7dd3fc"), COLD = new THREE.Color("#1e1440");
 
@@ -33,10 +34,16 @@ export function GlbMachine({ url, def, explodeRef, rotY = 0 }: { url: string; de
     root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     const maxD = Math.max(...def.size);
     const pieces = meshes.map((m) => {
-      m.castShadow = m.receiveShadow = true;
-      m.material = (Array.isArray(m.material) ? m.material[0] : m.material).clone();
+      const orig = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshPhysicalMaterial;
+      if (orig.transmission > 0) {                             // glTF transmission = an extra scene render per frame
+        orig.transmission = 0; orig.transparent = true; orig.opacity = Math.min(orig.opacity, 0.25); orig.depthWrite = false;
+      }
+      m.material = orig.clone();                               // own copy for faults / X-ray; `orig` (shared) when plain
       const mat = m.material as THREE.MeshStandardMaterial;
-      const c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+      const bb = new THREE.Box3().setFromObject(m);
+      m.receiveShadow = true;
+      m.castShadow = !mat.transparent && bb.getSize(new THREE.Vector3()).length() > 0.15;   // bolts and badges: no shadow pass
+      const c = bb.getCenter(new THREE.Vector3());
       const dir = c.clone().sub(centre);
       const dist = dir.length();
       dir.normalize().multiplyScalar(maxD * 0.45);
@@ -44,12 +51,14 @@ export function GlbMachine({ url, def, explodeRef, rotY = 0 }: { url: string; de
       // part id this mesh stands for: its own name or the nearest named ancestor
       let id = "", o: THREE.Object3D | null = m;
       while (o && !id) { id = o.name; o = o.parent; }
-      return { m, mat, home: m.position.clone(), dir, order: dist, key: id, base: { color: mat.color.clone(), opacity: mat.opacity, transparent: mat.transparent, emissive: mat.emissive?.clone() } };
+      return { m, mat, orig: orig as THREE.Material, home: m.position.clone(), dir, order: dist, key: id, base: { color: mat.color.clone(), opacity: mat.opacity, transparent: mat.transparent, emissive: mat.emissive?.clone() } };
     });
     const maxOrder = Math.max(1, ...pieces.map((p) => p.order));
     for (const p of pieces) p.order = Math.round((1 - p.order / maxOrder) * 6);              // inner pieces leave last
     return { root, pieces };
   }, [scene, def, rotY]);
+
+  useEffect(() => { const off = pieces.map((p) => detailCull(p.m)); return () => off.forEach((f) => f()); }, [pieces]);
 
   useFrame(({ clock }) => {
     const mine = v.machine === def.id, other = v.mode !== "factory" && v.machine !== null && !mine;
@@ -59,6 +68,11 @@ export function GlbMachine({ url, def, explodeRef, rotY = 0 }: { url: string; de
       const e = explodeProgress(explodeRef.current, p.order, 6);
       p.m.position.copy(p.home).addScaledVector(p.dir, e);
       const red = faulted.has(p.key) && !thermal;
+      p.m.userData.keep = red;
+      const plain = !red && !thermal && !open && !(v.xray && (mine || v.mode === "factory")) && !other;
+      const want = plain ? p.orig : p.mat;
+      if (p.m.material !== want) p.m.material = want;
+      if (plain) continue;                                     // shared original material: nothing to update
       let opacity = p.base.opacity, transparent = p.base.transparent;
       p.mat.color.copy(red ? RED : p.base.color);
       if (p.mat.emissive) { p.mat.emissive.copy(red ? RED : p.base.emissive ?? new THREE.Color(0)); p.mat.emissiveIntensity = red ? 2 + 2 * Math.sin(clock.elapsedTime * 7) : 1; }

@@ -11,7 +11,7 @@ import { useMemo } from "react";
 import { useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { WELD_SCALE, PAL_SCALE } from "../twin/machines/cells";
 import { glbKey } from "./models";
 
@@ -55,7 +55,7 @@ function bake(scene: THREE.Object3D, link: number, r: RobotSpec): THREE.BufferGe
     g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
     parts.push(g);
   });
-  const g = mergeGeometries(parts)!;
+  const g = mergeVertices(mergeGeometries(parts)!, 1e-5);                    // welded + indexed: ~3x fewer vertices
   if (link === 2) g.rotateZ(Math.PI / 2);                                   // our zero pose: lower arm vertical
   if (link >= 4) g.translate(0, r.a4dz, 0);                                  // A4 below the A3-A4 line
   if (link === 6) g.translate(-r.flange, 0, 0);                             // our J6 frame is the tool flange
@@ -65,19 +65,24 @@ function bake(scene: THREE.Object3D, link: number, r: RobotSpec): THREE.BufferGe
   return g;
 }
 
-/** part id -> real geometry (null = procedural extra hidden because the casting contains it). Suspends while loading. */
+const baked = new Map<string, Map<string, THREE.BufferGeometry | null>>();   // machine id -> baked links, built once
+/** part id -> real geometry (null = procedural extra hidden because the casting contains it). Suspends while loading.
+ *  Baked once per machine and kept: re-baking on every render would also leak the previous geometries (GPU memory). */
 export function useRobotMeshes(machineId: string): Map<string, THREE.BufferGeometry | null> {
   const specs = ROBOT_MODELS[machineId];
   const dirs = [...new Set(specs.map((r) => r.dir))];
   const urls = dirs.flatMap((d) => LINKS.map((l) => `/models/robots/${d}/${l}.dae`));
   const loaded = useLoader(ColladaLoader, urls) as unknown as { scene: THREE.Object3D }[];
   return useMemo(() => {
+    const hit = baked.get(machineId);
+    if (hit) return hit;
     const out = new Map<string, THREE.BufferGeometry | null>();
     for (const r of specs) {
       const base = dirs.indexOf(r.dir) * LINKS.length;
       LINKS.forEach((_, i) => out.set(glbKey(`${r.prefix}.${PART[i]}`), bake(loaded[base + i].scene, i, r)));
       for (const hidden of Object.keys(HOSTS)) out.set(glbKey(`${r.prefix}.${hidden}`), null);
     }
+    baked.set(machineId, out);
     return out;
-  }, [loaded, specs, dirs]);
+  }, [loaded, machineId]);   // eslint-disable-line react-hooks/exhaustive-deps -- specs/dirs derive from machineId
 }

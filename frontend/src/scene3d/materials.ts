@@ -128,7 +128,8 @@ const PRESETS: Record<MatName, () => P> = {
   copper: () => ({ color: "#c46a3a", metalness: 1, roughness: 0.28 }),
   brass: () => ({ color: "#c9a24a", metalness: 1, roughness: 0.3 }),
   rubber: () => ({ color: "#17191c", metalness: 0, roughness: 0.92, normalMap: nrm("rubber"), normalScale: new THREE.Vector2(0.4, 0.4) }),
-  glass: () => ({ color: "#dbeafe", metalness: 0, roughness: 0.05, transmission: 0.92, thickness: 0.02, ior: 1.5, transparent: true, opacity: 0.35 }),
+  // no transmission: that costs a second full scene render every frame; a thin pane reads as glass from its reflections
+  glass: () => ({ color: "#dbeafe", metalness: 0, roughness: 0.04, ior: 1.5, specularIntensity: 1, envMapIntensity: 1.5, transparent: true, opacity: 0.22, depthWrite: false }),
   smokedGlass: () => ({ color: "#0f172a", metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.75, clearcoat: 1 }),
   sheetWhite: () => ({ color: "#e8ebee", metalness: 0.25, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
   sheetGrey: () => ({ color: "#7d8691", metalness: 0.35, roughness: 0.45, clearcoat: 0.4, ...PAINT() }),
@@ -198,6 +199,21 @@ export function makeMaterial(name: MatName, tint?: string) {
   const sc = SCANNED[name];
   if (sc) applyScanned(m, sc[0], sc[1]);
   m.userData.base = { color: m.color.clone(), emissive: m.emissive.clone(), emissiveIntensity: m.emissiveIntensity, opacity: m.opacity, transparent: m.transparent };
+  return m;
+}
+
+const sharedCache = new Map<string, THREE.MeshPhysicalMaterial>();
+/** One material per (preset, tint, vertex colours) for parts in their normal state. Draws are sorted by material, so
+ *  parts sharing one skip the per-draw re-upload of every material and light uniform (with ~1000 unique materials
+ *  that upload was the biggest CPU cost of a frame). Parts switch to their own material only while highlighted. */
+export function sharedMaterial(name: MatName, tint: string | undefined, vcol: boolean) {
+  const k = `${name}|${tint ?? ""}|${vcol ? 1 : 0}`;
+  let m = sharedCache.get(k);
+  if (!m) {
+    m = makeMaterial(name, tint);
+    if (vcol) { m.vertexColors = true; m.color.set("#ffffff"); }
+    sharedCache.set(k, m);
+  }
   return m;
 }
 

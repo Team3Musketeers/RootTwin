@@ -11,14 +11,16 @@ import type { MachineDef, Part } from "../twin/types";
 import { geometryFor } from "./cad";
 import { objects, useView } from "./context";
 import { labelVisible } from "./hud";
-import { isEmissivePreset, makeMaterial } from "./materials";
+import { isEmissivePreset, makeMaterial, sharedMaterial } from "./materials";
 import { AMR_DIR, useAmrMeshes } from "./amrMeshes";
 import { useAssetAvailable } from "./assetLoader";
 import { GlbMachine } from "./GlbMachine";
 import { hostedBy, ROBOT_MODELS, useRobotMeshes } from "./robotMeshes";
+import { detailCull } from "./perf";
 import { glbKey, useGlbParts, useModelUrl } from "./models";
 import { fx, now } from "./fx";
 
+const ZERO_SEG: [number, number, number][] = [[0, 0, 0], [0, 0, 0]];   // guide line, moved per frame
 const noRaycast = () => undefined;              // ghosted machines are not clickable
 const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 const CRIMSON = new THREE.Color("#ff0a1e"), AMBER = new THREE.Color("#ff6a00"), CYAN = new THREE.Color("#38bdf8"), XRAY = new THREE.Color("#7dd3fc"), GHOST = new THREE.Color("#94a3b8");
@@ -41,6 +43,7 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
   const label = useRef<HTMLDivElement>(null);
   const ring = useRef<THREE.Mesh>(null);
   const mesh = useRef<THREE.Mesh>(null);
+  useEffect(() => (mesh.current ? detailCull(mesh.current) : undefined), []);
   const heat = useRef({ temp: 22, at: -1 });
   const rest = useMemo(() => new THREE.Vector3(), []);                          // mounted position (parent frame) for the bench
   const real = glb?.get(glbKey(p.id));
@@ -53,6 +56,7 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
     return m;
   }, [p.mat, p.color, vcol]);
   useEffect(() => () => mat.dispose(), [mat]);
+  const shared = useMemo(() => sharedMaterial(p.mat, p.color, vcol), [p.mat, p.color, vcol]);
   const pbr = useMemo(() => ({ metalness: mat.metalness, roughness: mat.roughness, env: mat.envMapIntensity }), [mat]);
   useEffect(() => { fx.rest.set(p.id, rest); return () => { fx.rest.delete(p.id); }; }, [p.id, rest]);
   useEffect(() => { if (hidden) fx.inside.add(p.id); else fx.inside.delete(p.id); }, [p.id, hidden]);
@@ -65,6 +69,8 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
     const e = new THREE.Vector3(...p.explodeVector);
     return (e.lengthSq() > 0 ? e.normalize().multiplyScalar(0.25) : new THREE.Vector3()).add(new THREE.Vector3(0, 0.3, 0));
   }, [p.explodeVector]);
+  const labelAt = useMemo(() => labelOffset.toArray() as [number, number, number], [labelOffset]);
+  const leaderPts = useMemo(() => [[0, 0, 0], labelAt] as [number, number, number][], [labelAt]);   // stable: drei <Line> rebuilds on a new array
 
   useFrame(({ clock, camera, gl }) => {
     const g = group.current;
@@ -96,43 +102,51 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
     const gw = fx.glow.get(p.id), t = now();
     if (gw && gw.until <= t) fx.glow.delete(p.id);
     const glowing = !!gw && gw.until > t && (!gw.blink || Math.sin(t * 20) > -0.2);
-    let opacity = base.opacity, transparent = base.transparent;
-    const flat = thermal || !!fault;
-    if (vcol && mat.vertexColors === flat) { mat.vertexColors = !flat; mat.needsUpdate = true; }   // pure colour on painted castings
-    if (thermal !== (mat.metalness !== pbr.metalness || mat.roughness !== pbr.roughness)) {   // thermal: matte, no reflections
-      mat.metalness = thermal ? 0 : pbr.metalness; mat.roughness = thermal ? 1 : pbr.roughness; mat.envMapIntensity = thermal ? 0.15 : pbr.env;
-    }
-    if (thermal) {
-      const h = heat.current;
-      if (clock.elapsedTime - h.at > 0.25) {             // the camera refreshes a few times a second, values ease in
-        const target = partTemp(v.sim, p);
-        h.temp = h.at < 0 ? target : h.temp + (target - h.temp) * 0.5; h.at = clock.elapsedTime;
+    if (mesh.current) mesh.current.userData.keep = !!fault || sel || hov || glowing || thermal || !!pose;   // never culled as small
+    // normal state -> the shared preset material (cheap to draw); any highlight -> this part's own material
+    const xr = v.xray && p.housing && (mine || v.mode === "factory");
+    const ghost = v.mode !== "factory" && mine && !!v.part && !sel && !isEmissivePreset(p.mat);
+    const plain = !thermal && !fault && !glowing && !sel && !hov && !pose && !xr && !isolatedOther && !ghost && p.mat !== "belt";
+    if (mesh.current) { const want = plain ? shared : mat; if (mesh.current.material !== want) mesh.current.material = want; }
+    if (!plain) {
+      let opacity = base.opacity, transparent = base.transparent;
+      const flat = thermal || !!fault;
+      if (vcol && mat.vertexColors === flat) { mat.vertexColors = !flat; mat.needsUpdate = true; }   // pure colour on painted castings
+      if (thermal !== (mat.metalness !== pbr.metalness || mat.roughness !== pbr.roughness)) {   // thermal: matte, no reflections
+        mat.metalness = thermal ? 0 : pbr.metalness; mat.roughness = thermal ? 1 : pbr.roughness; mat.envMapIntensity = thermal ? 0.15 : pbr.env;
       }
-      const [r, gg, b] = heatColor(h.temp);
-      mat.color.setRGB(r, gg, b, THREE.SRGBColorSpace);
-      mat.emissive.copy(mat.color);
-      mat.emissiveIntensity = 0.55 + Math.max(0, (h.temp - 70) / 30) * 1.4;   // hot spots bloom
-      if (p.housing) { opacity = 0.14; transparent = true; } else { opacity = 1; transparent = false; }
-    } else if (fault) {
-      const pulse = 0.55 + 0.45 * Math.sin(clock.elapsedTime * 7);
-      mat.color.copy(fault.severity === "critical" ? CRIMSON : AMBER);
-      mat.emissive.copy(fault.severity === "critical" ? CRIMSON : AMBER);
-      mat.emissiveIntensity = (fault.severity === "critical" ? 4 : 2) * pulse;              // > 1: picked up by the bloom pass
-      opacity = 1; transparent = false;
-    } else {
-      mat.color.copy(base.color);
-      if (glowing) { mat.color.lerp(gw!.color, 0.35); mat.emissive.copy(gw!.color); mat.emissiveIntensity = 1.6; }
-      else if (sel || hov) { mat.emissive.copy(CYAN); mat.emissiveIntensity = sel ? 0.55 : 0.25; }
-      else { mat.emissive.copy(base.emissive); mat.emissiveIntensity = base.emissiveIntensity; }
-      if (!glowing && !pose && v.xray && p.housing && (mine || v.mode === "factory")) { mat.color.copy(XRAY); opacity = 0.12; transparent = true; }
-      if (isolatedOther) { opacity = Math.min(opacity, v.sim.line.ghost); transparent = true; }
-      else if (!glowing && !pose && v.mode !== "factory" && mine && v.part && !sel && !isEmissivePreset(p.mat)) {
-        mat.color.lerp(GHOST, 0.75);                      // desaturate context parts so only the selected / faulty part carries colour
-        opacity = Math.min(opacity, 0.3); transparent = true;
+      if (thermal) {
+        const h = heat.current;
+        if (clock.elapsedTime - h.at > 0.25) {             // the camera refreshes a few times a second, values ease in
+          const target = partTemp(v.sim, p);
+          h.temp = h.at < 0 ? target : h.temp + (target - h.temp) * 0.5; h.at = clock.elapsedTime;
+        }
+        const [r, gg, b] = heatColor(h.temp);
+        mat.color.setRGB(r, gg, b, THREE.SRGBColorSpace);
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = 0.55 + Math.max(0, (h.temp - 70) / 30) * 1.4;   // hot spots bloom
+        if (p.housing) { opacity = 0.14; transparent = true; } else { opacity = 1; transparent = false; }
+      } else if (fault) {
+        const pulse = 0.55 + 0.45 * Math.sin(clock.elapsedTime * 7);
+        mat.color.copy(fault.severity === "critical" ? CRIMSON : AMBER);
+        mat.emissive.copy(fault.severity === "critical" ? CRIMSON : AMBER);
+        mat.emissiveIntensity = (fault.severity === "critical" ? 4 : 2) * pulse;              // > 1: picked up by the bloom pass
+        opacity = 1; transparent = false;
+      } else {
+        mat.color.copy(base.color);
+        if (glowing) { mat.color.lerp(gw!.color, 0.35); mat.emissive.copy(gw!.color); mat.emissiveIntensity = 1.6; }
+        else if (sel || hov) { mat.emissive.copy(CYAN); mat.emissiveIntensity = sel ? 0.55 : 0.25; }
+        else { mat.emissive.copy(base.emissive); mat.emissiveIntensity = base.emissiveIntensity; }
+        if (!glowing && !pose && v.xray && p.housing && (mine || v.mode === "factory")) { mat.color.copy(XRAY); opacity = 0.12; transparent = true; }
+        if (isolatedOther) { opacity = Math.min(opacity, v.sim.line.ghost); transparent = true; }
+        else if (!glowing && !pose && v.mode !== "factory" && mine && v.part && !sel && !isEmissivePreset(p.mat)) {
+          mat.color.lerp(GHOST, 0.75);                      // desaturate context parts so only the selected / faulty part carries colour
+          opacity = Math.min(opacity, 0.3); transparent = true;
+        }
       }
+      if (mat.transparent !== transparent) { mat.transparent = transparent; mat.needsUpdate = true; }   // shader recompile only on change
+      mat.opacity = opacity; mat.depthWrite = opacity >= 0.5;
     }
-    if (mat.transparent !== transparent) { mat.transparent = transparent; mat.needsUpdate = true; }   // shader recompile only on change
-    mat.opacity = opacity; mat.depthWrite = opacity >= 0.5;
     if (p.mat === "belt" && mat.map) mat.map.offset.x = -(v.sim.rt.CNV.phase.belt ?? 0) * 0.5;   // moving belt texture
     // --- CAD axis guide (mounted -> exploded position, extended) and leader-line callout
     const showGuide = v.guides && mine && e > 0.02;
@@ -170,7 +184,7 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
   return (
     <>
       <group ref={group}>
-        <mesh ref={mesh} visible={!hidden} geometry={geometry} material={mat} position={p.meshPos} rotation={p.meshRot} castShadow={!isEmissivePreset(p.mat) && p.mat !== "glass"} receiveShadow
+        <mesh ref={mesh} visible={!hidden} geometry={geometry} material={mat} position={p.meshPos} rotation={p.meshRot} castShadow={!isEmissivePreset(p.mat) && p.mat !== "glass" && ringR > 0.12} receiveShadow
               onClick={onClick} onDoubleClick={(ev) => { ev.stopPropagation(); if (!isolatedOther) v.isolate(def.id); }}
               onPointerOver={(ev) => { ev.stopPropagation(); if (!isolatedOther) { v.hover(p.id); document.body.style.cursor = "pointer"; } }}
               onPointerOut={() => { v.hover(null); document.body.style.cursor = ""; }}
@@ -181,8 +195,8 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
         </mesh>
         {mine && (
           <>
-            <Line ref={leader} points={[[0, 0, 0], labelOffset.toArray() as [number, number, number]]} color="#8a94a6" lineWidth={0.75} transparent opacity={0.8} visible={false} userData={{ helper: true }} />
-            <Html position={labelOffset.toArray() as [number, number, number]} zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
+            <Line ref={leader} points={leaderPts} color="#8a94a6" lineWidth={0.75} transparent opacity={0.8} visible={false} userData={{ helper: true }} />
+            <Html position={labelAt} zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
               <div ref={label} style={{ display: "none" }} className="-translate-y-1/2 whitespace-nowrap border-l-2 rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-[10px] text-[#e6eaf0] shadow-sm backdrop-blur">
                 <span style={{ fontFamily: "var(--font-mono)", color: "#8a94a6" }}>{p.partNumber}</span> {p.name}
               </div>
@@ -191,22 +205,29 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
         )}
         {node.children.map((c) => <PartNode key={c.part.id} node={c} def={def} maxOrder={maxOrder} explodeRef={explodeRef} glb={glb} />)}
       </group>
-      {mine && <Line ref={guide} points={[[0, 0, 0], [0, 0, 0]]} color="#22d3ee" dashed dashSize={0.06} gapSize={0.04} lineWidth={1.2} visible={false} />}
+      {mine && <Line ref={guide} points={ZERO_SEG} color="#22d3ee" dashed dashSize={0.06} gapSize={0.04} lineWidth={1.2} visible={false} />}
     </>
   );
 }
 
+/** Critical-fault beacons that want to light up their surroundings (machine id -> world position + pulse 0..1). */
+const alarmGlow = new Map<string, { pos: THREE.Vector3; level: number }>();
+
 function Beacon({ def }: { def: MachineDef }) {
   const v = useView();
   const mats = [useRef<THREE.MeshStandardMaterial>(null), useRef<THREE.MeshStandardMaterial>(null), useRef<THREE.MeshStandardMaterial>(null)];
-  const light = useRef<THREE.PointLight>(null);
+  const stack = useRef<THREE.Group>(null);
+  useEffect(() => () => { alarmGlow.delete(def.id); }, [def.id]);
   useFrame(({ clock }) => {
     const faults = v.sim.machineFaults(def.id), rt = v.sim.rt[def.id];
     const crit = faults.some((f) => f.severity === "critical");
     const pulse = 0.5 + 0.5 * Math.abs(Math.sin(clock.elapsedTime * 5));
     const on = [crit ? pulse : 0, !crit && faults.length ? pulse : 0, !faults.length && rt.status === "RUN" && v.sim.line.state === "RUNNING" ? 1 : 0];   // red / amber / green stack
     mats.forEach((m, i) => { if (m.current) m.current.emissiveIntensity = 0.05 + on[i] * 3.2; });
-    if (light.current) light.current.intensity = crit && v.mode === "factory" ? 3 * pulse : 0;
+    if (crit && v.mode === "factory" && stack.current) {
+      const a = alarmGlow.get(def.id) ?? { pos: new THREE.Vector3(), level: 0 };
+      stack.current.getWorldPosition(a.pos); a.level = pulse; alarmGlow.set(def.id, a);
+    } else alarmGlow.delete(def.id);
   });
   const y = def.size[1] + 0.3;
   const colors = ["#ff1a1a", "#ffb020", "#22c55e"];
@@ -220,9 +241,25 @@ function Beacon({ def }: { def: MachineDef }) {
         </mesh>
       ))}
       <mesh position={[0, 0.32, 0]}><cylinderGeometry args={[0.05, 0.055, 0.04, 20]} /><meshStandardMaterial color="#1f2937" /></mesh>
-      <pointLight ref={light} color="#ff1a1a" distance={4} intensity={0} position={[0, 0.25, 0]} />
+      <group ref={stack} position={[0, 0.25, 0]} />
     </group>
   );
+}
+
+/** A small fixed pool of red point lights, moved to the critical beacons each frame. One light per beacon would put
+ *  ~8 lights in every lit pixel's shader for the whole session; a fixed count also never forces a shader recompile. */
+export function AlarmLights({ count }: { count: number }) {
+  const lights = useRef<(THREE.PointLight | null)[]>([]);
+  useFrame(() => {
+    const on = [...alarmGlow.values()];
+    lights.current.forEach((l, i) => {
+      if (!l) return;
+      const a = on[i];
+      l.intensity = a ? 3 * a.level : 0;
+      if (a) l.position.copy(a.pos);
+    });
+  });
+  return <>{Array.from({ length: count }, (_, i) => <pointLight key={i} ref={(l) => { lights.current[i] = l; }} color="#ff1a1a" distance={4} intensity={0} />)}</>;
 }
 
 /** Hide every procedural part except the kept ones (part ids or sub-assembly ids); groups stay for the transforms. */

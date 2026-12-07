@@ -9,6 +9,7 @@ import { partById } from "../twin/registry";
 import { objects } from "./context";
 import { fx, now, partBox } from "./fx";
 import { labelVisible } from "./hud";
+import { useRefresh } from "./perf";
 
 export interface Probe extends Reading { at: number; key: number }
 export const probes = {
@@ -62,6 +63,7 @@ function Tag({ p }: { p: Probe }) {
 }
 
 export function Probes() {
+  useRefresh(4, () => probes.list.length > 0);             // new readings, expiry, "tag" button availability
   const t = now();
   probes.list = probes.list.filter((p) => t - p.at < 25);
   return <>{probes.list.map((p) => <Tag key={p.key} p={p} />)}</>;

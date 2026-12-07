@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 type V3 = [number, number, number];
 type Entry = string | { url: string; replace?: boolean; keep?: string[]; rotY?: number; keepOffset?: V3 };
@@ -47,7 +47,7 @@ export function useGlbParts(url: string) {
         for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
         geos.push(g.index ? g.toNonIndexed() : g);
       });
-      const merged = geos.length ? mergeGeometries(geos) : null;
+      const merged = geos.length ? mergeVertices(mergeGeometries(geos)!, 1e-5) : null;   // welded: shared vertices once
       if (merged) out.set(node.name, merged);
     });
     return out;

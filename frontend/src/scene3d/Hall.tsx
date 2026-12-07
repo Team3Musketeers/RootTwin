@@ -1,9 +1,9 @@
 // Factory hall: concrete floor (wear texture, yellow markings, hazard zones), open-top H-beam columns with floodlights,
 // walls, high-bay racks, safety fences, catwalk. Repetitive elements are instanced (drei <Instances> = InstancedMesh).
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { Instance, Instances, Line, MeshReflectorMaterial, useGLTF } from "@react-three/drei";
-import { useAssetAvailable } from "./assetLoader";
+import { Instance, Instances, Line, MeshReflectorMaterial } from "@react-three/drei";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { AGV_PATH, HALL, RACK } from "../twin/layout";
 import { euroPallet } from "../twin/machines/line";
 import { MACHINES } from "../twin/registry";
@@ -22,6 +22,9 @@ function useScanned(set: string, repeat: number) {
 }
 
 const W = HALL.x1 - HALL.x0, D = HALL.z1 - HALL.z0, CX = (HALL.x0 + HALL.x1) / 2, CZ = (HALL.z0 + HALL.z1) / 2;
+
+/** Stable identity: drei's MeshReflectorMaterial rebuilds (and leaks) its four render targets whenever `blur` changes identity. */
+const REFLECT_BLUR: [number, number] = [400, 120];
 
 // procedural epoxy: dark resin, aggregate speckle, tyre scuffs and wear patches (tiled across the hall)
 function epoxyTexture() {
@@ -49,7 +52,7 @@ function hazardTexture() {
   const g = c.getContext("2d")!;
   g.fillStyle = "#111"; g.fillRect(0, 0, 128, 128); g.fillStyle = "#facc15";
   for (let i = -128; i < 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 32, 0); g.lineTo(i + 160, 128); g.lineTo(i + 128, 128); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;   // floor stripes stay sharp at grazing angles
   return t;
 }
 // hazard-striped keep-out borders [cx, cz, w, d] around the press, welding cell and palletizer
@@ -71,7 +74,7 @@ function Floor({ quality }: { quality: boolean }) {
       <mesh rotation-x={-Math.PI / 2} position={[CX, 0, CZ]} receiveShadow>
         <planeGeometry args={[W, D]} />
         {quality
-          ? <MeshReflectorMaterial resolution={1024} mixBlur={1.2} mixStrength={1.1} blur={[400, 120]} roughness={0.68} depthScale={0.5}
+          ? <MeshReflectorMaterial resolution={1024} mixBlur={1.2} mixStrength={1.1} blur={REFLECT_BLUR} roughness={0.68} depthScale={0.5}
                                    minDepthThreshold={0.3} maxDepthThreshold={1.3} {...(concrete ?? { map: epoxy })} color={concrete ? "#a8adb3" : "#b9c0c8"} metalness={0.05} mirror={0.22} key={concrete ? "c" : "e"} />
           : <meshStandardMaterial {...(concrete ?? { map: epoxy })} color={concrete ? "#a8adb3" : "#b9c0c8"} roughness={0.6} metalness={0.05} key={concrete ? "c" : "e"} />}
       </mesh>
@@ -177,36 +180,24 @@ const FENCES: [number, number, number, number][] = [
   // palletizing cell: AGV gates between x 26.2 and 28.2 (front and back), conveyor opening at x 20.8
   [20.8, -4.6, 26.2, -4.6], [28.2, -4.6, 28.2, 2.2], [20.8, 2.2, 26.2, 2.2], [20.8, -4.6, 20.8, -0.8], [20.8, 0.8, 20.8, 2.2],
 ];
-/** Real welded-mesh guarding panel ("Wire Mesh Panels" by GameDevMoot, CC BY 4.0), normalised to 1 m wide, 1 m high,
- *  base at y = 0, centred; each fence bay scales it to its length and to 1.9 m height. */
-const FENCE_URL = "/models/sketchfab/fence/fence.glb";
-function MeshPanels({ panels }: { panels: { p: [number, number, number]; len: number; yaw: number }[] }) {
-  const { scene } = useGLTF(FENCE_URL, false, true);
-  const { geometry, material } = useMemo(() => {
-    scene.updateMatrixWorld(true);
-    let mesh: THREE.Mesh | undefined;
-    scene.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh && /Large/i.test(o.name + (o.parent?.name ?? ""))) mesh = o as THREE.Mesh; });
-    scene.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });
-    const g = mesh!.geometry.clone().applyMatrix4(mesh!.matrixWorld);
-    // stand the panel up: thinnest axis -> z (panel normal), then the longer remaining axis -> x (width)
-    const dims = () => { g.computeBoundingBox(); return g.boundingBox!.getSize(new THREE.Vector3()); };
-    let d = dims();
-    if (d.y < d.x && d.y < d.z) { g.rotateX(Math.PI / 2); d = dims(); }
-    if (d.x < d.y && d.x < d.z) { g.rotateY(Math.PI / 2); d = dims(); }
-    g.computeBoundingBox();
-    const b2 = g.boundingBox!, s2 = b2.getSize(new THREE.Vector3()), c = b2.getCenter(new THREE.Vector3());
-    g.translate(-c.x, -b2.min.y, -c.z).scale(1 / s2.x, 1 / s2.y, 1);
-    return { geometry: g, material: mesh!.material as THREE.Material };
-  }, [scene]);
-  return (
-    <Instances limit={128} geometry={geometry} material={material} castShadow frustumCulled={false}>
-      {panels.map((x, i) => <Instance key={i} position={[x.p[0], 0.08, x.p[2]]} rotation={[0, x.yaw, 0]} scale={[x.len, 1.95, 1]} />)}
-    </Instances>
-  );
-}
+/** Welded-mesh machine guarding panel (black powder-coated 50 x 100 mm mesh, 4 mm wire, 25 mm box frame with a mid
+ *  rail), built once as one indexed geometry: ~0.6 k triangles instead of the 33 k of a scanned panel. Modelled for a
+ *  nominal 1.3 x 1.95 m bay in a unit box (x -0.5..0.5, y 0..1), so each bay scales it to its own length. */
+const PANEL = { w: 1.3, h: 1.95 };
+const panelGeo = (() => {
+  const parts: THREE.BufferGeometry[] = [];
+  const box = (cx: number, cy: number, cz: number, w: number, h: number, d: number) =>
+    parts.push(new THREE.BoxGeometry(w / PANEL.w, h / PANEL.h, d).translate(cx / PANEL.w, cy / PANEL.h, cz));
+  const { w, h } = PANEL, f = 0.025, wire = 0.004;
+  for (const x of [-w / 2 + f / 2, w / 2 - f / 2]) box(x, h / 2, 0, f, h, f);                  // frame stiles
+  for (const y of [f / 2, h / 2, h - f / 2]) box(0, y, 0, w - 2 * f, f, f);                       // bottom, mid and top rails
+  for (let x = -w / 2 + f + 0.05; x < w / 2 - f - 0.02; x += 0.05) box(x, h / 2, -wire / 2, wire, h - 2 * f, wire);
+  for (let y = f + 0.1; y < h - f - 0.04; y += 0.1) box(0, y, wire / 2, w - 2 * f, wire, wire);
+  return mergeVertices(mergeGeometries(parts)!, 1e-6);
+})();
+const panelMat = new THREE.MeshStandardMaterial({ color: "#23272e", metalness: 0.35, roughness: 0.55 });
 
 function Fences() {
-  const real = useAssetAvailable(FENCE_URL);
   const { posts, panels } = useMemo(() => {
     const posts: [number, number, number][] = [], panels: { p: [number, number, number]; len: number; yaw: number }[] = [];
     for (const [x0, z0, x1, z1] of FENCES) {
@@ -223,12 +214,9 @@ function Fences() {
         <meshStandardMaterial color="#facc15" metalness={0.3} />
         {posts.map((p, i) => <Instance key={i} position={p} />)}
       </Instances>
-      {real ? <Suspense fallback={null}><MeshPanels panels={panels} /></Suspense> : (
-        <Instances limit={128} frustumCulled={false}>
-          <boxGeometry args={[1, 1.9, 0.02]} />
-          <meshStandardMaterial color="#a3e635" transparent opacity={0.45} metalness={0.2} roughness={0.6} />
-          {panels.map((x, i) => <Instance key={i} position={x.p} rotation={[0, x.yaw, 0]} scale={[x.len, 1, 1]} />)}
-        </Instances>)}
+      <Instances limit={128} geometry={panelGeo} material={panelMat} castShadow frustumCulled={false}>
+        {panels.map((x, i) => <Instance key={i} position={[x.p[0], 0.08, x.p[2]]} rotation={[0, x.yaw, 0]} scale={[x.len, 1.95, 1]} />)}
+      </Instances>
     </group>
   );
 }

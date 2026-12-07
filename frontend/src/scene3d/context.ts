@@ -16,7 +16,6 @@ export interface ViewState {
   guides: boolean;
   xray: boolean;                   // housings become transparent (cutaway) so internals are visible while running
   labels: boolean;
-  quality: boolean;
   selectMachine: (id: string | null) => void;
   selectPart: (id: string | null) => void;
   hover: (id: string | null) => void;

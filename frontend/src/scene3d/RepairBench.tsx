@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { bench, benchClick, expected, homeWorld, TRAY_Y, updateBench, type Bench } from "./bench";
 import { objects } from "./context";
 import { fx, now, partBox } from "./fx";
+import { useRefresh } from "./perf";
 
 const labelCache = new Map<string, THREE.CanvasTexture>();
 function labelTex(text: string, bg: string, fg = "#ffffff") {
@@ -95,6 +96,9 @@ function Cart({ b }: { b: Bench }) {
   );
 }
 
+/** Stable identity: drei <Line> rebuilds its geometry whenever `points` changes identity. */
+const GUIDE_PTS: [number, number, number][] = [[0, 0, 0], [0, 0.01, 0]];
+
 const sizeCache = new Map<string, number>();
 function radiusOf(id: string) {
   if (!sizeCache.has(id)) {
@@ -106,6 +110,7 @@ function radiusOf(id: string) {
 }
 
 export function RepairBench() {
+  useRefresh(10, () => !!bench.s);                        // bench steps (clicks, assembly order) show within 0.1 s
   const [, force] = useState(0);
   const ring = useRef<THREE.Mesh>(null);
   const guide = useRef<any>(null);
@@ -151,7 +156,7 @@ export function RepairBench() {
         <torusGeometry args={[1, 0.06, 8, 48]} />
         <meshBasicMaterial color="#ff8a1f" transparent opacity={0.95} depthTest={false} toneMapped={false} />
       </mesh>
-      <Line ref={guide} points={[[0, 0, 0], [0, 0.01, 0]]} color="#ff8a1f" dashed dashSize={0.08} gapSize={0.06} lineWidth={1.6} visible={false} depthTest={false} transparent />
+      <Line ref={guide} points={GUIDE_PTS} color="#ff8a1f" dashed dashSize={0.08} gapSize={0.06} lineWidth={1.6} visible={false} depthTest={false} transparent />
       {Array.from({ length: 8 }, (_, i) => (
         <mesh key={i} ref={(m) => { flashes.current[i] = m; }} visible={false} renderOrder={31}>
           <torusGeometry args={[1, 0.05, 8, 48]} />

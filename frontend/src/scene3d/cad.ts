@@ -2,7 +2,7 @@
 // (filleted castings, lathe-turned parts, involute helical gears, finned motors, tapered roller bearings,
 // bolt circles, hoses/cables, springs/augers, T-slot extrusions) merged into one BufferGeometry per part.
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Shape, V3 } from "../twin/types";
 
@@ -15,15 +15,18 @@ function place(g: THREE.BufferGeometry, pos?: V3, rot?: V3) {
   return g;
 }
 
-/** Make every geometry share the same attribute set so they can be merged. */
+/** Make every geometry share the same attribute set (position, normal, uv) and an index so they can be merged.
+ *  Indexed on purpose: a shared vertex is stored and transformed once (non-indexed meshes cost 3 vertices a triangle). */
 function normalize(g: THREE.BufferGeometry) {
-  let x = g.index ? g.toNonIndexed() : g;
+  let x = g;
   if (!x.attributes.uv) x.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((x.attributes.position.count) * 2), 2));
   for (const k of Object.keys(x.attributes)) if (!["position", "normal", "uv"].includes(k)) x.deleteAttribute(k);
   if (!x.attributes.normal) x.computeVertexNormals();
-  x = x.index ? x.toNonIndexed() : x;
+  if (!x.index) x = mergeVertices(x, 1e-5);
   return x;
 }
+/** Round-part tessellation by size: a 1 cm pin does not need the 36 sides of a 40 cm drum. */
+const sides = (r: number) => (r < 0.02 ? 12 : r < 0.06 ? 20 : r < 0.2 ? 28 : 36);
 const merge = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map(normalize), false)!;
 
 // ------------------------------------------------------------------ primitives
@@ -133,12 +136,13 @@ export function boltCircle(radius: number, n: number, size = 0.025) {
 /** Hose / cable / pipe along a Catmull-Rom curve; corrugated variant for robot dress packs. */
 export function tube(pts: V3[], r: number, corrugated = false) {
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-  const g = new THREE.TubeGeometry(curve, Math.max(24, pts.length * 16), r, 12, false);
+  const seg = corrugated ? Math.max(24, pts.length * 16) : Math.max(16, pts.length * 10), radial = 8;
+  const g = new THREE.TubeGeometry(curve, seg, r, radial, false);
   if (corrugated) {
     const p = g.attributes.position as THREE.BufferAttribute, nrm = g.attributes.normal as THREE.BufferAttribute;
-    const rings = Math.max(24, pts.length * 16) + 1;
+    const rings = seg + 1;
     for (let i = 0; i < p.count; i++) {
-      const ring = Math.floor(i / 13), k = 1 + 0.12 * Math.sin((ring / rings) * Math.PI * 2 * 30);
+      const ring = Math.floor(i / (radial + 1)), k = 1 + 0.12 * Math.sin((ring / rings) * Math.PI * 2 * 30);
       p.setXYZ(i, p.getX(i) + nrm.getX(i) * r * (k - 1), p.getY(i) + nrm.getY(i) * r * (k - 1), p.getZ(i) + nrm.getZ(i) * r * (k - 1));
     }
     g.computeVertexNormals();
@@ -148,13 +152,15 @@ export function tube(pts: V3[], r: number, corrugated = false) {
 
 /** Helical coil (spring, auger flight, cable wrap) along +y. */
 export function helix(r: number, pitch: number, turns: number, wire: number) {
-  const pts: THREE.Vector3[] = [];
-  const steps = Math.ceil(turns * 24);
+  // a dense coil (ball screw, chain) reads as a ribbed bar at any viewing distance: 8 segments a turn and a 5-sided
+  // wire are plenty (the Z screw went from 138k to 14k triangles); open springs keep 20 a turn
+  const dense = pitch < wire * 6, pts: THREE.Vector3[] = [];
+  const steps = Math.ceil(turns * (dense ? 8 : 20));
   for (let i = 0; i <= steps; i++) {
     const a = (i / steps) * turns * Math.PI * 2;
     pts.push(new THREE.Vector3(r * Math.cos(a), (i / steps) * turns * pitch - (turns * pitch) / 2, r * Math.sin(a)));
   }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps * 2, wire, 8, false);
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps, wire, dense ? 5 : 8, false);
 }
 
 /** Aluminium T-slot profile (s x s) extruded along +x, centred. */
@@ -186,10 +192,15 @@ export function extrudeOutline(outline: [number, number][], depth: number, bevel
 // ------------------------------------------------------------------ spec -> geometry
 function build(s: Shape): THREE.BufferGeometry {
   switch (s.kind) {
-    case "rbox": return new RoundedBoxGeometry(s.size[0], s.size[1], s.size[2], 3, Math.min(s.r ?? 0.015, Math.min(...s.size) / 2.2));
-    case "cyl": return new THREE.CylinderGeometry(s.r, s.r2 ?? s.r, s.h, s.seg ?? 36);
-    case "sphere": return new THREE.SphereGeometry(s.r, 28, 18);
-    case "torus": return new THREE.TorusGeometry(s.R, s.r, 14, 48);
+    case "rbox": {
+      // fillet detail follows the radius: hairline radii are plain boxes, small ones one chamfer row (still catches the
+      // light), large castings 2 rows: 12 / 108 / 300 triangles instead of 588 for every block
+      const r = Math.min(s.r ?? 0.015, Math.min(...s.size) / 2.2);
+      return r < 0.006 ? new THREE.BoxGeometry(...s.size) : new RoundedBoxGeometry(s.size[0], s.size[1], s.size[2], r < 0.03 ? 1 : 2, r);
+    }
+    case "cyl": return new THREE.CylinderGeometry(s.r, s.r2 ?? s.r, s.h, s.seg ?? sides(Math.max(s.r, s.r2 ?? 0)));
+    case "sphere": return new THREE.SphereGeometry(s.r, s.r < 0.05 ? 16 : 28, s.r < 0.05 ? 10 : 18);
+    case "torus": return new THREE.TorusGeometry(s.R, s.r, s.r < 0.01 ? 8 : 14, s.R < 0.1 ? 32 : 48);
     case "lathe": return lathe(s.pts);
     case "gear": return involuteGear(s.m, s.z, s.w, s.helix ?? 0, s.bore ?? 0.25);
     case "motor": return motor(s.r, s.len);

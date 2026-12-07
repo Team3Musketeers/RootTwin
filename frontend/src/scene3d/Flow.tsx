@@ -13,6 +13,7 @@ import { objects, useView } from "./context";
 import { makeMaterial } from "./materials";
 import { footprintTexture } from "./Hall";
 import { MachineView } from "./MachineView";
+import { useGfx } from "./perf";
 
 const tmp = new THREE.Object3D(), v3 = new THREE.Vector3();
 
@@ -113,18 +114,20 @@ function Agv({ id, index }: { id: string; index: number }) {
 
 function WeldArcs() {
   const v = useView();
+  const arcLights = useGfx().lights > 0;                     // low tier: the glowing spark only
   const lights = [useRef<THREE.PointLight>(null), useRef<THREE.PointLight>(null)];
   const sparks = [useRef<THREE.Mesh>(null), useRef<THREE.Mesh>(null)];
   useFrame(({ clock }) => {
     const on = (v.sim.rt.WLD.phase.arc ?? 0) > 0 && v.sim.line.state === "RUNNING";
     ["WLD.A.tool", "WLD.B.tool"].forEach((id, i) => {
       const tool = objects.get(id), l = lights[i].current, s = sparks[i].current;
-      if (!tool || !l || !s) return;
+      if (!tool || !s) return;
       tool.getWorldPosition(v3);
       // torch tip = tool origin + half length along the torch axis (pointing down when welding)
-      l.position.set(v3.x, v3.y - 0.2, v3.z); s.position.copy(l.position);
+      s.position.set(v3.x, v3.y - 0.2, v3.z);
+      if (l) l.position.copy(s.position);
       const flicker = 0.6 + 0.4 * Math.sin(clock.elapsedTime * 60 + i * 2) * Math.sin(clock.elapsedTime * 23);
-      l.intensity = on ? 18 * flicker : 0;
+      if (l) l.intensity = on ? 18 * flicker : 0;
       s.visible = on;
       s.scale.setScalar(0.6 + flicker * 0.6);
     });
@@ -133,7 +136,7 @@ function WeldArcs() {
     <>
       {[0, 1].map((i) => (
         <group key={i}>
-          <pointLight ref={lights[i]} color="#bfdbfe" distance={7} intensity={0} />
+          {arcLights && <pointLight ref={lights[i]} color="#bfdbfe" distance={7} intensity={0} />}
           <mesh ref={sparks[i]} visible={false}><sphereGeometry args={[0.06, 10, 8]} /><meshBasicMaterial color="#e0f2fe" toneMapped={false} /></mesh>
         </group>
       ))}

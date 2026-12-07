@@ -27,6 +27,64 @@ Swagger: http://localhost:8000/docs. If port 5433 is taken on your machine: `$en
 Front-end development with hot reload: `cd frontend; npm install; npm run dev` → http://localhost:5173 (proxies the API on :8000).
 Checks: `npm run typecheck` · `npm test` (vitest).
 
+## Developing on a laptop (performance)
+
+The 3D twin used to take a 16 GB laptop to 100 % RAM. Measured on an i7-10510U + GeForce MX250 (05/12):
+
+| | before | after |
+|---|---|---|
+| JS heap 1 min after load | 3.9 GB, climbing to the 4.4 GB tab limit | ~140-210 MB, flat |
+| GPU textures / geometries | +17 textures/s, never freed | flat (~110 / ~750) |
+| scene triangles | 4.69 M | 1.21 M |
+| per frame (all passes) | 4540 draw calls, 23.2 M triangles | ~450-730 draw calls, 0.8-1.9 M triangles |
+| materials drawn | ~1090 unique | 180 shared |
+| frame rate | uncapped 60 fps, also in the background | 30 at rest / 60 while the camera moves (Balanced), 8 in the background |
+| Poly Haven props | 31 MB, 1k textures | 6.3 MB, 512 px textures (4x less GPU memory) |
+
+**What fixed it**
+- **Leaks**: drei's `MeshReflectorMaterial`, `ContactShadows` and `Line` rebuild their render targets / geometry when an
+  array prop changes identity, and the first two never free the old ones. Inline `blur={[400, 120]}` and
+  `scale={[80, 30]}` leaked ~20 MB of GPU memory per HUD refresh (5 Hz). The robot arms re-baked their meshes on every
+  render (an unstable `useMemo` dependency). Rule: **never pass inline arrays/objects to drei components; hoist them**.
+- **Render loop** (`scene3d/perf.ts`): `frameloop="never"` + our own driver: frame cap, faster only while the camera
+  moves, 8 fps when the window is not focused, shadow map refreshed every n frames, sim stepped in <= 0.1 s steps.
+- **Graphics tiers** (View ▾ → Graphics, saved in the browser): *Auto* reads the GPU (integrated / software → Low, entry
+  discrete like the MX250 → Balanced, else High) and steps down if the frame rate stays under 70 % of the target.
+
+  | tier | pixel ratio | fps (rest / moving) | sun shadows | floor reflections | post (bloom, SMAA) | AO | alarm lights |
+  |---|---|---|---|---|---|---|---|
+  | Low | 1 | 30 / 30 | off (contact shadows only) | off | off | off | 0 |
+  | Balanced | 1.25 | 30 / 60 | 2048, every 2nd frame | off | on | off | 2 |
+  | High | 1.75 | 60 / 60 | 2048, every frame | on | on | on | 2 |
+
+  View ▾ → *Performance stats* shows fps, CPU ms per frame, draw calls and triangles.
+- **Draw calls**: parts smaller than ~1 px on screen are skipped in every pass (small-feature culling); parts in their
+  normal state share one material per preset (switching only while faulted / selected / X-rayed), so three.js does not
+  re-upload every uniform per draw; one pool of 2 alarm lights instead of a point light per beacon; small parts cast no
+  shadow; no glass transmission pass; the canvas is memoised (the 5 Hz HUD refresh no longer reconciles the 3D tree).
+- **Assets**: welded, indexed geometry everywhere; lighter tessellation for small cylinders, spheres, tori, rounded boxes,
+  springs and hoses; the MiR AMR meshes simplified with meshoptimizer (18 k → 1.8 k triangles for a caster);
+  `python scripts/fetch_polyhaven.py --optimize` halves the props' triangles and resizes their textures to 512 px.
+
+**Day-to-day tips**
+- Front-end work needs no Docker: `npm run dev` runs the whole simulation in the browser. Start the stack only for
+  backend work, and stop it after (`docker compose stop`).
+- Cap WSL 2 / Docker memory (it grows to half the RAM and keeps the page cache). In `%UserProfile%\.wslconfig`, then
+  `wsl --shutdown`:
+
+  ```ini
+  [wsl2]
+  memory=4GB
+  processors=4
+  swap=2GB
+
+  [experimental]
+  autoMemoryReclaim=gradual
+  ```
+- Laptops with two GPUs: Windows Settings → System → Display → Graphics → your browser → *High performance*, so WebGL
+  runs on the discrete GPU (the stats tooltip shows which one is used).
+- Keep one browser with the twin open; each tab is a full WebGL context.
+
 ## 3D production-line digital twin (front-end, 27/11)
 
 A full Industry 4.0 hall: dark reflective epoxy floor (procedural wear and tyre scuffs, yellow walkways, hazard-striped
@@ -71,7 +129,8 @@ as one synchronised line:
   cover and terminal box, **tapered roller bearings**, bolt circles, corrugated hoses and cables (`TubeGeometry`), helical
   springs/chains, T-slot aluminium profiles, extruded outlines with bevels, lathe (revolved) parts; merged and cached.
 - **PBR material library** (`scene3d/materials.ts`, 31 presets on `MeshPhysicalMaterial`): robot orange/yellow paint with
-  clear-coat, brushed aluminium, chrome, cast iron, copper, rubber, glass with transmission, smoked polycarbonate,
+  clear-coat, brushed aluminium, chrome, cast iron, copper, rubber, reflective glass (no transmission: it costs a second
+  scene render every frame), smoked polycarbonate,
   perforated sheet, chevron belt (texture scrolls with belt speed), emissive LEDs, laser beams, HMI screens.
 - **Machines**: 6-axis robots with cast base, harmonic reducers, servo motors, counterbalance and dress pack; CNC with glass
   sliding door, ball screws, finned spindle, 16-tool ATC, T-slot table, vise, coolant nozzles, chip auger; gearbox press
@@ -84,9 +143,11 @@ as one synchronised line:
 - **Faulty part = vivid crimson emissive** (> 1, picked up by bloom); when a part is selected, the other parts of the
   machine are ghosted *and desaturated* so only the faulty / selected part carries colour. Engineering card: part number,
   material, tolerance, health %, live telemetry (backend when connected), maintenance notes, copilot.
-- **Rendering**: HDRI + 4 Lightformer softboxes (highlight streaks on paint and chrome), contact shadows, post-processing
-  chain **N8AO (ambient occlusion) → Bloom (threshold 1: only LEDs, lasers, arcs and faults glow) → ACES Filmic tone
-  mapping → SMAA**. `HQ` toggle switches reflections/post-processing off on weak GPUs.
+- **Rendering**: HDRI + 4 Lightformer softboxes (highlight streaks on paint and chrome), contact shadows, a sun shadow
+  frustum that follows the camera target (texel-snapped, ~1 cm shadow texels in close-ups), post-processing chain
+  **N8AO (ambient occlusion, High) → Bloom (threshold 1: only LEDs, lasers, arcs and faults glow) → Khronos PBR Neutral
+  tone mapping (keeps safety and status colours true) → SMAA**. Cost follows the **Graphics** setting (View menu), see
+  [Developing on a laptop](#developing-on-a-laptop-performance).
 
 **Play as a factory worker - multiplayer (28/11, v4)**. Design notes: [docs/MECHANICAL_RESEARCH.md](docs/MECHANICAL_RESEARCH.md)
 (how the machines are built, how they fail, IEC 60204-1 / ISO 13850 operator panels, LOTO repair workflow).
@@ -172,8 +233,9 @@ the press is one AI-generated mesh (fades and X-rays only). The twin's diagnosab
 `keep` (CNC spindle bearing, spindle motor, cutter; the press drive gearbox, mounted on the crown with `keepOffset`),
 so Locate still explodes and turns the exact faulty bearing red.
 
-**Real PLC cabinets and guarding (28/11)**: the PLC bank is "Electrical Distribution Cabinet" by Arsen Ismailov and the
-robot-cell guarding uses "Wire Mesh Panels" by GameDevMoot (both CC BY 4.0, Sketchfab, credits in NOTICE.md). The PLC
+**Real PLC cabinets and guarding (28/11)**: the PLC bank is "Electrical Distribution Cabinet" by Arsen Ismailov (CC BY 4.0,
+Sketchfab, credits in NOTICE.md). The robot-cell guarding is a procedural welded-mesh panel (50 x 100 mm mesh, box frame,
+~0.6 k triangles; it replaced a 33 k-triangle scanned panel that could not be decimated). The PLC
 rack, I/O cards, 24 V supply, inverters and fans stay inside the cabinet (`keep`), so their faults still light up in X-ray.
 
 **T26 enterprise mode (28/11)**: `config/enterprise.yaml` drives both directions.
@@ -204,8 +266,8 @@ machine family (`machines/*.ts` = component trees as data), 6-axis FK/IK (`kinem
 `scene3d/` has one generic `MachineView` that turns any component tree into a 3D kinematic chain with explode / ghost /
 fault / selection / X-ray behaviour, plus the hall (instanced columns, racks, fences, lights), the flow (instanced
 workpiece blanks, Euro pallets, AGVs, welding arcs) and the camera rig. Animations run in `useFrame` on refs (no React state per
-frame); the HUD refreshes at 5 Hz. Stack: React 18, TypeScript, Vite, Tailwind 4, three.js r170, React Three Fiber,
-drei, postprocessing (N8AO, bloom, ACES, SMAA).
+frame); the HUD refreshes at 5 Hz and the memoised canvas never re-renders with it. Stack: React 18, TypeScript, Vite,
+Tailwind 4, three.js r170, React Three Fiber, drei, postprocessing (N8AO, bloom, PBR Neutral, SMAA).
 
 **3D resources researched**: no free (CC0) industrial robot model with separate, rigged joints exists (CGTrader /
 TurboSquid ones are paid or editorial-only), and an exploded view needs per-part metadata that downloaded meshes do not

@@ -21,10 +21,25 @@ function useScanned(set: string, repeat: number) {
   return maps;
 }
 
+/** Ambient occlusion baked in Blender (scripts/bake_ao.py) over the whole floor plane: soft contact darkening under
+ *  machines, racks, posts and in the wall corners, at no runtime cost. Null (no AO) when the file is not there. */
+function useFloorAo() {
+  const [ao, setAo] = useState<THREE.Texture | null>(null);
+  useEffect(() => {
+    realTexture("bake", "floor_ao", 1).then((t) => {
+      if (!t) return;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.channel = 0; t.needsUpdate = true;   // one image over the floor's own UVs
+      setAo(t);
+    });
+  }, []);
+  return ao;
+}
+
 const W = HALL.x1 - HALL.x0, D = HALL.z1 - HALL.z0, CX = (HALL.x0 + HALL.x1) / 2, CZ = (HALL.z0 + HALL.z1) / 2;
 
 /** Stable identity: drei's MeshReflectorMaterial rebuilds (and leaks) its four render targets whenever `blur` changes identity. */
 const REFLECT_BLUR: [number, number] = [400, 120];
+const AO_INTENSITY = 1;
 
 // procedural epoxy: dark resin, aggregate speckle, tyre scuffs and wear patches (tiled across the hall)
 function epoxyTexture() {
@@ -61,6 +76,8 @@ const HAZARD: [number, number, number, number][] = [[-1, 0, 4.6, 5.2], [14, 0, 7
 function Floor({ quality }: { quality: boolean }) {
   const epoxy = useMemo(epoxyTexture, []);
   const concrete = useScanned("hangar_concrete_floor", W / 4);       // scanned hangar concrete, sealed dark
+  const ao = useFloorAo();
+  const key = (concrete ? "c" : "e") + (ao ? "a" : "");             // a new map (shader define) needs a new material
   const strips = useMemo(() => {             // each border strip gets its own texture clone so the stripe repeat follows its length
     const base = hazardTexture();
     return HAZARD.flatMap(([cx, cz, w, d]) => [[cx, cz - d / 2, w, 0], [cx, cz + d / 2, w, 0], [cx - w / 2, cz, d, Math.PI / 2], [cx + w / 2, cz, d, Math.PI / 2]].map(([x, z, len, rot]) => {
@@ -71,12 +88,13 @@ function Floor({ quality }: { quality: boolean }) {
   const agvLoop = useMemo(() => [...AGV_PATH, AGV_PATH[0]].map(([x, z]) => [x, 0.012, z] as [number, number, number]), []);
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[CX, 0, CZ]} receiveShadow>
+      <mesh name="floor" rotation-x={-Math.PI / 2} position={[CX, 0, CZ]} receiveShadow>
         <planeGeometry args={[W, D]} />
         {quality
           ? <MeshReflectorMaterial resolution={1024} mixBlur={1.2} mixStrength={1.1} blur={REFLECT_BLUR} roughness={0.68} depthScale={0.5}
-                                   minDepthThreshold={0.3} maxDepthThreshold={1.3} {...(concrete ?? { map: epoxy })} color={concrete ? "#a8adb3" : "#b9c0c8"} metalness={0.05} mirror={0.22} key={concrete ? "c" : "e"} />
-          : <meshStandardMaterial {...(concrete ?? { map: epoxy })} color={concrete ? "#a8adb3" : "#b9c0c8"} roughness={0.6} metalness={0.05} key={concrete ? "c" : "e"} />}
+                                   minDepthThreshold={0.3} maxDepthThreshold={1.3} {...(concrete ?? { map: epoxy })} color={concrete ? "#a8adb3" : "#b9c0c8"} metalness={0.05} mirror={0.22}
+                                   aoMap={ao} aoMapIntensity={AO_INTENSITY} key={key} />
+          : <meshStandardMaterial {...(concrete ?? { map: epoxy })} color={concrete ? "#a8adb3" : "#b9c0c8"} roughness={0.6} metalness={0.05} aoMap={ao} aoMapIntensity={AO_INTENSITY} key={key} />}
       </mesh>
       {/* walkway lines and AGV guide path */}
       {[-4.2, 4.2].map((z) => (

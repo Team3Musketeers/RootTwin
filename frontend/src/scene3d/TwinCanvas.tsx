@@ -91,6 +91,14 @@ function Spinner() {
 
 if (import.meta.env.DEV) Object.assign(window, { __advance: advance, __objects: objects, __camera: cameraApi, __gfx: gfx, __perf: perfStats });   // dev-only: render frames / drive the camera from the console
 
+/** Dev-only `__exportStatic()`: downloads the static hall as scene.glb for the AO bake (scripts/bake_ao.py). Run it
+ *  from the factory overview; the exporter is imported on demand and never reaches the production bundle. */
+function DevHandles() {
+  const scene = useThree((s) => s.scene);
+  if (import.meta.env.DEV) Object.assign(window, { __exportStatic: (o?: { download?: boolean }) => import("./bakeExport").then((m) => m.exportStatic(scene, o)) });
+  return null;
+}
+
 /** Post-processing is optional: if it fails (lost WebGL context, old GPU) the scene renders without it instead of
  *  taking the whole app down. */
 class Optional extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -180,15 +188,18 @@ export const TwinCanvas = memo(function TwinCanvas({ view }: { view: ViewState }
         {MACHINES.filter((m) => m.type !== "agv").map((m) => (
           <MachineView key={m.id} def={m}>{m.id !== "CNV" && (view.mode === "factory" || view.machine === m.id) && <ControlStation def={m} />}</MachineView>))}
         <AlarmLights count={g.lights} />
-        <Workers />
+        <group name="dynamic">{/* not part of the baked AO (bakeExport.ts) */}
+          <Workers />
+          <Flow />
+          <RepairBench />
+          <Probes />
+        </group>
         <Props />
-        <Flow />
-        <RepairBench />
-        <Probes />
         <Ticker v={view} />
         <Spinner />
         <FrameDriver />
         <DetailCull />
+        {import.meta.env.DEV && <DevHandles />}
         <CameraControls ref={bindControls} maxPolarAngle={Math.PI / 2.05} minDistance={1.5} maxDistance={120} smoothTime={0.45} />
         {g.post && (<Optional key={g.tier}>
           {g.ao ? (

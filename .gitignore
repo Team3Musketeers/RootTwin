@@ -37,4 +37,11 @@ frontend/dist/
 
 # Poly Haven CC0 assets: re-download with python scripts/fetch_polyhaven.py
 frontend/public/models/polyhaven/
-frontend/public/textures/
+frontend/public/textures/*
+# ...except the floor AO baked by scripts/bake_ao.py (small, made here)
+!frontend/public/textures/bake/
+# AO bake inputs / Blender files stay local
+scene.glb
+*.blend
+*.blend1
+*.fbx

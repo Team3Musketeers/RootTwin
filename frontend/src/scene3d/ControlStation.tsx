@@ -122,7 +122,7 @@ export function ControlStation({ def }: { def: MachineDef }) {
         </group>
       )}
       <Html position={[0, 1.5, 0]} center zIndexRange={[12, 0]} style={{ pointerEvents: "none" }}>
-        <div ref={tag} style={{ display: "none", fontFamily: "var(--font-mono)" }} className="whitespace-nowrap rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-[10px] text-[#e6eaf0] shadow-sm backdrop-blur">{def.id}</div>
+        <div ref={tag} style={{ display: "none", fontFamily: "var(--font-mono)" }} className="whitespace-nowrap rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-cap text-[#e6eaf0] shadow-sm backdrop-blur">{def.id}</div>
       </Html>
     </group>
   );

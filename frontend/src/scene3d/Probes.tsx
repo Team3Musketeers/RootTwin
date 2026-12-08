@@ -20,7 +20,7 @@ export const probes = {
   add(r: Reading) { this.list = [{ ...r, at: now(), key: this.seq++ }, ...this.list.filter((p) => p.partId !== r.partId)].slice(0, 4); },
   clear() { this.list = []; },
 };
-export const LEVEL_COLOR = { ok: "#10b981", watch: "#f59e0b", alarm: "#ef4444", na: "#8a94a6" } as const;
+export const LEVEL_COLOR = { ok: "#30a46c", watch: "#f0a020", alarm: "#f0565b", na: "#a0a8b5" } as const;
 const LEVEL_TEXT = { ok: "normal", watch: "watch", alarm: "abnormal", na: "no reading" } as const;
 
 function Tag({ p }: { p: Probe }) {
@@ -41,20 +41,20 @@ function Tag({ p }: { p: Probe }) {
   return (
     <group ref={g}>
       <Html center zIndexRange={[25, 10]} style={{ pointerEvents: "none" }}>
-        <div ref={card} className="rt-pop w-56 rounded-[5px] border border-white/10 bg-[#11151c]/95 p-2 text-[10.5px] text-[#e6eaf0] shadow-xl backdrop-blur" style={{ boxShadow: `inset 3px 0 0 ${c}` }}>
-          <div className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-[#8a94a6]">
-            <span>{TOOLS[p.tool].name}</span><span className="truncate normal-case tracking-normal text-[#c3cad6]">· {partById(p.partId)?.name}</span>
+        <div ref={card} className="rt-pop w-56 rounded-[5px] border border-white/10 bg-hmi-panel/95 p-2 text-cap text-hmi-text shadow-xl" style={{ boxShadow: `inset 3px 0 0 ${c}` }}>
+          <div className="flex items-center gap-1.5 label">
+            <span>{TOOLS[p.tool].name}</span><span className="truncate normal-case tracking-normal text-hmi-text/80">· {partById(p.partId)?.name}</span>
           </div>
           <div className="mt-0.5 flex items-baseline gap-1.5">
             <span className="num text-[17px] font-semibold" style={{ color: c }}>{p.value}</span>
-            <span className="num text-[10px] text-[#8a94a6]">{p.unit}</span>
-            <span className="ml-auto rounded-[3px] border px-1 text-[9px] uppercase" style={{ borderColor: `${c}80`, color: c }}>{LEVEL_TEXT[p.level]}</span>
+            <span className="num text-cap text-hmi-muted">{p.unit}</span>
+            <span className="ml-auto rounded-[3px] border px-1 text-cap uppercase" style={{ borderColor: `${c}80`, color: c }}>{LEVEL_TEXT[p.level]}</span>
           </div>
           {p.level !== "na" && <div className="mt-1 h-1 overflow-hidden rounded bg-white/10"><div className="rt-grow h-1 rounded" style={{ width: `${Math.max(4, Math.min(100, p.gauge * 100))}%`, background: c }} /></div>}
-          <p className="mt-1 leading-snug text-[#aab3c2]">{p.detail}</p>
+          <p className="mt-1 leading-snug text-hmi-muted">{p.detail}</p>
           {probes.canTag(p.partId) && p.level !== "na" && (
             <button style={{ pointerEvents: "auto" }} onClick={(e) => { e.stopPropagation(); probes.onTag(p.partId); }}
-                    className="mt-1.5 w-full rounded-[4px] border border-[#ef4444]/50 bg-[#ef4444]/10 py-1 text-[10.5px] font-medium text-[#fca5a5] hover:bg-[#ef4444]/20">
+                    className="mt-1.5 w-full rounded-[4px] border border-alarm/50 bg-alarm/10 py-1 text-cap font-medium text-[#fca5a5] hover:bg-alarm/20">
               Tag as the faulty part</button>)}
         </div>
       </Html>

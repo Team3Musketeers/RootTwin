@@ -1,31 +1,60 @@
 @import "tailwindcss";
 
-/* ISA-101 high-performance HMI tokens: neutral canvas, colour only for state */
+/* ISA-101 high-performance HMI tokens: graphite canvas, colour only for abnormal state. Every text colour passes
+   WCAG AA (4.5:1) on the panels, dim included. Signal colours follow IEC 60073: red alarm, amber abnormal, green
+   normal (used sparingly), blue = selection / required action. Safety yellow is the brand mark only, never a state. */
 @theme {
-  --color-hmi-bg: #0d1015;
-  --color-hmi-panel: #141820;
-  --color-hmi-raised: #1b2029;
-  --color-hmi-line: rgb(255 255 255 / 0.08);
-  --color-hmi-text: #e6eaf0;
-  --color-hmi-muted: #8a94a6;
-  --color-hmi-dim: #5b6475;
-  --color-ok: #10b981;
-  --color-warn: #f59e0b;
-  --color-alarm: #ef4444;
-  --color-sel: #3b82f6;
-  --font-sans: "Inter", "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --color-hmi-bg: #15181d;
+  --color-hmi-panel: #1d2128;
+  --color-hmi-raised: #262b33;
+  --color-hmi-line: rgb(255 255 255 / 0.09);
+  --color-hmi-text: #e9ecef;
+  --color-hmi-muted: #a0a8b5;
+  --color-hmi-dim: #808999;
+  --color-ok: #30a46c;
+  --color-warn: #f0a020;
+  --color-alarm: #f0565b;
+  --color-sel: #4c8ff5;
+  --color-brand: #f5c400;
+  --color-guide: #ff8a1f;          /* "do this next" highlight, same orange as the 3D guides */
+  --font-sans: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-cond: "Barlow Semi Condensed", "Barlow", "Arial Narrow", system-ui, sans-serif;
+  --font-mono: "Barlow", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* type scale (px): 11 caption, 12 meta, 13 body, 15 title, 20 readout. Nothing smaller than 11. */
+  --text-cap: 11px;
+  --text-cap--line-height: 14px;
+  --text-meta: 12px;
+  --text-meta--line-height: 16px;
+  --text-body: 13px;
+  --text-body--line-height: 18px;
+  --text-title: 15px;
+  --text-title--line-height: 20px;
+  --text-readout: 20px;
+  --text-readout--line-height: 24px;
 }
 
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--color-hmi-bg); color: var(--color-hmi-text); font-family: var(--font-sans); font-size: 12px; }
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.glass { background: rgb(20 24 32 / 0.86); backdrop-filter: blur(12px); border: 1px solid var(--color-hmi-line); border-radius: 6px; }
+body { background: var(--color-hmi-bg); color: var(--color-hmi-text); font-family: var(--font-sans); font-size: 13px; line-height: 18px;
+       -webkit-font-smoothing: antialiased; }
+/* process values: tabular figures so digits do not jitter as they update (Barlow has them; no monospace needed) */
+.num { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+/* section labels: sentence case, semi-condensed, like the legend on a control-cabinet plate */
+.label { font-family: var(--font-cond); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--color-hmi-muted); letter-spacing: 0.01em; }
+.cond { font-family: var(--font-cond); }
+/* floating surfaces over the 3D view: solid graphite (no backdrop blur: it costs a full-screen pass per surface on small GPUs) */
+.glass { background: rgb(29 33 40 / 0.96); border: 1px solid var(--color-hmi-line); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
+:focus-visible { outline: 2px solid var(--color-sel); outline-offset: 1px; }
+::selection { background: rgb(76 143 245 / 0.35); }
+* { scrollbar-width: thin; scrollbar-color: #3a404b transparent; }
 
-/* precision slider: 2px track, small square thumb */
-input[type="range"].hmi { appearance: none; height: 2px; background: #2a313d; border-radius: 1px; }
-input[type="range"].hmi::-webkit-slider-thumb { appearance: none; width: 10px; height: 14px; border-radius: 2px; background: #c9d1dd; border: 1px solid #0d1015; cursor: pointer; }
-input[type="range"].hmi::-moz-range-thumb { width: 10px; height: 14px; border-radius: 2px; background: #c9d1dd; border: 1px solid #0d1015; cursor: pointer; }
+/* annunciator tile (ISA-18.2): unacknowledged alarms flash at ~1 Hz, acknowledged ones stay lit */
+@keyframes rt-flash { 0%, 49% { background-color: var(--ann-on); color: var(--color-hmi-bg); } 50%, 100% { background-color: transparent; color: var(--ann-on); } }
+.ann-flash { animation: rt-flash 1s steps(1, end) infinite; }
+
+/* precision slider: 3px track, square thumb big enough to grab */
+input[type="range"].hmi { appearance: none; height: 3px; background: #343a45; border-radius: 2px; }
+input[type="range"].hmi::-webkit-slider-thumb { appearance: none; width: 12px; height: 16px; border-radius: 3px; background: #d4d9e0; border: 1px solid #15181d; cursor: pointer; }
+input[type="range"].hmi::-moz-range-thumb { width: 12px; height: 16px; border-radius: 3px; background: #d4d9e0; border: 1px solid #15181d; cursor: pointer; }
 input[type="number"].hmi { appearance: textfield; }
 input[type="number"].hmi::-webkit-inner-spin-button { appearance: none; }
 

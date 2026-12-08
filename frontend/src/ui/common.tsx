@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import type { TwinSim } from "../twin/sim";
 
-export const btn = "inline-flex items-center justify-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-1 focus-visible:outline-sel disabled:opacity-35 disabled:pointer-events-none";
+export const btn = "inline-flex items-center justify-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-meta font-medium transition-colors disabled:opacity-35 disabled:pointer-events-none";
 // old tone names kept for call sites: sky = selection, green = run/ok, amber = warning/manual, red = fault/stop
 export const tone = {
   slate: "border-hmi-line bg-hmi-raised text-hmi-text hover:border-white/20",
@@ -23,15 +23,26 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     <div role="group" aria-label={label} className="flex h-7 overflow-hidden rounded-[4px] border border-hmi-line bg-hmi-panel">
       {options.map(([v, l, disabled]) => (
         <button key={v} onClick={() => onChange(v)} disabled={disabled} aria-pressed={value === v}
-                className={`whitespace-nowrap px-2.5 text-[11px] transition-colors disabled:opacity-35 ${value === v ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:text-hmi-text"}`}>{l}</button>
+                className={`cond whitespace-nowrap px-2.5 text-body font-medium transition-colors focus-visible:-outline-offset-2 disabled:opacity-35 ${value === v ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:bg-white/[.04] hover:text-hmi-text"}`}>{l}</button>
       ))}
     </div>
   );
 }
 
-export function Dot({ level }: { level: "critical" | "warning" | "ok" | "off" }) {
-  const c = { critical: "bg-alarm", warning: "bg-warn", ok: "bg-ok", off: "bg-hmi-dim" }[level];
-  return <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${c} ${level === "critical" ? "animate-pulse" : ""}`} aria-label={level} />;
+export type Level = "critical" | "warning" | "ok" | "off" | "advice";
+const LEVEL_TEXT: Record<Level, string> = { critical: "alarm", warning: "warning", ok: "running", off: "stopped", advice: "AI early warning" };
+/** State mark, shape-coded so it reads without colour (ISA-101): alarm = square, warning = triangle, AI early warning =
+ *  diamond, running = small dot, stopped = hollow ring. */
+export function Dot({ level, size = 9 }: { level: Level; size?: number }) {
+  const s = size, h = s / 2;
+  const shape = {
+    critical: <rect x={0.5} y={0.5} width={s - 1} height={s - 1} rx={1} className="fill-alarm" />,
+    warning: <path d={`M${h} 0.6 L${s - 0.4} ${s - 0.8} L0.4 ${s - 0.8} Z`} className="fill-warn" />,
+    advice: <path d={`M${h} 0.4 L${s - 0.4} ${h} L${h} ${s - 0.4} L0.4 ${h} Z`} className="fill-sel" />,
+    ok: <circle cx={h} cy={h} r={s * 0.28} className="fill-ok" />,
+    off: <circle cx={h} cy={h} r={s * 0.3} className="fill-none stroke-hmi-dim" strokeWidth={1.2} />,
+  }[level];
+  return <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} className="inline-block shrink-0" role="img" aria-label={LEVEL_TEXT[level]}><title>{LEVEL_TEXT[level]}</title>{shape}</svg>;
 }
 
 /** Health of a machine (or a set of parts) for the status dots that bubble up the tree. */
@@ -54,8 +65,8 @@ export function ValueControl({ label, unit, min, max, step, value, actual, onCha
   return (
     <div className="space-y-1 py-1">
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="truncate text-[11px] text-hmi-muted">{label}</label>
-        <span className={`num text-[11px] ${over ? "text-warn" : "text-hmi-text"}`}>
+        <label htmlFor={id} className="truncate text-meta text-hmi-muted">{label}</label>
+        <span className={`num text-meta ${over ? "text-warn" : "text-hmi-text"}`}>
           {fmtNum(value, step)}{actual !== undefined && <span className="text-hmi-dim"> / {fmtNum(actual, step)}</span>} <span className="text-hmi-dim">{unit}</span>
         </span>
       </div>
@@ -63,9 +74,9 @@ export function ValueControl({ label, unit, min, max, step, value, actual, onCha
         <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} className="hmi flex-1" />
         <input type="number" min={min} max={max} step={step} value={Number(value.toFixed(3))} aria-label={`${label} exact value`}
                onChange={(e) => { const x = +e.target.value; if (Number.isFinite(x)) onChange(Math.max(min, Math.min(max, x))); }}
-               className={`hmi num w-16 rounded-[3px] border bg-hmi-bg px-1.5 py-0.5 text-right text-[11px] outline-none focus:border-sel ${over ? "border-warn/60" : "border-hmi-line"}`} />
+               className={`hmi num w-16 rounded-[3px] border bg-hmi-bg px-1.5 py-0.5 text-right text-meta outline-none focus:border-sel ${over ? "border-warn/60" : "border-hmi-line"}`} />
       </div>
-      {safe !== undefined && <div className="text-[10px] text-hmi-dim">safe ≤ <span className="num">{fmtNum(safe, step)}</span> {unit}{over && <span className="text-warn"> · over limit: damage in 4 s</span>}</div>}
+      {safe !== undefined && <div className="text-cap text-hmi-dim">safe ≤ <span className="num">{fmtNum(safe, step)}</span> {unit}{over && <span className="text-warn"> · over limit: damage in 4 s</span>}</div>}
     </div>
   );
 }
@@ -81,8 +92,8 @@ export function GuardedEstop({ onPress, latched, onReset, label = "E-STOP" }: { 
         {!open && <span className="absolute inset-0 rounded-full border border-yellow-300/50 bg-yellow-200/10 backdrop-blur-[1px]" aria-hidden />}
       </button>
       <div className="min-w-0 flex-1 leading-tight">
-        <div className={`text-[11px] font-semibold tracking-wide ${latched ? "text-alarm" : "text-hmi-text"}`}>{latched ? `${label} LATCHED` : label}</div>
-        <div className="text-[10px] text-hmi-dim">{latched ? "Remove the cause, then reset" : open ? "Guard open: press to stop all motion" : "Click to lift the guard"}</div>
+        <div className={`text-meta font-semibold tracking-wide ${latched ? "text-alarm" : "text-hmi-text"}`}>{latched ? `${label} LATCHED` : label}</div>
+        <div className="text-cap text-hmi-dim">{latched ? "Remove the cause, then reset" : open ? "Guard open: press to stop all motion" : "Click to lift the guard"}</div>
       </div>
       {latched && onReset && <Btn c="sky" onClick={onReset}>Reset</Btn>}
     </div>

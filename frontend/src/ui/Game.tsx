@@ -48,18 +48,18 @@ export function ShiftHud({ sim, onStart, onOpen }: { sim: TwinSim; onStart: () =
   if (!g.on) {
     return (
       <button onClick={onStart} className="rt-breathe flex items-center gap-1.5 whitespace-nowrap rounded-[4px] border border-sel/60 bg-sel/15 px-2.5 py-1 font-medium text-hmi-text hover:bg-sel/25">
-        <span className="text-[9px]">▶</span> Start shift</button>);
+        <span className="text-cap">▶</span> Start shift</button>);
   }
   const active = g.active().length, pct = Math.min(100, (g.elapsed(sim.t) / SHIFT_LEN) * 100);
   return (
     <button onClick={onOpen} title="Shift budget and work orders" className="relative flex items-center gap-2 whitespace-nowrap rounded-[4px] border border-hmi-line px-2 py-1 hover:border-white/20">
       <span className="num text-hmi-muted">{g.clock(sim.t)}</span>
       <span className={`num font-semibold ${g.cash < 0 ? "text-alarm" : "text-hmi-text"}`}>{money(shown)}</span>
-      {active > 0 && <span className="num rounded-[3px] bg-warn/15 px-1 text-[10px] text-warn">{active} WO</span>}
+      {active > 0 && <span className="num rounded-[3px] bg-warn/15 px-1 text-cap text-warn">{active} WO</span>}
       <span className="absolute bottom-0 left-0 h-[2px] rounded-full bg-sel/70 transition-[width] duration-1000" style={{ width: `${pct}%` }} />
       {floaters.map((f, i) => (
         <span key={f.id} onAnimationEnd={() => setFloaters((x) => x.filter((y) => y.id !== f.id))}
-              className={`num rt-rise pointer-events-none absolute right-1 top-[calc(100%+16px)] z-50 whitespace-nowrap rounded-[3px] px-1 text-[12px] font-semibold ${f.amount > 0 ? "text-ok" : "text-alarm"}`}
+              className={`num rt-rise pointer-events-none absolute right-1 top-[calc(100%+16px)] z-50 whitespace-nowrap rounded-[3px] px-1 text-body font-semibold ${f.amount > 0 ? "text-ok" : "text-alarm"}`}
               style={{ animationDelay: `${i * 120}ms`, textShadow: "0 1px 6px rgb(0 0 0 / .8)" }}>
           {f.amount > 0 ? "+" : "−"}{money(Math.abs(f.amount))}</span>))}
     </button>
@@ -76,7 +76,7 @@ function Stepper({ j }: { j: Job }) {
       {STEPS.map((l, i) => (
         <div key={l} className="min-w-0">
           <div className={`h-[3px] rounded-full transition-colors duration-500 ${i < s ? "bg-ok" : i === s ? "bg-sel" : "bg-white/10"}`} />
-          <div className={`mt-0.5 truncate text-[9.5px] ${i < s ? "text-ok" : i === s ? "text-hmi-text" : "text-hmi-dim"}`}>{i < s ? "✓ " : ""}{l}</div>
+          <div className={`mt-0.5 truncate text-cap ${i < s ? "text-ok" : i === s ? "text-hmi-text" : "text-hmi-dim"}`}>{i < s ? "✓ " : ""}{l}</div>
         </div>))}
     </div>
   );
@@ -101,23 +101,23 @@ function JobCard({ j, p }: { j: Job; p: JobsProps }) {
     : j.severity === "critical" ? ["Breakdown", "text-alarm border-alarm/50"] : ["Fault", "text-warn border-warn/50"];
   return (
     <div className={`rt-in rt-lift rounded-[5px] border bg-hmi-bg/60 p-2.5 ${finished ? "border-hmi-line opacity-60" : j.escalated || (!j.early && j.severity === "critical") ? "border-alarm/40 shadow-[inset_3px_0_0_var(--color-alarm)]" : j.early ? "border-sel/40 shadow-[inset_3px_0_0_var(--color-sel)]" : "border-warn/40 shadow-[inset_3px_0_0_var(--color-warn)]"}`}>
-      <div className="flex items-center gap-1.5 text-[10.5px]">
-        <span className="num text-hmi-dim">{j.id}</span>
+      <div className="flex items-center gap-1.5 text-cap">
+        <span className="num shrink-0 whitespace-nowrap text-hmi-dim">{j.id}</span>
         <span className="truncate font-medium text-hmi-text">{m.name}</span>
-        <span className={`ml-auto shrink-0 rounded-[3px] border px-1 text-[9px] uppercase tracking-wide ${tag[1]}`}>{tag[0]}</span>
+        <span className={`ml-auto shrink-0 rounded-[3px] border px-1 text-cap ${tag[1]}`}>{tag[0]}</span>
       </div>
-      <p className="mt-1 text-[11.5px] leading-snug text-hmi-text">“{j.symptom}”</p>
+      <p className="mt-1 text-meta leading-snug text-hmi-text">“{j.symptom}”</p>
       {!finished && <Stepper j={j} />}
-      <div className="mt-1.5 flex items-center gap-2 text-[10.5px]">
+      <div className="mt-1.5 flex items-center gap-2 text-cap">
         {finished ? <span className={j.state === "done" ? "text-ok" : "text-hmi-dim"}>{j.state === "done" ? `Done${j.paid ? ` · paid ${money(j.paid)}` : ""}${j.loto === false ? " · no lockout" : ""}` : "Closed"}</span>
           : g.on ? <span className={`num ${late ? "text-alarm" : left < 30 ? "text-warn" : "text-hmi-muted"}`}>{late ? `late ${-left} min` : `due ${g.clock(j.due)} · ${left} min`}</span>
           : <span className="text-hmi-dim">free play</span>}
         {!finished && g.on && <span className="num ml-auto text-hmi-text" title={predictive ? "+50 % if fixed before the breakdown" : undefined}>{money(est)}{predictive && <span className="text-sel"> +50%</span>}</span>}
       </div>
-      {!finished && known && <div className="mt-1 text-[10.5px] text-hmi-muted">Faulty part: <span className="text-alarm">{partById(j.partId)?.name}</span></div>}
-      {!finished && !known && j.hints >= 1 && sub && <div className="mt-1 text-[10.5px] text-hmi-muted">Hint: look at the <span className="text-hmi-text">{sub.name}</span></div>}
-      {!finished && j.wrong > 0 && <div className="mt-0.5 text-[10.5px] text-warn">{j.wrong} wrong diagnos{j.wrong > 1 ? "es" : "is"} (−{money(PRICE.wrong * j.wrong)})</div>}
-      {ai && <div className="mt-1 rounded-[3px] border border-sel/30 bg-sel/10 px-1.5 py-1 text-[10.5px] text-hmi-muted">AI assistant: probably the <span className="text-hmi-text">{partById(ai.partId)?.name}</span> <span className="num">({ai.p} %)</span></div>}
+      {!finished && known && <div className="mt-1 text-cap text-hmi-muted">Faulty part: <span className="text-alarm">{partById(j.partId)?.name}</span></div>}
+      {!finished && !known && j.hints >= 1 && sub && <div className="mt-1 text-cap text-hmi-muted">Hint: look at the <span className="text-hmi-text">{sub.name}</span></div>}
+      {!finished && j.wrong > 0 && <div className="mt-0.5 text-cap text-warn">{j.wrong} wrong diagnos{j.wrong > 1 ? "es" : "is"} (−{money(PRICE.wrong * j.wrong)})</div>}
+      {ai && <div className="mt-1 rounded-[3px] border border-sel/30 bg-sel/10 px-1.5 py-1 text-cap text-hmi-muted">AI assistant: probably the <span className="text-hmi-text">{partById(ai.partId)?.name}</span> <span className="num">({ai.p} %)</span></div>}
       {!finished && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {j.state === "open" && <Btn c="sky" onClick={() => p.onGo(j)}>{g.on ? "Accept & go" : "Go to machine"}</Btn>}
@@ -125,31 +125,31 @@ function JobCard({ j, p }: { j: Job; p: JobsProps }) {
           {g.on && (j.state === "open" || j.state === "accepted") && j.hints < 2 &&
             <Btn c="ghost" onClick={() => p.act({ m: "job", op: "hint", ...ref })} title={j.hints ? "Shows the faulty part" : "Shows the sub-assembly"}>Hint −{money(PRICE.hint)}</Btn>}
           {(j.state === "diagnosed" || !g.on && (j.state === "open" || j.state === "accepted")) && <Btn c="amber" onClick={() => p.onRepair(j)}>Repair on the bench</Btn>}
-          {j.state === "repairing" && (p.benchJob === j.id ? <span className="text-[10.5px] text-sel">On the bench…</span>
-            : j.by === p.me || !j.by ? <Btn c="amber" onClick={() => p.onRepair(j)}>Open the bench</Btn> : <span className="text-[10.5px] text-hmi-muted">In repair by {j.by}</span>)}
+          {j.state === "repairing" && (p.benchJob === j.id ? <span className="text-cap text-sel">On the bench…</span>
+            : j.by === p.me || !j.by ? <Btn c="amber" onClick={() => p.onRepair(j)}>Open the bench</Btn> : <span className="text-cap text-hmi-muted">In repair by {j.by}</span>)}
         </div>)}
     </div>
   );
 }
 
-const H = ({ children }: { children: React.ReactNode }) => <h4 className="mb-1.5 mt-1 text-[10px] font-semibold uppercase tracking-wider text-hmi-dim">{children}</h4>;
+const H = ({ children }: { children: React.ReactNode }) => <h4 className="mb-1.5 mt-1 label">{children}</h4>;
 
 export function JobsPanel(p: JobsProps) {
   const g = p.sim.game, t = p.sim.t;
   const active = g.active().sort((a, b) => a.due - b.due), past = g.jobs.filter((j) => (j.state === "done" || j.state === "closed") && (!g.on || j.created >= g.t0)).slice(0, 5);   // during a shift: this shift only
   return (
-    <div className="space-y-3 text-[11px]">
+    <div className="space-y-3 text-meta">
       {!g.on ? (
         <section className="rt-in rounded-[5px] border border-sel/30 bg-sel/[.06] p-3">
-          <div className="text-[13px] font-medium">Maintenance shift</div>
+          <div className="text-title font-medium">Maintenance shift</div>
           <p className="mt-0.5 text-hmi-muted">8 hours in 8 minutes. The AI watches every sensor and warns you before a machine breaks.</p>
           <ol className="rt-stagger mt-2 space-y-1">
             {[["Accept", "the work order: you get the operator's symptom, not the part"], ["Measure", "with the vibration pen, the multimeter or the thermal camera, then tag the faulty part"],
               ["Lock out", "the machine and swap the part on the repair bench"], ["Test run", "and get paid: +50 % when fixed before the breakdown"]].map(([a, b], i) => (
-              <li key={a} className="flex gap-2"><span className="num grid h-4 w-4 shrink-0 place-items-center rounded-full bg-sel/25 text-[9.5px] text-hmi-text">{i + 1}</span>
+              <li key={a} className="flex gap-2"><span className="num grid h-4 w-4 shrink-0 place-items-center rounded-full bg-sel/25 text-cap text-hmi-text">{i + 1}</span>
                 <span className="text-hmi-muted"><b className="font-medium text-hmi-text">{a}</b> {b}</span></li>))}
           </ol>
-          <p className="mt-2 text-[10.5px] text-hmi-dim">Good parts +{money(PRICE.part)} · downtime −{money(PRICE.downtime)}/min · wrong tag −{money(PRICE.wrong)} · no lockout −{money(PRICE.lotoSkip)} · watch out for intruders.</p>
+          <p className="mt-2 text-cap text-hmi-dim">Good parts +{money(PRICE.part)} · downtime −{money(PRICE.downtime)}/min · wrong tag −{money(PRICE.wrong)} · no lockout −{money(PRICE.lotoSkip)} · watch out for intruders.</p>
           <Btn c="sky" className="mt-2.5 w-full" onClick={p.onStart}>▶ Start shift</Btn>
         </section>
       ) : (
@@ -161,7 +161,7 @@ export function JobsPanel(p: JobsProps) {
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-sel transition-[width] duration-1000" style={{ width: `${(g.elapsed(t) / SHIFT_LEN) * 100}%` }} /></div>
           <div className="mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-[3px] border border-hmi-line bg-hmi-line text-center">
             {[["Repairs", g.stats.repairs], ["Early", g.stats.early], ["Wrong", g.stats.wrong], ["Downtime", money(g.stats.downtime)]].map(([k, v]) => (
-              <div key={k} className="bg-hmi-panel px-1 py-1"><div className="text-[9px] uppercase tracking-wider text-hmi-dim">{k}</div><div className="num truncate">{v}</div></div>))}
+              <div key={k} className="bg-hmi-panel px-1 py-1"><div className="text-cap text-hmi-dim">{k}</div><div className="num truncate">{v}</div></div>))}
           </div>
         </section>
       )}
@@ -178,7 +178,7 @@ export function JobsPanel(p: JobsProps) {
             const owned = g.on && g.owned.has(it.id);
             return (
               <div key={it.id} className="flex items-start gap-2 rounded-[4px] border border-hmi-line p-2">
-                <div className="min-w-0 flex-1"><div className="font-medium">{it.name}</div><div className="text-[10.5px] leading-snug text-hmi-muted">{it.text}</div></div>
+                <div className="min-w-0 flex-1"><div className="font-medium">{it.name}</div><div className="text-cap leading-snug text-hmi-muted">{it.text}</div></div>
                 <Btn c={owned ? "green" : "sky"} disabled={!g.on || owned || g.cash < it.price} onClick={() => p.act({ m: "buy", item: it.id })}
                      title={!g.on ? "Free outside a shift" : undefined}>{!g.on ? "Free play" : owned ? "Owned" : money(it.price)}</Btn>
               </div>);
@@ -188,7 +188,7 @@ export function JobsPanel(p: JobsProps) {
       {g.on && g.ledger.length > 0 && (
         <section>
           <H>Ledger</H>
-          <div className="num space-y-0.5 text-[10.5px]">
+          <div className="num space-y-0.5 text-cap">
             {g.ledger.slice(0, 8).map((e, i) => (
               <div key={`${e.t}-${i}`} className="flex gap-2"><span className="text-hmi-dim">{g.clock(e.t)}</span><span className="flex-1 truncate font-sans text-hmi-muted">{e.text}</span>
                 <span className={e.amount > 0 ? "text-ok" : "text-alarm"}>{e.amount > 0 ? "+" : "−"}{money(Math.abs(e.amount))}</span></div>))}
@@ -199,29 +199,29 @@ export function JobsPanel(p: JobsProps) {
   );
 }
 
-const GRADE_COLOR: Record<string, string> = { S: "#facc15", A: "#10b981", B: "#3b82f6", C: "#f59e0b", D: "#ef4444" };
+const GRADE_COLOR: Record<string, string> = { S: "#f5c400", A: "#30a46c", B: "#4c8ff5", C: "#f0a020", D: "#f0565b" };
 
 export function ShiftSummary({ sim, onClose, onAgain }: { sim: TwinSim; onClose: () => void; onAgain: () => void }) {
   const s = sim.game.summary!;
-  const c = GRADE_COLOR[s.grade] ?? "#8a94a6";
+  const c = GRADE_COLOR[s.grade] ?? "#a0a8b5";
   const tiles: [string, string, string?][] = [["Work orders done", `${s.done} / ${s.jobs}`], ["Fixed before breakdown", String(s.early), "text-sel"],
     ["Good parts revenue", money(s.revenue), "text-ok"], ["Downtime cost", money(s.downtime), s.downtime ? "text-alarm" : undefined],
     ["All costs", money(s.costs)], ["Lockouts skipped", String(s.lotoSkips), s.lotoSkips ? "text-alarm" : "text-ok"], ["Intrusions contained", String(s.blocked)]];
   return (
     <div className="rt-fade absolute inset-0 z-50 grid place-items-center bg-black/45 backdrop-blur-[2px]" onClick={onClose}>
       <div className="glass rt-pop w-[390px] p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Shift report">
-        <div className="text-[10px] uppercase tracking-wider text-hmi-dim">Shift report · 06:00 - {s.ended}</div>
+        <div className="label">Shift report · 06:00 - {s.ended}</div>
         <div className="mt-3 flex items-center gap-4">
           <div className="rt-pop grid h-20 w-20 shrink-0 place-items-center rounded-[12px] border-2 text-[46px] font-bold" style={{ color: c, borderColor: c, boxShadow: `0 0 28px ${c}55`, animationDelay: "180ms" }}>{s.grade}</div>
           <div>
-            <div className="text-[11px] text-hmi-muted">Profit</div>
+            <div className="text-meta text-hmi-muted">Profit</div>
             <div className={`num text-[26px] font-semibold ${s.profit < 0 ? "text-alarm" : "text-hmi-text"}`}>{s.profit < 0 ? "−" : "+"}{money(Math.abs(s.profit))}</div>
-            <div className="text-[10.5px] text-hmi-dim">S ≥ €5,000 · A ≥ €3,500 · B ≥ €2,000 · C ≥ €500</div>
+            <div className="text-cap text-hmi-dim">S ≥ €5,000 · A ≥ €3,500 · B ≥ €2,000 · C ≥ €500</div>
           </div>
         </div>
         <div className="rt-stagger mt-4 grid grid-cols-2 gap-1.5">
           {tiles.map(([k, v, cls]) => (
-            <div key={k} className="rounded-[4px] border border-hmi-line bg-hmi-bg/60 px-2 py-1.5"><div className="text-[9.5px] uppercase tracking-wider text-hmi-dim">{k}</div><div className={`num text-[13px] ${cls ?? "text-hmi-text"}`}>{v}</div></div>))}
+            <div key={k} className="rounded-[4px] border border-hmi-line bg-hmi-bg/60 px-2 py-1.5"><div className="text-cap text-hmi-dim">{k}</div><div className={`num text-title ${cls ?? "text-hmi-text"}`}>{v}</div></div>))}
         </div>
         <div className="mt-4 flex gap-2"><Btn c="sky" className="flex-1" onClick={onAgain}>New shift</Btn><Btn className="flex-1" onClick={onClose}>Close</Btn></div>
       </div>
@@ -237,8 +237,8 @@ export function IntrusionBanner({ sim, act }: { sim: TwinSim; act: (a: Action) =
   const left = Math.max(0, CYBER_GRACE - (sim.rt[a.id].phase[`over_${a.key}`] ?? 0));
   return (
     <div className="glass rt-drop pointer-events-auto w-[470px] border-alarm/60 p-3 shadow-[inset_3px_0_0_var(--color-alarm)]" role="alert">
-      <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-alarm"><span className="rt-blink">●</span> INTRUSION · unauthorized OPC UA write</div>
-      <p className="mt-1 text-[11.5px] leading-snug">{m.name}: <b className="font-medium">{c.label}</b> set to <span className="num">{sim.rt[a.id].set[a.key]}</span> {c.unit} by an unknown client.
+      <div className="flex items-center gap-2 text-meta font-semibold tracking-wide text-alarm"><span className="rt-blink">●</span> INTRUSION · unauthorized OPC UA write</div>
+      <p className="mt-1 text-meta leading-snug">{m.name}: <b className="font-medium">{c.label}</b> set to <span className="num">{sim.rt[a.id].set[a.key]}</span> {c.unit} by an unknown client.
         {" "}{left > 0 ? <>Damage in <span className="num text-alarm">{left.toFixed(0)} min</span> at this load.</> : <span className="text-alarm">The machine is being damaged.</span>}</p>
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-alarm transition-[width] duration-200" style={{ width: `${(left / CYBER_GRACE) * 100}%` }} /></div>
       <div className="mt-2 flex gap-1.5">

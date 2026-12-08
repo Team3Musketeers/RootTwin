@@ -57,7 +57,7 @@ function Status({ name, self }: { name: string; self?: boolean }) {
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.008, 0.02]} scale={[0.75, 0.6, 1]} material={blobMat}><planeGeometry /></mesh>
       <group ref={anchor} position={[0, 2.15, 0]} />
       <Html position={[0, 2.15, 0]} center zIndexRange={[15, 0]} style={{ pointerEvents: "none" }}>
-        <div ref={tag} className="whitespace-nowrap border-l-2 rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-[10px] text-[#e6eaf0] shadow-sm backdrop-blur" />
+        <div ref={tag} className="whitespace-nowrap border-l-2 rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-cap text-[#e6eaf0] shadow-sm backdrop-blur" />
       </Html>
     </>
   );

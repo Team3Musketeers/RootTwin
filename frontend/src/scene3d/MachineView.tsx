@@ -197,7 +197,7 @@ function PartNode({ node, def, maxOrder, explodeRef, glb }: { node: Node; def: M
           <>
             <Line ref={leader} points={leaderPts} color="#8a94a6" lineWidth={0.75} transparent opacity={0.8} visible={false} userData={{ helper: true }} />
             <Html position={labelAt} zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
-              <div ref={label} style={{ display: "none" }} className="-translate-y-1/2 whitespace-nowrap border-l-2 rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-[10px] text-[#e6eaf0] shadow-sm backdrop-blur">
+              <div ref={label} style={{ display: "none" }} className="-translate-y-1/2 whitespace-nowrap border-l-2 rounded-[3px] border border-white/10 bg-[#141820]/90 px-1.5 py-0.5 text-cap text-[#e6eaf0] shadow-sm backdrop-blur">
                 <span style={{ fontFamily: "var(--font-mono)", color: "#8a94a6" }}>{p.partNumber}</span> {p.name}
               </div>
             </Html>

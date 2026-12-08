@@ -18,9 +18,9 @@ export function Hierarchy({ sim, machine, part, onMachine, onPart }: {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="px-2 pb-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter machines, parts, P/N…" aria-label="Filter hierarchy"
-               className="w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1 text-[11px] text-hmi-text placeholder:text-hmi-dim outline-none focus:border-sel" />
+               className="w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1 text-meta text-hmi-text placeholder:text-hmi-dim outline-none focus:border-sel" />
       </div>
-      <nav aria-label="Factory hierarchy" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 text-[11.5px]">
+      <nav aria-label="Factory hierarchy" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 text-meta">
         {ZONES.map((z) => {
           const machines = z.machines.filter((mid) => {
             const m = MACHINE[mid];
@@ -29,7 +29,7 @@ export function Hierarchy({ sim, machine, part, onMachine, onPart }: {
           if (!machines.length) return null;
           return (
             <div key={z.id} className="mb-1">
-              <button onClick={() => toggle(z.id)} aria-expanded={isOpen(z.id)} className={`${row} text-[10px] font-semibold uppercase tracking-wider text-hmi-muted hover:text-hmi-text`}>
+              <button onClick={() => toggle(z.id)} aria-expanded={isOpen(z.id)} className={`${row} label hover:text-hmi-text`}>
                 <span className="w-2.5 text-hmi-dim">{isOpen(z.id) ? "▾" : "▸"}</span>
                 <span className="flex-1 truncate">{z.name}</span><Dot level={levelOf(sim, z.machines)} />
               </button>
@@ -57,7 +57,7 @@ export function Hierarchy({ sim, machine, part, onMachine, onPart }: {
                             return (
                               <button key={p.id} onClick={() => onPart(mid, p.id)}
                                       className={`${row} ml-3 w-[calc(100%-0.75rem)] ${part === p.id ? "bg-sel/15 text-hmi-text shadow-[inset_2px_0_0_var(--color-sel)]" : "text-hmi-muted hover:bg-white/[.04] hover:text-hmi-text"}`}>
-                                <span className="num text-[10px] text-hmi-dim">{p.partNumber}</span>
+                                <span className="num text-cap text-hmi-dim">{p.partNumber}</span>
                                 <span className="flex-1 truncate">{p.name}</span>
                                 {f && <Dot level={f.severity} />}
                               </button>

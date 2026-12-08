@@ -44,17 +44,17 @@ export function QuizCard({ q, onAgain, onClose }: { q: Quiz; onAgain: () => void
   if (q.t1) {
     const s = q.t1 - q.t0;
     return (
-      <div className="glass rt-pop pointer-events-auto flex items-center gap-3 px-3 py-2 text-[11.5px]">
+      <div className="glass rt-pop pointer-events-auto flex items-center gap-3 px-3 py-2 text-meta">
         <span className="text-[18px]">{q.first === n ? "★" : q.found >= n - 1 ? "✓" : "○"}</span>
         <span>Found <b className="num">{q.found}/{n}</b> <span className="text-hmi-muted">({q.first} at first try) in <span className="num">{Math.round(s)} s</span></span></span>
         <Btn c="sky" onClick={onAgain}>Again</Btn><Btn c="ghost" onClick={onClose}>Close</Btn>
       </div>);
   }
   return (
-    <div className="glass rt-drop pointer-events-auto flex items-center gap-3 px-3 py-2 text-[11.5px]">
-      <span className="text-[10px] uppercase tracking-wider text-hmi-dim">Find the part <span className="num">{q.i + 1}/{n}</span></span>
-      <span key={`${q.i}-${q.tries}`} className={q.tries ? "rt-nudge" : "rt-pop"}><b className="font-semibold text-hmi-text">{p?.name}</b> <span className="num text-[10px] text-hmi-dim">{p?.partNumber}</span></span>
-      {q.tries > 0 && <span className="text-[10.5px] text-warn">not that one</span>}
+    <div className="glass rt-drop pointer-events-auto flex items-center gap-3 px-3 py-2 text-meta">
+      <span className="label">Find the part <span className="num">{q.i + 1}/{n}</span></span>
+      <span key={`${q.i}-${q.tries}`} className={q.tries ? "rt-nudge" : "rt-pop"}><b className="font-semibold text-hmi-text">{p?.name}</b> <span className="num text-cap text-hmi-dim">{p?.partNumber}</span></span>
+      {q.tries > 0 && <span className="text-cap text-warn">not that one</span>}
       <span className="num text-hmi-muted">{q.found} ✓</span>
       <Btn c="ghost" onClick={() => skipQuestion(q)}>Show me</Btn><Btn c="ghost" onClick={onClose}>Stop</Btn>
     </div>);
@@ -68,7 +68,7 @@ const ICON: Record<ToolMode, ReactNode> = {
   meter: <I d="M2.5 11a5.5 5.5 0 1 1 11 0M8 11l2.6-3.4M4.5 13.5h7" />,
   thermal: <I d="M7 2.5a1.5 1.5 0 0 1 3 0v6.6a3 3 0 1 1-3 0zM8.5 7v4" />,
 };
-const seg = (on: boolean) => `flex items-center gap-1.5 px-2.5 text-[11px] transition-colors disabled:opacity-35 ${on ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:text-hmi-text"}`;
+const seg = (on: boolean) => `flex items-center gap-1.5 px-2.5 text-meta transition-colors disabled:opacity-35 ${on ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:text-hmi-text"}`;
 
 export function MachineBar(p: {
   tool: ToolMode; setTool: (t: ToolMode) => void; thermalOk: boolean; spin: boolean; onSpin: () => void; onView: (v: ViewDir) => void;
@@ -100,7 +100,7 @@ export function MachineBar(p: {
         </div>
       </div>
       {p.tool !== "select" && (
-        <div key={p.tool} className="glass rt-drop flex items-center gap-2.5 px-2.5 py-1 text-[10.5px] text-hmi-muted">
+        <div key={p.tool} className="glass rt-drop flex items-center gap-2.5 px-2.5 py-1 text-cap text-hmi-muted">
           {p.tool === "thermal" ? <>
             <span className="num">{T_MIN} °C</span>
             <span className="h-2 w-40 rounded-full" style={{ background: heatGradientCss }} />

@@ -15,7 +15,7 @@ import { pushFault, useBackendSync } from "./services/productionBridge";
 import { HAT, player } from "./scene3d/Worker";
 import { partTemp, probe } from "./twin/diagnostics";
 import { ESCALATE_AFTER, PRICE, money, schedule, type Job } from "./twin/game";
-import { MACHINE, MACHINES, ZONES, allParts, machineOfPart, partById } from "./twin/registry";
+import { MACHINE, MACHINES, allParts, machineOfPart, partById } from "./twin/registry";
 import { TwinSim } from "./twin/sim";
 import type { Fault } from "./twin/types";
 import { Companion, companion } from "./ui/Companion";
@@ -24,7 +24,8 @@ import { Hierarchy } from "./ui/Hierarchy";
 import { Loading } from "./ui/Loading";
 import { MachineBar, QuizCard, newQuiz, quizAnswer, type Quiz, type ToolMode } from "./ui/MachineBar";
 import { RepairPanel } from "./ui/RepairPanel";
-import { Btn, Segmented } from "./ui/common";
+import { Annunciator, unacked } from "./ui/Annunciator";
+import { Btn, Dot, Segmented, type Level } from "./ui/common";
 import { RightPanel, type Tab } from "./ui/RightPanel";
 import { setSound, sfx, sound } from "./ui/sfx";
 
@@ -166,7 +167,7 @@ export default function App() {
       glow(partId, "#22c55e", 1.6); sfx.ok(); probes.clear();
       companion.say(`Right: the ${name} is the cause. Lock the machine out and swap it on the repair bench.`, "good");
     } else {
-      glow(partId, "#f59e0b", 0.9, true); sfx.error();
+      glow(partId, "#f0a020", 0.9, true); sfx.error();
       companion.say(`Not the ${name} (−${money(PRICE.wrong)}). The faulty part reads far outside the normal zone; its neighbours are only a bit raised.`, "bad");
     }
     refresh();
@@ -359,89 +360,101 @@ export default function App() {
   const health = sim.health(), k = sim.kpis(), crit = sim.faults.filter((f) => f.severity === "critical");
   const first = crit[0] ?? sim.faults[0];
 
-  const status = sim.line.state === "ESTOP" ? { c: "alarm", t: "E-STOP" }
-    : health === "FAULT" ? { c: "alarm", t: `FAULT • ${sim.faults.length} ALARM${sim.faults.length > 1 ? "S" : ""}` }
-    : health === "WARNING" ? { c: "warn", t: `WARNING • ${sim.faults.length}` }
-    : health === "PAUSED" ? { c: "dim", t: sim.line.state === "STOPPED" ? "STOPPED" : "PAUSED" } : { c: "ok", t: "RUNNING" };
-  const zone = machine ? ZONES.find((z) => z.machines.includes(machine)) : null;
+  const fresh = unacked(sim).length, nA = crit.length, nW = sim.faults.length - crit.length;
+  const status: { level: Level; t: string } = sim.line.state === "ESTOP" ? { level: "critical", t: "Emergency stop" }
+    : health === "FAULT" ? { level: "critical", t: `${nA} alarm${nA > 1 ? "s" : ""}${nW ? `, ${nW} warning${nW > 1 ? "s" : ""}` : ""}` }
+    : health === "WARNING" ? { level: "warning", t: `${nW} warning${nW > 1 ? "s" : ""}` }
+    : health === "PAUSED" ? { level: "off", t: sim.line.state === "STOPPED" ? "Line stopped" : "Line paused" } : { level: "ok", t: "Line running" };
   const viewSeg = xray ? "xray" : mode;
   const camSeg = fp ? "fp" : walk ? "follow" : "orbit";
   const drawer = "glass absolute flex flex-col overflow-hidden transition-transform duration-200";
 
   return (
     <div className="flex h-screen flex-col bg-hmi-bg text-hmi-text">
-      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-hmi-line bg-hmi-panel px-3">
-        {/* left: brand, page, breadcrumb, line status */}
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="text-[13px] font-semibold tracking-tight">Root<span className="text-hmi-muted">Twin</span></span>
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-hmi-line bg-hmi-panel px-3">
+        {/* left: brand and page */}
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="flex items-center gap-2" aria-label="RootTwin">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>{/* floor-marking tile: safety yellow with hazard stripes */}
+              <defs><clipPath id="brand-clip"><rect width="18" height="18" rx="3" /></clipPath></defs>
+              <g clipPath="url(#brand-clip)"><rect width="18" height="18" className="fill-brand" />
+                <path d="M-2 14 L4 20 M-2 6 L12 20 M4 0 L20 16 M12 0 L20 8" className="stroke-hmi-bg" strokeWidth="2.6" /></g>
+            </svg>
+            <span className="cond text-title font-semibold tracking-[0.01em]">Root<span className="text-hmi-muted">Twin</span></span>
+          </span>
           <Segmented label="Page" value={page} onChange={setPage} options={[["twin", "Twin"], ["play", "Play"]]} />
-          {page === "twin" && <>
-            <span className="hidden truncate text-[11px] text-hmi-muted 2xl:inline">Factory Floor{zone && <> / {zone.name}</>}{machine && <> / <span className="text-hmi-text">{MACHINE[machine].name}</span></>}</span>
-            <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium">
-              <span className={`h-2 w-2 rounded-full ${{ ok: "bg-ok", warn: "bg-warn", alarm: "bg-alarm animate-pulse", dim: "bg-hmi-dim" }[status.c]}`} />
-              <span className={{ ok: "text-ok", warn: "text-warn", alarm: "text-alarm", dim: "text-hmi-muted" }[status.c]}>{status.t}</span>
-              {first && <button onClick={() => locate(first)} className="ml-1 rounded-[3px] border border-hmi-line px-1.5 py-px text-hmi-muted hover:text-hmi-text" title={first.label}>Locate <kbd className="num">F</kbd></button>}
-            </span>
-          </>}
         </div>
         {page === "twin" && <>
-          {/* centre: view + camera */}
-          <div className="mx-auto flex items-center gap-2">
-            <Segmented label="View" value={viewSeg} onChange={(v) => (v === "xray" ? setXray(!xray) : (setXray(false), changeMode(v)))}
-              options={[["factory", "Overview"], ["isolate", "Isolate", !machine], ["exploded", "Exploded", !machine], ["xray", "X-Ray"]]} />
-            <Segmented label="Camera" value={camSeg} onChange={setCamera} options={[["orbit", "Orbit"], ["follow", "Worker"], ["fp", "First-Person"]]} />
-            {sim.line.timeScale !== 1 && <span className="num rounded-[3px] border border-warn/40 px-1.5 py-px text-[10px] text-warn">{sim.line.timeScale === 0 ? "SIM HOLD" : `${sim.line.timeScale}×`}</span>}
+          <span className="h-6 w-px shrink-0 bg-hmi-line" />
+          {/* plant state: line status (shape + text), then the station annunciator */}
+          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap" role="status" aria-live="polite">
+            <Dot level={status.level} size={11} />
+            <span className={`cond text-body font-semibold ${{ critical: "text-alarm", warning: "text-warn", advice: "text-sel", off: "text-hmi-muted", ok: "text-hmi-text" }[status.level]}`}>
+              {status.t}</span>
+            {fresh > 0 && <span className="cond rounded-full border border-current px-1.5 text-cap font-semibold text-alarm" title="Alarms nobody has acknowledged yet: click a lit tile">{fresh} new</span>}
+            {first && <button onClick={() => locate(first)} className="hidden rounded-[4px] border min-[1360px]:inline-block border-hmi-line px-2 py-0.5 text-meta text-hmi-muted hover:border-white/25 hover:text-hmi-text" title={first.label}>
+              Locate <kbd className="cond ml-0.5 rounded-[2px] bg-white/10 px-1 text-cap text-hmi-text">F</kbd></button>}
           </div>
-          {/* right: KPIs, link, player, view menu, drawers */}
-          <div className="flex items-center gap-3 text-[11px]">
+          <div className="hidden min-w-0 lg:block"><Annunciator sim={sim} machine={machine} onLocate={locate} onSelect={(id) => { selectMachine(id); setTab("controls"); setRight(true); }} /></div>
+          {/* right: production readouts, shift, operator, settings, drawers */}
+          <div className="ml-auto flex shrink-0 items-center gap-3 text-meta">
+            <div className={`hidden items-center gap-3 ${sim.game.on ? "2xl:flex" : "xl:flex"}`} title={`OEE = availability ${(k.availability * 100).toFixed(0)} % × performance ${(k.performance * 100).toFixed(0)} % × quality ${(k.quality * 100).toFixed(0)} %`}>
+              <div className="leading-none"><div className="text-cap text-hmi-dim">OEE</div>
+                <div className="cond num mt-0.5 text-readout font-semibold">{(k.oee * 100).toFixed(0)}<span className="text-meta font-medium text-hmi-muted"> %</span></div></div>
+              <div className={`hidden leading-none ${sim.game.on ? "2xl:block" : "min-[1360px]:block"}`}><div className="text-cap text-hmi-dim">Good parts / h</div>
+                <div className="cond num mt-0.5 text-readout font-semibold">{k.throughput.toFixed(0)}</div></div>
+            </div>
             <ShiftHud sim={sim} onStart={startShift} onOpen={() => { setTab("jobs"); setRight(true); }} />
-            <span className={`num hidden whitespace-nowrap text-hmi-muted ${sim.game.on ? "2xl:inline" : "xl:inline"}`} title={`A ${(k.availability * 100).toFixed(0)} · P ${(k.performance * 100).toFixed(0)} · Q ${(k.quality * 100).toFixed(0)}`}>
-              OEE <span className="text-hmi-text">{(k.oee * 100).toFixed(0)}%</span> · <span className="text-hmi-text">{k.throughput.toFixed(0)}</span> parts/h · <span className="text-hmi-text">{k.good}</span> good
-            </span>
-            <span className={`flex items-center gap-1 ${live.connected ? "text-hmi-muted" : "text-hmi-dim"}`} title="Backend line link (faults, AI alarms, copilot)">
-              <span className={`h-1.5 w-1.5 rounded-full ${live.connected ? "bg-ok" : "bg-hmi-dim"}`} />{live.connected ? "Live" : "Standalone"}
-            </span>
             <details className="relative">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-[4px] border border-hmi-line px-2 py-1 text-hmi-muted hover:text-hmi-text">
-                <span className="h-2 w-2 rounded-full" style={{ background: HAT[floor.me?.role ?? who.role] }} />
-                {floor.connected ? <>{floor.me?.name} · {floor.players.size + 1}</> : <>{who.role[0].toUpperCase() + who.role.slice(1)} • Join</>}
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-[4px] border border-hmi-line px-2 py-1 hover:border-white/25" title="Backend line link (faults, AI alarms, copilot) and your operator on the floor">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: HAT[floor.me?.role ?? who.role] }} />
+                <span className="leading-tight">
+                  <span className="block text-hmi-text">{floor.connected ? <>{floor.me?.name} <span className="text-hmi-muted">+{floor.players.size}</span></> : who.role[0].toUpperCase() + who.role.slice(1)}</span>
+                  <span className={`block text-cap ${live.connected ? "text-ok" : "text-hmi-dim"}`}>{live.connected ? "Live link" : "Simulation only"}</span>
+                </span>
               </summary>
-              <div className="glass absolute right-0 top-9 z-30 w-60 space-y-2 p-3">
-                {floor.connected ? <p className="text-hmi-muted">On the floor as <b className="text-hmi-text">{floor.me?.name}</b> ({floor.me?.role}). {floor.players.size} other worker(s).</p>
+              <div className="glass absolute right-0 top-11 z-30 w-64 space-y-2 p-3">
+                <p className="text-hmi-muted">{live.connected ? "Connected to the line backend: faults, AI alarms and the copilot are live." : "Backend offline: the twin runs on its own simulation."}</p>
+                {floor.connected ? <p className="text-hmi-muted">On the floor as <b className="text-hmi-text">{floor.me?.name}</b> ({floor.me?.role}), with {floor.players.size} other worker(s).</p>
                   : <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); floor.join(who.name || "Worker", who.role); }}>
                       <input value={who.name} onChange={(e) => setWho({ ...who, name: e.target.value })} placeholder="Your name" maxLength={24} aria-label="Player name"
                              className="w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1 outline-none focus:border-sel" />
                       <select value={who.role} onChange={(e) => setWho({ ...who, role: e.target.value })} aria-label="Role" className="w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1">
                         {Object.keys(HAT).map((r) => <option key={r}>{r}</option>)}
                       </select>
-                      <Btn c="sky" className="w-full">Join floor</Btn>
+                      <Btn c="sky" className="w-full">Join the floor</Btn>
                     </form>}
               </div>
             </details>
             <details className="relative">
-              <summary className="cursor-pointer list-none rounded-[4px] border border-hmi-line px-2 py-1 text-hmi-muted hover:text-hmi-text" aria-label="View menu">View ▾</summary>
-              <div className="glass absolute right-0 top-9 z-30 w-64 space-y-2 p-3">
-                <label className="block text-[10px] uppercase tracking-wider text-hmi-dim">Camera preset
-                  <select value={preset} onChange={(e) => { const p = e.target.value as CameraPreset; setPreset(p); cameraApi.preset(p); }} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 text-[11px] normal-case tracking-normal text-hmi-text">
+              <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-[4px] border border-hmi-line px-2 text-hmi-muted hover:border-white/25 hover:text-hmi-text" aria-label="View settings">
+                View<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></summary>
+              <div className="glass absolute right-0 top-10 z-30 w-64 space-y-2.5 p-3">
+                <label className="block label">Camera preset
+                  <select value={preset} onChange={(e) => { const p = e.target.value as CameraPreset; setPreset(p); cameraApi.preset(p); }} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 font-sans text-meta text-hmi-text">
                     {Object.entries(CAMERA_PRESETS).map(([id, c]) => <option key={id} value={id}>{c.label}</option>)}
                   </select></label>
-                <label className="block text-[10px] uppercase tracking-wider text-hmi-dim">Inspect station
-                  <select value="" aria-label="Inspect station" onChange={(e) => e.target.value && showcase(e.target.value)} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 text-[11px] normal-case tracking-normal text-hmi-text">
-                    <option value="">Select…</option>
+                <label className="block label">Inspect a station
+                  <select value="" aria-label="Inspect station" onChange={(e) => e.target.value && showcase(e.target.value)} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 font-sans text-meta text-hmi-text">
+                    <option value="">Choose a station</option>
                     {MACHINES.filter((m) => m.type !== "agv" || m.id === "AGV1").map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select></label>
-                <Btn className="w-full" onClick={() => (touring ? stopTour() : showcase())}>{touring ? `Stop tour (${touring.split(" ")[0]})` : "Showcase tour (all stations)"}</Btn>
-                <label className="block text-[10px] uppercase tracking-wider text-hmi-dim">Graphics
-                  <select value={gfxSetting} aria-label="Graphics quality" onChange={(e) => gfx.set(e.target.value as GfxSetting)} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 text-[11px] normal-case tracking-normal text-hmi-text">
+                <Btn className="w-full" onClick={() => (touring ? stopTour() : showcase())}>{touring ? `Stop the tour (${touring.split(" ")[0]})` : "Tour all stations"}</Btn>
+                <label className="block label">Graphics
+                  <select value={gfxSetting} aria-label="Graphics quality" onChange={(e) => gfx.set(e.target.value as GfxSetting)} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 font-sans text-meta text-hmi-text">
                     {(Object.keys(TIER_LABEL) as GfxSetting[]).map((k) => <option key={k} value={k}>{k === "auto" ? `Auto (${TIER_LABEL[gfxNow.tier]})` : TIER_LABEL[k]}</option>)}
                   </select></label>
-                <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={stats} onChange={() => setStats(!stats)} className="accent-[#3b82f6]" /> Performance stats</label>
-                <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={soundOn} onChange={() => { setSound(!soundOn); setSoundOn(!soundOn); if (!soundOn) sfx.ok(); }} className="accent-[#3b82f6]" /> Sound effects</label>
+                <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={stats} onChange={() => setStats(!stats)} className="accent-sel" /> Performance stats</label>
+                <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={soundOn} onChange={() => { setSound(!soundOn); setSoundOn(!soundOn); if (!soundOn) sfx.ok(); }} className="accent-sel" /> Sound effects</label>
               </div>
             </details>
-            <div className="flex">
-              <button onClick={() => setLeft(!left)} aria-pressed={left} aria-label="Toggle hierarchy drawer" className={`rounded-l-[4px] border border-hmi-line px-1.5 py-1 ${left ? "text-hmi-text" : "text-hmi-dim"}`}>◧</button>
-              <button onClick={() => setRight(!right)} aria-pressed={right} aria-label="Toggle inspector drawer" className={`rounded-r-[4px] border border-l-0 border-hmi-line px-1.5 py-1 ${right ? "text-hmi-text" : "text-hmi-dim"}`}>◨</button>
+            <div className="flex" role="group" aria-label="Side panels">
+              {([[left, setLeft, "Hierarchy", "M2.5 2.5h11v11h-11z M6.5 2.5v11"], [right, setRight, "Inspector", "M2.5 2.5h11v11h-11z M9.5 2.5v11"]] as const).map(([on, set, name, d], i) => (
+                <button key={name} onClick={() => set(!on)} aria-pressed={on} aria-label={`${on ? "Hide" : "Show"} the ${name.toLowerCase()} panel`} title={`${name} panel`}
+                        className={`grid h-8 w-8 place-items-center border border-hmi-line ${i ? "rounded-r-[4px] border-l-0" : "rounded-l-[4px]"} ${on ? "bg-white/[.06] text-hmi-text" : "text-hmi-dim hover:text-hmi-muted"}`}>
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden><path d={d} fill="none" stroke="currentColor" strokeWidth="1.3" />
+                    <rect x={i ? 9.5 : 2.5} y={2.5} width={4} height={11} className={on ? "fill-current opacity-40" : "fill-none"} /></svg>
+                </button>))}
             </div>
           </div>
         </>}
@@ -452,20 +465,20 @@ export default function App() {
           <TwinCanvas view={view} />
           <Loading />
           {stats && (
-            <div className="num pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-[4px] border border-hmi-line bg-hmi-bg/85 px-2 py-0.5 text-[10.5px] text-hmi-muted" title={gfx.gpu}>
+            <div className="num pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-[4px] border border-hmi-line bg-hmi-bg/85 px-2 py-0.5 text-cap text-hmi-muted" title={gfx.gpu}>
               {perfStats.fps.toFixed(0)} fps · {perfStats.ms.toFixed(1)} ms CPU · {perfStats.calls} draws · {(perfStats.tris / 1e6).toFixed(2)} M tris · {TIER_LABEL[perfStats.tier]}{perfStats.stepped ? " (auto stepped down)" : ""}
             </div>)}
           {/* left drawer: zones -> machines -> components */}
-          <aside className={`${drawer} bottom-14 left-3 top-3 w-[260px] ${left ? "" : "-translate-x-[280px]"}`} aria-label="Factory hierarchy">
-            <div className="flex items-center justify-between px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-hmi-muted">Hierarchy & BOM
+          <aside className={`${drawer} bottom-16 left-3 top-3 w-[272px] ${left ? "" : "-translate-x-[292px]"}`} aria-label="Factory hierarchy">
+            <div className="flex items-center justify-between px-3 pb-1.5 pt-2.5"><span className="cond text-title font-semibold">Plant</span>
               <button onClick={() => setLeft(false)} aria-label="Close hierarchy" className="text-hmi-dim hover:text-hmi-text">✕</button></div>
             {left && <Hierarchy sim={sim} machine={machine} part={part} onMachine={(id) => { selectMachine(id); setTab("controls"); }}
                                 onPart={(mid, pid) => { setMachine(mid); setPart(pid); if (mode === "factory") setMode("isolate"); setTimeout(() => cameraApi.fit(pid, 2.5), 30); }} />}
           </aside>
           {/* right drawer: inspector */}
-          <aside className={`${drawer} bottom-14 right-3 top-3 w-[300px] ${right ? "" : "translate-x-[320px]"}`} aria-label="Inspector">
-            <div className="flex items-center gap-2 px-3 pt-2.5 text-[12px]">
-              <span className="truncate font-medium">{machine ? MACHINE[machine].name : "Production line"}</span>
+          <aside className={`${drawer} bottom-16 right-3 top-3 w-[312px] ${right ? "" : "translate-x-[332px]"}`} aria-label="Inspector">
+            <div className="flex items-center gap-2 px-3 pt-2.5 text-body">
+              <span className="cond truncate text-title font-semibold">{machine ? MACHINE[machine].name : "Production line"}</span>
               {machine && <button onClick={() => selectMachine(null)} className="ml-auto text-hmi-dim hover:text-hmi-text" aria-label="Deselect">✕</button>}
             </div>
             {right && <RightPanel sim={sim} tab={tab} setTab={setTab} machine={machine} part={part} explode={explode}
@@ -481,50 +494,57 @@ export default function App() {
           </aside>
           {/* top centre: intrusion alert, machine toolbar (views, tools, quiz), quiz card, alarm toast */}
           <div className="pointer-events-none absolute left-1/2 top-3 z-30 flex -translate-x-1/2 flex-col items-center gap-2"
-               style={{ width: `calc(100% - ${2 * Math.max(left || jobOnBench ? 330 : 16, right ? 330 : 16)}px)`, minWidth: 480 }}>
+               style={{ width: `calc(100% - ${2 * Math.max(left || jobOnBench ? 344 : 16, right ? 344 : 16)}px)`, minWidth: 480 }}>
             <IntrusionBanner sim={sim} act={act} />
             {showBar && <MachineBar tool={tool} setTool={setTool} thermalOk={sim.game.has("thermal")} spin={cameraApi.spin} onSpin={() => { cameraApi.spin = !cameraApi.spin; refresh(); }}
               onView={(v) => { cameraApi.spin = false; cameraApi.view(machine!, v); }} quizOn={!!quiz} onQuiz={startQuiz} repair={readyJob} onRepair={openRepair} maxTemp={maxTemp} />}
             {quiz && quiz.machineId === machine && <QuizCard q={quiz} onAgain={() => { setQuiz(null); setTimeout(startQuiz, 0); }} onClose={() => setQuiz(null)} />}
             {toast && !sim.game.cyber.attack && (
-              <div key={toast.t} className={`glass rt-drop px-3 py-1.5 text-[12px] shadow-xl ${toast.level === "fault" ? "shadow-[inset_3px_0_0_var(--color-alarm)]" : "shadow-[inset_3px_0_0_var(--color-ok)]"}`}>
-                <span className={toast.level === "fault" ? "text-alarm" : "text-ok"}>{toast.level === "fault" ? "ALARM" : "OK"}</span> <span className="text-hmi-text">{toast.text}</span>
+              <div key={toast.t} className="glass rt-drop flex items-center gap-2 px-3 py-1.5 text-body" style={{ boxShadow: `inset 3px 0 0 var(--color-${toast.level === "fault" ? "alarm" : "ok"}), 0 8px 24px rgb(0 0 0 / .35)` }}>
+                <Dot level={toast.level === "fault" ? "critical" : "ok"} size={10} /><span className={`cond font-semibold ${toast.level === "fault" ? "text-alarm" : "text-ok"}`}>{toast.level === "fault" ? "Alarm" : "Back to normal"}</span><span className="text-hmi-text">{toast.text}</span>
               </div>)}
           </div>
           {jobOnBench && <RepairPanel job={jobOnBench} act={act} onClose={(done) => {
             setBenchJob(null);
             if (done) { companion.say(`${jobOnBench.id} done: the ${MACHINE[jobOnBench.machineId].name} is back in production.`, "good"); setTimeout(() => cameraApi.view(jobOnBench.machineId, "34"), 30); }
           }} />}
-          <Companion left={left && !jobOnBench ? 284 : jobOnBench ? 324 : 12} />
+          <Companion left={left && !jobOnBench ? 296 : jobOnBench ? 324 : 12} />
           {summary && <ShiftSummary sim={sim} onClose={() => setSeenSummary(summary)} onAgain={() => { setSeenSummary(summary); startShift(); }} />}
           {walk && (
-            <div className="glass pointer-events-none absolute bottom-14 left-1/2 -translate-x-1/2 px-3 py-1 text-[11px] text-hmi-muted">
+            <div className="glass pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 px-3 py-1 text-meta text-hmi-muted">
               {near ? <>At <span className="text-hmi-text">{MACHINE[near].name}</span>{sim.owner[near] ? ` · operated by ${sim.owner[near]}` : " · automatic"} · <kbd className="num text-hmi-text">E</kbd> controls · <kbd className="num text-hmi-text">C</kbd> {sim.owner[near] === floor.myName ? "release" : "take control"}</>
                 : <><kbd className="num text-hmi-text">WASD</kbd> / click floor to walk · <kbd className="num text-hmi-text">Shift</kbd> run · walk to a panel to operate it</>}
               {floor.denied && <span className="ml-2 text-alarm">{floor.denied}</span>}
             </div>)}
-          {/* bottom dock: simulation playback */}
-          <div className="glass absolute bottom-3 left-1/2 flex h-9 -translate-x-1/2 items-center gap-1 px-1.5 text-[11px]">
-            <button onClick={() => act({ m: "line", state: sim.line.state === "RUNNING" ? "PAUSED" : "RUNNING" })} className="w-16 rounded-[3px] px-2 py-1 text-hmi-text hover:bg-white/5" aria-label="Run or pause the line">
-              {sim.line.state === "RUNNING" ? "❚❚ Pause" : "▶ Run"}</button>
-            <span className="h-4 w-px bg-hmi-line" />
-            {[0.1, 0.25, 1, 2].map((v) => (
-              <button key={v} onClick={() => act({ m: "speed", v })} aria-pressed={sim.line.timeScale === v}
-                      className={`num rounded-[3px] px-2 py-1 ${sim.line.timeScale === v ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:text-hmi-text"}`}>{v}×</button>))}
-            <span className="h-4 w-px bg-hmi-line" />
-            <button onClick={() => sim.stepCycle()} disabled={sim.line.state === "RUNNING"} className="rounded-[3px] px-2 py-1 text-hmi-muted hover:text-hmi-text disabled:opacity-35">Step</button>
-            <button onClick={resetSim} className="rounded-[3px] px-2 py-1 text-hmi-muted hover:text-hmi-text">Reset</button>
-            <span className="h-4 w-px bg-hmi-line" />
-            <button onClick={() => setHelp(!help)} aria-pressed={help} aria-label="Keyboard shortcuts" className="num rounded-[3px] px-2 py-1 text-hmi-muted hover:text-hmi-text">?</button>
+          {/* bottom dock: how you look at the line (view, camera), then its clock (run, speed, step) */}
+          <div className="glass absolute bottom-3 left-1/2 z-20 flex h-11 -translate-x-1/2 items-center gap-2 px-2 text-meta">
+            <Segmented label="View" value={viewSeg} onChange={(v) => (v === "xray" ? setXray(!xray) : (setXray(false), changeMode(v)))}
+              options={[["factory", "Overview"], ["isolate", "Isolate", !machine], ["exploded", "Exploded", !machine], ["xray", "X-ray"]]} />
+            <Segmented label="Camera" value={camSeg} onChange={setCamera} options={[["orbit", "Orbit"], ["follow", "Worker"], ["fp", "First person"]]} />
+            <span className="h-6 w-px bg-hmi-line" />
+            <button onClick={() => act({ m: "line", state: sim.line.state === "RUNNING" ? "PAUSED" : "RUNNING" })} aria-label={sim.line.state === "RUNNING" ? "Pause the line" : "Run the line"}
+                    className="cond flex h-7 w-[74px] items-center justify-center gap-1.5 rounded-[4px] border border-hmi-line bg-hmi-raised text-body font-medium text-hmi-text hover:border-white/25">
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>{sim.line.state === "RUNNING"
+                ? <path d="M1.5 1h2.6v8H1.5zM5.9 1h2.6v8H5.9z" className="fill-current" /> : <path d="M2 1 L9 5 L2 9 Z" className="fill-current" />}</svg>
+              {sim.line.state === "RUNNING" ? "Pause" : "Run"}</button>
+            <Segmented label="Simulation speed" value={String(sim.line.timeScale)} onChange={(v) => act({ m: "speed", v: +v })}
+              options={[["0.1", "0.1×"], ["0.25", "0.25×"], ["1", "1×"], ["2", "2×"]]} />
+            {sim.line.timeScale === 0 && <span className="cond text-body font-medium text-warn">On hold</span>}
+            <button onClick={() => sim.stepCycle()} disabled={sim.line.state === "RUNNING"} title="Advance one machine cycle (line paused)" className="cond rounded-[4px] px-2 py-1 text-body text-hmi-muted hover:bg-white/[.05] hover:text-hmi-text disabled:opacity-35">Step</button>
+            <button onClick={resetSim} title="Restart the simulation from an empty line" className="cond rounded-[4px] px-2 py-1 text-body text-hmi-muted hover:bg-white/[.05] hover:text-hmi-text">Reset</button>
+            <span className="h-6 w-px bg-hmi-line" />
+            <button onClick={() => setHelp(!help)} aria-pressed={help} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
+                    className={`cond grid h-7 w-7 place-items-center rounded-[4px] text-body font-semibold ${help ? "bg-sel/20 text-hmi-text" : "text-hmi-muted hover:bg-white/[.05] hover:text-hmi-text"}`}>?</button>
           </div>
           {help && (
-            <div className="glass absolute bottom-14 left-1/2 w-[420px] -translate-x-1/2 p-3 text-[11px]">
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-hmi-muted">Keyboard</div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-hmi-muted">
-                {[["Click / dbl-click", "select / isolate"], ["Space", "run / pause"], ["E", "exploded view"], ["X", "X-ray"], ["I", "isolate"], ["F", "locate fault"], ["R", "reset camera"], ["Esc", "back"],
-                  ["1 / 2 / 3", "orbit / worker / first person"], ["P", "worker mode"], ["WASD, Shift", "walk, run"], ["E / C (worker)", "open machine / take control"],
-                  ["V / M / H", "vibration pen / multimeter / thermal"], ["Esc (tool)", "back to select"]].map(([key, what]) => (
-                  <div key={key} className="flex justify-between gap-2"><kbd className="num text-hmi-text">{key}</kbd><span className="text-right">{what}</span></div>))}
+            <div className="glass rt-drop absolute bottom-16 left-1/2 z-20 w-[460px] -translate-x-1/2 p-3.5 text-meta" role="dialog" aria-label="Keyboard shortcuts">
+              <div className="mb-2 label">Keyboard shortcuts</div>
+              <div className="grid grid-cols-2 gap-x-5 gap-y-1.5 text-hmi-muted">
+                {[["Click, double-click", "select, isolate"], ["Space", "run or pause"], ["E", "exploded view"], ["X", "X-ray"], ["I", "isolate"], ["F", "locate the fault"], ["R", "reset the camera"], ["Esc", "back"],
+                  ["1  2  3", "orbit, worker, first person"], ["P", "worker mode"], ["WASD, Shift", "walk, run"], ["E, C as worker", "open machine, take control"],
+                  ["V  M  H", "vibration pen, multimeter, thermal"], ["Esc with a tool", "back to select"]].map(([key, what]) => (
+                  <div key={key} className="flex items-center justify-between gap-2">
+                    <kbd className="cond whitespace-pre rounded-[3px] border border-hmi-line bg-hmi-raised px-1.5 text-cap text-hmi-text">{key}</kbd><span className="text-right">{what}</span></div>))}
               </div>
             </div>)}
         </main>

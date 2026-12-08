@@ -1,8 +1,8 @@
 // Factory hall: concrete floor (wear texture, yellow markings, hazard zones), open-top H-beam columns with floodlights,
 // walls, high-bay racks, safety fences, catwalk. Repetitive elements are instanced (drei <Instances> = InstancedMesh).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Instance, Instances, Line, MeshReflectorMaterial } from "@react-three/drei";
+import { ContactShadows, Instance, Instances, Line, MeshReflectorMaterial } from "@react-three/drei";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { AGV_PATH, HALL, RACK } from "../twin/layout";
 import { euroPallet } from "../twin/machines/line";
@@ -10,6 +10,7 @@ import { MACHINES } from "../twin/registry";
 import type { Shape } from "../twin/types";
 import { geometryFor } from "./cad";
 import { makeMaterial, realTexture } from "./materials";
+import { useGfx } from "./perf";
 
 /** Scanned PBR set (Poly Haven) when downloaded, else null -> procedural fallback. */
 function useScanned(set: string, repeat: number) {
@@ -22,17 +23,39 @@ function useScanned(set: string, repeat: number) {
 }
 
 /** Ambient occlusion baked in Blender (scripts/bake_ao.py) over the whole floor plane: soft contact darkening under
- *  machines, racks, posts and in the wall corners, at no runtime cost. Null (no AO) when the file is not there. */
+ *  machines, racks, posts and in the wall corners, at no runtime cost. undefined while checking, null (no AO, contact
+ *  shadows instead) when the file is not there. */
 function useFloorAo() {
-  const [ao, setAo] = useState<THREE.Texture | null>(null);
+  const [ao, setAo] = useState<THREE.Texture | null | undefined>(undefined);
   useEffect(() => {
     realTexture("bake", "floor_ao", 1).then((t) => {
-      if (!t) return;
-      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.channel = 0; t.needsUpdate = true;   // one image over the floor's own UVs
+      if (t) {
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.channel = 0;   // one image over the floor's own UVs
+        t.flipY = false; t.needsUpdate = true;                     // Blender writes the image glTF-style (v = 0 on the first row)
+      }
       setAo(t);
     });
   }, []);
   return ao;
+}
+/** three's aoMap only darkens indirect light (hemisphere, environment). Without shadow maps (Low) the sun is most of
+ *  the floor's light, so the bake also takes AO_DIRECT of the direct light: it then reads as the contact shadow too.
+ *  Chains the material's own onBeforeCompile (MeshReflectorMaterial has one) and keys its program apart. */
+const AO_DIRECT = 0.8;
+function aoOnDirect(m: THREE.Material) {
+  if (m.userData.aoDirect) return;
+  m.userData.aoDirect = true;
+  const own = m.onBeforeCompile.bind(m), key = `${m.customProgramCacheKey()}|aoDirect`;
+  m.onBeforeCompile = (sh, r) => {
+    own(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <aomap_fragment>", `#include <aomap_fragment>
+#ifdef USE_AOMAP
+  reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, ${AO_DIRECT.toFixed(2)});
+  reflectedLight.directSpecular *= mix(1.0, ambientOcclusion, ${AO_DIRECT.toFixed(2)});
+#endif`);
+  };
+  m.customProgramCacheKey = () => key;
+  m.needsUpdate = true;
 }
 
 const W = HALL.x1 - HALL.x0, D = HALL.z1 - HALL.z0, CX = (HALL.x0 + HALL.x1) / 2, CZ = (HALL.z0 + HALL.z1) / 2;
@@ -73,11 +96,12 @@ function hazardTexture() {
 // hazard-striped keep-out borders [cx, cz, w, d] around the press, welding cell and palletizer
 const HAZARD: [number, number, number, number][] = [[-1, 0, 4.6, 5.2], [14, 0, 7.4, 8.2], [24.5, -1.2, 7.8, 7.4]];
 
-function Floor({ quality }: { quality: boolean }) {
+function Floor({ quality, ao }: { quality: boolean; ao: THREE.Texture | null }) {
   const epoxy = useMemo(epoxyTexture, []);
   const concrete = useScanned("hangar_concrete_floor", W / 4);       // scanned hangar concrete, sealed dark
-  const ao = useFloorAo();
   const key = (concrete ? "c" : "e") + (ao ? "a" : "");             // a new map (shader define) needs a new material
+  const floor = useRef<THREE.Mesh>(null);
+  useLayoutEffect(() => { const m = floor.current?.material; if (m && !Array.isArray(m)) aoOnDirect(m); }, [key, quality]);
   const strips = useMemo(() => {             // each border strip gets its own texture clone so the stripe repeat follows its length
     const base = hazardTexture();
     return HAZARD.flatMap(([cx, cz, w, d]) => [[cx, cz - d / 2, w, 0], [cx, cz + d / 2, w, 0], [cx - w / 2, cz, d, Math.PI / 2], [cx + w / 2, cz, d, Math.PI / 2]].map(([x, z, len, rot]) => {
@@ -88,7 +112,7 @@ function Floor({ quality }: { quality: boolean }) {
   const agvLoop = useMemo(() => [...AGV_PATH, AGV_PATH[0]].map(([x, z]) => [x, 0.012, z] as [number, number, number]), []);
   return (
     <group>
-      <mesh name="floor" rotation-x={-Math.PI / 2} position={[CX, 0, CZ]} receiveShadow>
+      <mesh ref={floor} name="floor" rotation-x={-Math.PI / 2} position={[CX, 0, CZ]} receiveShadow>
         <planeGeometry args={[W, D]} />
         {quality
           ? <MeshReflectorMaterial resolution={1024} mixBlur={1.2} mixStrength={1.1} blur={REFLECT_BLUR} roughness={0.68} depthScale={0.5}
@@ -280,11 +304,19 @@ function Grounding() {
   );
 }
 
+/** Stable identity: drei's ContactShadows rebuilds (and leaks) its two render targets whenever `scale` changes identity. */
+const SHADOW_SCALE: [number, number] = [80, 30];
+
 export function Hall({ quality, structures }: { quality: boolean; structures: boolean }) {
+  const ao = useFloorAo();
+  const lowRes = useGfx().tier === "low";
   return (
     <group>
-      <Floor quality={quality} />
-      <Grounding />
+      <Floor quality={quality} ao={ao ?? null} />
+      {ao === null && (<>{/* no baked AO: the old runtime contact shadow (a 2048² render target) and footprint decals */}
+        <Grounding />
+        <ContactShadows position={[-3, 0.005, 0]} scale={SHADOW_SCALE} resolution={lowRes ? 1024 : 2048} blur={1.6} opacity={0.75} far={3} frames={1} color="#0a0c10" />
+      </>)}
       <group visible={structures}>
         <Structure />
         <Racks />

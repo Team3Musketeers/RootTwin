@@ -3,7 +3,7 @@
 // the 3D tree (scene components animate in useFrame and subscribe to what they show).
 import { Component, memo, Suspense, useRef, type ReactNode } from "react";
 import { advance, Canvas, useFrame, useThree } from "@react-three/fiber";
-import { CameraControls, ContactShadows, Environment, Lightformer } from "@react-three/drei";
+import { CameraControls, Environment, Lightformer } from "@react-three/drei";
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
@@ -108,9 +108,6 @@ class Optional extends Component<{ children: ReactNode }, { failed: boolean }> {
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-/** Stable identity: drei's ContactShadows rebuilds (and leaks) its two render targets whenever `scale` changes identity. */
-const SHADOW_SCALE: [number, number] = [80, 30];
-
 function Ticker({ v }: { v: ViewState }) {
   useFrame((_, dt) => {                                    // the render loop drives the simulation, in steps of <= 0.1 s
     for (let d = Math.min(dt, 0.5); d > 1e-6; d -= 0.1) v.sim.tick(Math.min(d, 0.1));   // (idle frame rate keeps sim time right)
@@ -183,8 +180,7 @@ export const TwinCanvas = memo(function TwinCanvas({ view }: { view: ViewState }
             <Lightformer form="ring" color="#bae6fd" intensity={2} position={[0, 4, 20]} scale={4} />
           </Environment>
         </Suspense>
-        <Hall quality={g.reflections} structures={structures} />
-        <ContactShadows position={[-3, 0.005, 0]} scale={SHADOW_SCALE} resolution={g.tier === "low" ? 1024 : 2048} blur={1.6} opacity={0.75} far={3} frames={1} color="#0a0c10" />
+        <Hall quality={g.reflections} structures={structures} />{/* + baked floor AO (or contact shadows without it) */}
         {MACHINES.filter((m) => m.type !== "agv").map((m) => (
           <MachineView key={m.id} def={m}>{m.id !== "CNV" && (view.mode === "factory" || view.machine === m.id) && <ControlStation def={m} />}</MachineView>))}
         <AlarmLights count={g.lights} />

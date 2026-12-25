@@ -15,6 +15,16 @@ line engine (run_line.py) ──MQTT telemetry/event/snapshot──► Mosquitto
                      public datasets (AI4I, C-MAPSS, CWRU) ── loaders ──► TimescaleDB / data/processed
 ```
 
+## Run the two final demos
+
+Clone this repository or update your local main branch. For a new laptop, install **64-bit Python 3.11** and **Node.js 22 or 24 with npm**. Start from the repository root with internet access once for package installation. All 200 simulated shifts, the robot and CNC models and the lighting are in Git.
+
+- **Windows** — double-click `Start-Last-Warning.cmd`. Use `Start-Final.cmd` for One Fault, Two Futures.
+- **macOS or Linux** — run `python3.11 demo.py` or `python3.11 demo.py --futures`. Linux also needs the matching venv package.
+- **Preflight** — run `py -3.11 demo.py --check` on Windows or `python3.11 demo.py --check` elsewhere. This installs the demo packages, builds the interface and exercises all shifts and three incidents.
+
+Keep the terminal open. The [replay](http://127.0.0.1:8026/?warning) and [dispatch demo](http://127.0.0.1:8026/?demo) share one local server when started with Last Warning. Both can run offline after setup. See [the rehearsal guide](docs/LAST_WARNING.md) for test cases, limits and troubleshooting. The standalone server covers both jury demos. Use the full stack below for live MQTT, Twin and Play.
+
 ## Run the whole product
 
 ```powershell

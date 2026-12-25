@@ -35,6 +35,7 @@ dev = ["pytest>=8", "httpx>=0.27", "jupyter", "seaborn", "nbconvert", "nbformat"
 include = ["roottwin*"]
 
 [tool.setuptools.package-data]
+"roottwin" = ["sim_v1_demo.npz"]
 "roottwin.faults" = ["*.yaml", "*.json"]
 "roottwin.diagnosis" = ["*.json"]
 

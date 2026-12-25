@@ -4,10 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RootTwin - Smart Factory</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- The standalone presentations use local system fonts and assets. -->
     <!-- Barlow: DIN-style grotesk (machine nameplates, plant signage), with tabular figures for process values -->
-    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet" />
+    <script>
+      const view = new URLSearchParams(location.search);
+      if (!view.has("demo") && !view.has("warning")) {
+        const font = document.createElement("link");
+        font.rel = "stylesheet";
+        font.href = "https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap";
+        document.head.appendChild(font);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

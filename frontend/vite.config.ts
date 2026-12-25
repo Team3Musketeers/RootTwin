@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      "/state": api, "/events": api, "/command": api, "/copilot": api, "/play": api, "/machines": api,
+      "/warning": api, "/futures": api, "/state": api, "/events": api, "/command": api, "/copilot": api, "/play": api, "/machines": api,
       "/ws": { target: "ws://localhost:8000", ws: true },
     },
   },

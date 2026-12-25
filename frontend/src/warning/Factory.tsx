@@ -1,0 +1,96 @@
+import { Component, memo, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { CameraControls, Environment, Html } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { NeutralToneMapping } from "three";
+import { ViewContext, type ViewState } from "../scene3d/context";
+import { FrameDriver, DetailCull, markActive } from "../scene3d/perf";
+import { MachineView } from "../scene3d/MachineView";
+import { FloorClient } from "../services/floor";
+import { MACHINE } from "../twin/registry";
+import { TwinSim } from "../twin/sim";
+import { mid, type Frame } from "./model";
+import Workshop, { X } from "./Workshop";
+
+const noop=()=>{};
+const models=["DSP","CNC",null,"WLD","VIS","PAL"];
+const angles=[
+  [2.8,2.9,6,1.55], [3.1,2.45,4.9,1.15], [-2.25,2.52,5.2,1.65],
+  [5.65,2.65,2.55,1.45], [-3,2.41,5.2,1.31], [3.6,3.1,5.2,1.44]
+];
+const range:[number,number]=[4,1];
+type Props={ focus:number; frame?:Frame; animate:boolean; reset:number };
+function Rig({focus,frame,animate,reset,sim}:Props & {sim:TwinSim}){
+  const ref=useRef<CameraControls>(null);
+  const aspect=useThree(s=>s.size.width/s.size.height);
+  const first=useRef(true);
+  const wide=focus<0 || !!frame;
+  useEffect(()=>{
+    const c=ref.current;
+    if(!c)return;
+    const smooth=!first.current&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+    first.current=false;
+    const d=Math.max(18,65/aspect);
+    if(wide)void c.setLookAt(.01,1+d*.72,d*.7,0,1,0,smooth);
+    else{
+      const [dx,h,z,y]=angles[focus], scale=Math.max(1,1.44/aspect), dz=focus===5?-1:0;
+      void c.setLookAt(X[focus]+dx*scale,y+(h-y)*scale,dz+z*scale,X[focus],y,dz,smooth);
+    }
+    markActive();
+  },[focus,wide,aspect,reset]);
+  useFrame((_,dt)=>{if(animate)sim.tick(Math.min(.06,dt))},-2);
+  return <>
+    <CameraControls ref={ref} makeDefault smoothTime={.42} maxPolarAngle={1.53} minDistance={1.3} maxDistance={120}/>
+    {wide && X.map((x,i)=><Html position={[x,4,0]} key={x} zIndexRange={range} center pointerEvents="none">
+      <span className="lw-pin" data-state={frame?.state[i]}>{mid(i)}{frame && <b>{frame.state[i]}</b>}</span>
+    </Html>)}
+  </>;
+}
+function BufferProjection({frame}:{frame:Frame}){
+  return <>
+    {frame.buffers.map((count,i)=><group key={i} position={[X[i]+4,0,0]}>
+      {Array.from({length:count},(_,j)=><mesh key={j} position={[1.52-j*.76,1.09,0]}>
+        <boxGeometry args={[.64,.38,.75]}/><meshStandardMaterial color="#ffc440" emissive="#a55800" emissiveIntensity={.55}/>
+      </mesh>)}
+    </group>)}
+    {frame.state.map((s,i)=>s!=="working"&&<mesh key={i} position={[X[i],.035,0]} rotation-x={-Math.PI/2}>
+      <ringGeometry args={[2.76,3.02,56]}/><meshBasicMaterial color={s==="stopped"?"#ff4637":"#ffbf27"} transparent opacity={.92} toneMapped={false}/>
+    </mesh>)}
+  </>;
+}
+class Guard extends Component<{children:ReactNode},{failed:boolean}>{
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true}}
+  render(){return this.state.failed?<div className="lw-fallback">3D unavailable · Sensor replay remains active</div>:this.props.children}
+}
+const Plant=memo(function Plant(){
+  return <>
+    <Workshop/>
+    {models.map((id,i)=>id&&<group key={id} position={[X[i]-MACHINE[id].position[0],0,0]}>
+      <MachineView def={MACHINE[id]} exteriorOnly/>
+    </group>)}
+  </>;
+});
+export const Factory=memo(function Factory(props:Props){
+  const view=useMemo<ViewState>(()=>{
+    const sim=new TwinSim();
+    sim.tick(35);
+    return {sim,mode:"factory",machine:null,part:null,hoverPart:null,explode:0,guides:false,xray:false,labels:false,
+      selectMachine:noop,selectPart:noop,hover:noop,isolate:noop,walk:false,fp:false,
+      floor:new FloorClient(()=>sim,noop),act:noop,thermal:false,pick:()=>true};
+  },[]);
+  return <Guard><Canvas shadows dpr={[1,1.5]} frameloop="never" camera={{position:[10,3,2.5],fov:40,near:.05,far:200}}
+    gl={{antialias:true,toneMapping:NeutralToneMapping,powerPreference:"high-performance"}}>
+    <ViewContext.Provider value={view}>
+      <color attach="background" args={["#526574"]}/><fog attach="fog" args={["#63747f",18,100]}/>
+      <hemisphereLight args={["#edf6ff","#69707a",.84]}/>
+      <directionalLight position={[-10,14,-12]} intensity={1.38} color="#d4eaff"/>
+      <directionalLight position={[12,23,12]} intensity={2.05} color="#fff0d9" castShadow
+        shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-normalBias={.018} shadow-bias={-.00014}
+        shadow-camera-left={-23} shadow-camera-right={23} shadow-camera-top={23} shadow-camera-bottom={-23} shadow-camera-far={64}/>
+      <Suspense fallback={null}><Environment files="/hdri/industrial_pipe_and_valve_01_1k.hdr" environmentIntensity={.63}/></Suspense>
+      <Plant/>
+      {props.frame&&<BufferProjection frame={props.frame}/>}
+      <Rig {...props} sim={view.sim}/><DetailCull/><FrameDriver/>
+    </ViewContext.Provider>
+  </Canvas></Guard>;
+});

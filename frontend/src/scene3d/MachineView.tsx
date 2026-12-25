@@ -281,7 +281,7 @@ function GlbParts({ url, children }: { url: string; children: (glb: Glb) => Reac
   return <>{children(useGlbParts(url))}</>;
 }
 
-export function MachineView({ def, children, groupRef }: { def: MachineDef; children?: ReactNode; groupRef?: (g: THREE.Group | null) => void }) {
+export function MachineView({ def, children, groupRef, exteriorOnly }: { def: MachineDef; exteriorOnly?: boolean; children?: ReactNode; groupRef?: (g: THREE.Group | null) => void }) {
   const v = useView();
   const roots = useMemo(() => tree(def.subAssemblies.flatMap((s) => s.parts)), [def]);
   const maxOrder = useMemo(() => Math.max(...def.subAssemblies.flatMap((s) => s.parts.map((p) => p.explodeOrder))), [def]);
@@ -304,10 +304,10 @@ export function MachineView({ def, children, groupRef }: { def: MachineDef; chil
         : !model ? parts(null)
         : model.replace ? <>
             <Suspense fallback={null}><GlbMachine url={model.url} def={def} explodeRef={explodeRef} rotY={model.rotY} /></Suspense>
-            <group position={model.keepOffset}>{parts(keepOnly(def, model.keep))}</group>
+            {!exteriorOnly && <group position={model.keepOffset}>{parts(keepOnly(def, model.keep))}</group>}
           </>
         : <Suspense fallback={parts(null)}><GlbParts url={model.url}>{parts}</GlbParts></Suspense>}
-      {def.id !== "CNV" && def.type !== "agv" && <Beacon def={def} />}
+      {!exteriorOnly && def.id !== "CNV" && def.type !== "agv" && <Beacon def={def} />}
       {children}
     </group>
   );

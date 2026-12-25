@@ -382,6 +382,8 @@ export default function App() {
             </svg>
             <span className="cond text-title font-semibold tracking-[0.01em]">Root<span className="text-hmi-muted">Twin</span></span>
           </span>
+          <a href="?warning" title="The Last Warning · SimPy shift replay"
+             className="cond hidden md:inline-block whitespace-nowrap rounded border border-brand/40 px-2 py-1 text-body font-semibold text-brand hover:bg-brand/10">Last warning</a>
           <Segmented label="Page" value={page} onChange={setPage} options={[["twin", "Twin"], ["play", "Play"]]} />
         </div>
         {page === "twin" && <>
@@ -430,6 +432,8 @@ export default function App() {
               <summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-[4px] border border-hmi-line px-2 text-hmi-muted hover:border-white/25 hover:text-hmi-text" aria-label="View settings">
                 View<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></summary>
               <div className="glass absolute right-0 top-10 z-30 w-64 space-y-2.5 p-3">
+                <a href="?warning" className="block text-brand md:hidden">The Last Warning</a>
+                <a href="?demo" className="block text-brand">One Fault, Two Futures</a>
                 <label className="block label">Camera preset
                   <select value={preset} onChange={(e) => { const p = e.target.value as CameraPreset; setPreset(p); cameraApi.preset(p); }} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 font-sans text-meta text-hmi-text">
                     {Object.entries(CAMERA_PRESETS).map(([id, c]) => <option key={id} value={id}>{c.label}</option>)}

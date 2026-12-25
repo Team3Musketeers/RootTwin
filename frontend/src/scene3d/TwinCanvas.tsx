@@ -159,7 +159,7 @@ function Lights({ v, shadows, mapSize }: { v: ViewState; shadows: boolean; mapSi
   );
 }
 
-export const TwinCanvas = memo(function TwinCanvas({ view }: { view: ViewState }) {
+export const TwinCanvas = memo(function TwinCanvas({ view, children }: { view: ViewState; children?: ReactNode }) {
   const g = useGfx();
   const structures = view.mode === "factory";
   return (
@@ -193,6 +193,7 @@ export const TwinCanvas = memo(function TwinCanvas({ view }: { view: ViewState }
         <Props />
         <Ticker v={view} />
         <Spinner />
+        {children}
         <FrameDriver />
         <DetailCull />
         {import.meta.env.DEV && <DevHandles />}

@@ -28,6 +28,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from roottwin.command_api import router as command_router
+from roottwin.warning import router as warning_router
+from roottwin.futures import router as futures_router
 
 LINE_ID = os.getenv("LINE_ID", "line1")
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://twin:twin_dev_password@localhost:5433/twin")
@@ -104,6 +106,8 @@ app = FastAPI(title="RootTwin API", version="0.3.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(command_router)
+app.include_router(futures_router)
+app.include_router(warning_router)
 
 
 @app.get("/health")

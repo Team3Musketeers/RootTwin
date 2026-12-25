@@ -1,3 +1,4 @@
+import { MillLab } from "./MillLab";
 import { useEffect, useState } from "react";
 import { Compare, Evidence } from "./Analysis";
 import { Factory } from "./Factory";
@@ -29,6 +30,7 @@ function Signal({values}:{values:number[]}){
   </svg>;
 }
 export default function Warning(){
+  const [lab,setLab]=useState(false),[turning,spin]=useState(false);
   const [page,show]=useState(false), [threshold,setThreshold]=useState(65);
   const [id,setId]=useState(defaultId),[draft,edit]=useState(String(defaultId));
   const [sample,prime]=useState<Sample>(),[scan,record]=useState<Scan>(),[truth,reveal]=useState<Reveal>();
@@ -52,7 +54,7 @@ export default function Warning(){
     aim(i);if(i>=0)select(i);center(n=>n+1);advance(-1);
   }
   function load(i:number){
-    show(false);setId(i);edit(String(i));prime(undefined);record(undefined);reveal(undefined);
+    show(false);setLab(false);setId(i);edit(String(i));prime(undefined);record(undefined);reveal(undefined);
     fail("");play(false);pause(false);setHead(15);seek(15);advance(-1);reload(n=>n+1);modal(false);
   }
   useEffect(()=>{
@@ -106,27 +108,31 @@ export default function Warning(){
   return <main className="lw">
     <header className="lw-head" ref={el=>{if(el)el.inert=compare}}>
       <div className="lw-logo"><i/>RootTwin</div><h1>The Last Warning</h1>
-      <nav><button aria-pressed={!page} onClick={()=>show(false)}>Shift replay</button>
-        <button aria-pressed={page} disabled={busy||playing} onClick={()=>show(true)}>Evidence <span>200</span></button></nav>
-      <small>SimPy v1 · simulated data</small><a href="?demo" title="Open One Fault, Two Futures">Two Futures ↗</a>
+      <nav><button aria-pressed={!page&&!lab} onClick={()=>{show(false);setLab(false);spin(false)}}>Shift replay</button>
+        <button aria-pressed={lab} disabled={busy||playing||!!frame} onClick={()=>{show(false);setLab(true)}}>CNC lab</button>
+        <button aria-pressed={page} disabled={busy||playing} onClick={()=>{spin(false);setLab(false);show(true)}}>Evidence <span>200</span></button></nav>
+      <small>{lab?"UC Berkeley · measured data":"SimPy v1 · simulated data"}</small><a href="?demo" title="Open One Fault, Two Futures">Two Futures ↗</a>
     </header>
-    <div className="lw-main" hidden={page} aria-hidden={compare} ref={el=>{if(el)el.inert=compare}}>
+    <div className={"lw-main"+(lab?" mill-mode":"")} hidden={page} aria-hidden={compare} ref={el=>{if(el)el.inert=compare}}>
       <section className="lw-left">
         <div className="lw-stage">
-          <Factory focus={focus} frame={frame} reset={reset} animate={playing&&!paused&&!frame&&!page}/>
-          <div className="lw-tag"><small>{frame?"Line model · +"+frame.t+" min":focus<0?"Line 01 · Overview":mid(m)+" / "+cells[m]}</small>
-            <span>{frame?"Assume "+mid(target!)+" stops": "Illustrative 3D · Drag to orbit"}</span></div>
-          <div className="lw-view"><button onClick={()=>camera(-1)}>Line view</button><button onClick={()=>camera(m)}>Recenter</button></div>
+          <Factory focus={lab?-3:focus} frame={lab?undefined:frame} reset={reset} animate={lab?turning:playing&&!paused&&!frame&&!page}/>
+          {lab?<><div className="lw-tag"><small>Ø 70 mm · Six inserts</small><span>Illustrative face mill · Drag to orbit</span></div>
+            <div className="lw-view"><button onClick={()=>spin(!turning)}>{turning?"Pause tool":"Rotate · 1/40 speed"}</button><button onClick={()=>center(n=>n+1)}>Recenter</button></div>
+            <div className="lw-banner">Workpiece　483 × 178 × 51 mm</div></>:<>
+          <div className="lw-tag"><small>{frame?"Line model · +"+frame.t+" min":focus===-2?"Aisle · Line 01":focus<0?"Line 01 · Overview":mid(m)+" / "+cells[m]}</small>
+            <span>{frame?"Assume "+mid(target!)+" stops": focus>=0?"3D illustration · Near guards cut away":"3D illustration · Drag to orbit"}</span></div>
+          <div className="lw-view"><button onClick={()=>camera(-2)}>Aisle</button><button onClick={()=>camera(-1)}>Line view</button><button onClick={()=>camera(m)}>Recenter</button></div>
           {frame?<div className="lw-banner">Buffer levels　{frame.buffers.join("　/　")}　 ·　{frame.state.filter(v=>v==="working").length} working</div>
-           :locked && <div className="lw-banner">{truth?truth.stop?"First stop　"+truth.roots.map(mid).join(" + ")+"　·　"+clock(truth.stop):"No recorded stop":alarm?"Warning　"+mid(target)+"　·　"+clock(locked.cut):"No warning by 08:00"}</div>}
+           :locked && <div className="lw-banner">{truth?truth.stop?"First stop　"+truth.roots.map(mid).join(" + ")+"　·　"+clock(truth.stop):"No recorded stop":alarm?"Warning　"+mid(target)+"　·　"+clock(locked.cut):"No warning by 08:00"}</div>}</>}
         </div>
-        <nav className="lw-machines" aria-label="Stations">{cells.map((c,i)=><button key={c}
+        {!lab&&<><nav className="lw-machines" aria-label="Stations">{cells.map((c,i)=><button key={c}
           aria-pressed={m===i&&!frame} data-state={frame?.state[i]} onClick={()=>camera(i)}>
           <small>{mid(i)}{truth?.roots.includes(i)?" ■":target===i?" ▲":""}</small><strong>{frame?.state[i]??c}</strong>
         </button>)}</nav>
-        <Trace m={m} k={k} t={t} source={scan??sample} scan={locked} reveal={truth} limit={released} seek={n=>{if(playing)pause(true);go(n)}}/>
+        <Trace m={m} k={k} t={t} source={scan??sample} scan={locked} reveal={truth} limit={released} seek={n=>{if(playing)pause(true);go(n)}}/></>}
       </section>
-      <aside className="lw-side">
+      {lab?<MillLab/>:<aside className="lw-side">
         <form onSubmit={ev=>{ev.preventDefault();if(!invalid&&!busy&&!playing)load(+draft)}}>
           <label htmlFor="lw-id">Shift <small>{dirty?"000 – 199":id<100?"Training":"Held out"}</small></label>
           <div><button type="button" aria-label="Previous shift" disabled={busy||playing} onClick={()=>load((id+199)%200)}>−</button>
@@ -180,7 +186,7 @@ export default function Warning(){
              <button className="lw-go" disabled={busy} onClick={unseal}>{busy?"Opening…":"Reveal the outcome　→"}</button></>}
           {locked&&!truth&&<span>Recorded locally · {locked.ticket.slice(0,8)} · threshold {locked.threshold}</span>}
         </div>
-      </aside>
+      </aside>}
     </div>
     {page&&<Evidence threshold={threshold} setThreshold={setThreshold} open={load}/>}
     {compare&&truth?.decision&&<Compare plan={truth.decision} initial={truth.station} close={()=>modal(false)}/>}

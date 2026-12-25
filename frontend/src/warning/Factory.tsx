@@ -9,10 +9,17 @@ import { FloorClient } from "../services/floor";
 import { MACHINE } from "../twin/registry";
 import { TwinSim } from "../twin/sim";
 import { mid, type Frame } from "./model";
-import Workshop, { X } from "./Workshop";
+import Workshop from "./Workshop";
+import { X } from "./lineGeometry";
+import { MillHead } from "./MillHead";
+import { Logistics } from "./Logistics";
 
 const noop=()=>{};
 const models=["DSP","CNC",null,"WLD","VIS","PAL"];
+// The extraction duct in this room joins the building services and cuts away with the roof.
+const weldCell={...MACHINE.WLD,subAssemblies:MACHINE.WLD.subAssemblies.map(a=>({
+  ...a,parts:a.parts.filter(p=>p.id!=="WLD.hood")
+}))};
 const angles=[
   [2.8,2.9,6,1.55], [3.1,2.45,4.9,1.15], [-2.25,2.52,5.2,1.65],
   [5.65,2.65,2.55,1.45], [-3,2.41,5.2,1.31], [3.6,3.1,5.2,1.44]
@@ -23,21 +30,23 @@ function Rig({focus,frame,animate,reset,sim}:Props & {sim:TwinSim}){
   const ref=useRef<CameraControls>(null);
   const aspect=useThree(s=>s.size.width/s.size.height);
   const first=useRef(true);
-  const wide=focus<0 || !!frame;
+  const wide=focus===-1 || !!frame;
   useEffect(()=>{
     const c=ref.current;
     if(!c)return;
     const smooth=!first.current&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
     first.current=false;
     const d=Math.max(18,65/aspect);
-    if(wide)void c.setLookAt(.01,1+d*.72,d*.7,0,1,0,smooth);
+    if(focus===-3)void c.setLookAt(1.72,2.32,3.52,0,1.51,0,false);
+    else if(focus===-2&&!frame)void c.setLookAt(16.35,1.77,5.12,5,1.78,2.3,smooth);
+    else if(wide)void c.setLookAt(.01,1+d*.72,d*.7,0,1,0,smooth);
     else{
       const [dx,h,z,y]=angles[focus], scale=Math.max(1,1.44/aspect), dz=focus===5?-1:0;
       void c.setLookAt(X[focus]+dx*scale,y+(h-y)*scale,dz+z*scale,X[focus],y,dz,smooth);
     }
     markActive();
   },[focus,wide,aspect,reset]);
-  useFrame((_,dt)=>{if(animate)sim.tick(Math.min(.06,dt))},-2);
+  useFrame((_,dt)=>{if(animate&&focus!==-3)sim.tick(Math.min(.06,dt))},-2);
   return <>
     <CameraControls ref={ref} makeDefault smoothTime={.42} maxPolarAngle={1.53} minDistance={1.3} maxDistance={120}/>
     {wide && X.map((x,i)=><Html position={[x,4,0]} key={x} zIndexRange={range} center pointerEvents="none">
@@ -66,7 +75,7 @@ const Plant=memo(function Plant(){
   return <>
     <Workshop/>
     {models.map((id,i)=>id&&<group key={id} position={[X[i]-MACHINE[id].position[0],0,0]}>
-      <MachineView def={MACHINE[id]} exteriorOnly/>
+      <MachineView def={id==="WLD"?weldCell:MACHINE[id]} exteriorOnly/>
     </group>)}
   </>;
 });
@@ -88,7 +97,8 @@ export const Factory=memo(function Factory(props:Props){
         shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-normalBias={.018} shadow-bias={-.00014}
         shadow-camera-left={-23} shadow-camera-right={23} shadow-camera-top={23} shadow-camera-bottom={-23} shadow-camera-far={64}/>
       <Suspense fallback={null}><Environment files="/hdri/industrial_pipe_and_valve_01_1k.hdr" environmentIntensity={.63}/></Suspense>
-      <Plant/>
+      <group visible={props.focus!==-3}><Plant/><Logistics inspect={props.focus>=0&&!props.frame} moving={props.animate&&props.focus!==-3} projected={!!props.frame}/></group>
+      {props.focus===-3&&<MillHead turning={props.animate}/>}
       {props.frame&&<BufferProjection frame={props.frame}/>}
       <Rig {...props} sim={view.sim}/><DetailCull/><FrameDriver/>
     </ViewContext.Provider>

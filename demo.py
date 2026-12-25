@@ -1,6 +1,7 @@
 """Run both RootTwin presentations from a source checkout, without Docker."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -79,7 +80,24 @@ def check():
                   "models/robots/kr16_2/base_link.dae", "models/robots/kr120r2500pro/base_link.dae"):
         if not (DIST / asset).is_file():
             raise RuntimeError("Missing asset: " + asset)
-    print("Ready. Checked 200 shifts, three Two Futures incidents and core 3D assets.")
+    for name in ("metal_tool_chest", "portable_welding_cart", "hand_truck",
+                 "industrial_storage_cart", "korean_fire_extinguisher_01"):
+        model = DIST / "models" / "polyhaven" / name / f"{name}.gltf"
+        spec = json.loads(model.read_text(encoding="utf8"))
+        for entry in spec["buffers"] + spec["images"]:
+            if not (model.parent / entry["uri"]).is_file():
+                raise RuntimeError(f"Missing model resource for {name}: {entry['uri']}")
+    for material in ("hangar_concrete_floor", "blue_metal_plate", "metal_plate"):
+        for layer in (["diff"] if material == "hangar_concrete_floor" else []) + ["nor_gl", "rough"]:
+            if not (DIST / "textures" / material / (layer + ".jpg")).is_file():
+                raise RuntimeError(f"Missing {material} map: {layer}")
+    runs = json.loads((WEB / "src/warning/milling.json").read_text(encoding="utf-8-sig"))
+    expected = [(case, i) for case, count in ((1, 17), (5, 6)) for i in range(1, count + 1)]
+    if ([(r["case"], r["run"]) for r in runs] != expected
+            or any(len(r["peaks"]) != 4 or any(len(signal) != 360 for signal in r["peaks"]) for r in runs)
+            or [(r["case"], r["run"]) for r in runs if r["wear"] is None] != [(1, i) for i in (2, 3, 5, 16)]):
+        raise RuntimeError("Incomplete CNC lab data. Restore frontend/src/warning/milling.json from Git.")
+    print("Ready. Checked 200 shifts, three Two Futures incidents, 23 CNC runs and factory assets.")
     print("Held-out results at 65:", data.evaluation(65)["splits"][1]["model"]["counts"])
 
 

@@ -243,3 +243,31 @@
  .lw-actions {position:static}
  .lw-clock button {font-size:12px}
 }
+
+.lw-main.mill-mode { grid-template-rows:minmax(0,1fr) clamp(164px,25vh,270px) }
+.mill-mode .lw-left { display:contents }
+.mill-mode .lw-stage { min-height:0; min-width:0 }
+.mill-panel { grid-area:1/2/3/3; padding-bottom:24px }
+.mill-panel article { padding-bottom:22px }
+.mill-choice,.mill-params,.mill-wear header,.mill-wear nav,.mill-panel .lw-meter button { display:flex; justify-content:space-between; align-items:center }
+.mill-choice { gap:5px }
+.mill-choice button { flex:1; background:#dce2e2; font-weight:600; padding:10px 0 }
+.mill-choice button[aria-pressed=true] { background:#13323c; color:white }
+.mill-params,.mill-wear header { color:#4e606a; padding:10px 0; font-size:12px }
+.mill-wear { padding:6px 0; margin-top:12px; border-block:1px solid #bdc6c7 }
+.mill-wear b { font-size:19px; color:var(--ink) }
+.mill-wear nav { gap:3px; align-items:stretch }
+.mill-wear button { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:5px; font-size:12px; min-height:82px; padding-bottom:2px }
+.mill-wear button[aria-pressed=true] { background:#16323d; color:white }
+.mill-wear i { width:100%; display:block; background:#7ca4aa }
+.mill-wear button[aria-pressed=true] i { background:var(--gold) }
+.mill-panel .lw-meter { padding:14px 0 }
+.mill-panel a { align-self:flex-start; margin-top:10px; padding:5px 0; color:#006b72; font-weight:600 }
+.mill-trace { grid-area:2/1; min-width:0 }
+.mill-trace header b:first-of-type { color:#adc0c9 }
+.mill-trace header b:last-child { color:var(--gold); margin-left:0 }
+.mill-trace .lw-graph { background-size:16.6667% 100%,100% 25% }
+@media(max-width:1260px){.lw-head small { display:none }.lw-head a { margin-left:auto }}
+@media(max-width:920px){.lw-head h1 { display:none }.lw-tag span { display:none }}
+@media(max-width:875px){.lw-tag small { font-size:10px }.lw-tag { top:auto;bottom:8px }.lw-banner { bottom:48px }.mill-wear header,.mill-params { font-size:11px }.mill-wear b { font-size:15px }}
+@media(max-width:610px){.mill-mode .lw-stage { height:300px }.mill-mode .mill-trace { height:210px }.lw-logo { font-size:15px }.lw-head nav span{display:none}}

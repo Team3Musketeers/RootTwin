@@ -1,12 +1,15 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { cells, mid } from "./model";
 
-export const X = [-20,-12,-4,4,12,20];
+import { X, lanes, roller } from "./lineGeometry";
+import { realTexture } from "../scene3d/materials";
 const steel="#80909a", iron="#273641", paint="#ecb525", light="#c6ccd0";
+const floorRelief=new T.Vector2(.44,.44);
+const concreteTint=new T.Color(2.65,2.86,3.05);
 type Pos = [number,number,number];
 
 // Combine repeated sections by finish, so each finish takes one draw call.
@@ -50,6 +53,28 @@ function workshop(){
     box(steel,x,7.2,-.2,.092,.13,15);
     for(let z=-7;z<7;z+=1.4)add(steel,new T.BoxGeometry(.06,1.56,.06).rotateX((Math.round(z/1.4)%2?1:-1)*1.08),x,7.57,z);
   }
+  // The near facade and crane runway cut away with the roof above eye level.
+  for(let x=-30;x<30;x+=4){
+    box(steel,x,4.1,13,.22,8.2,.23);
+    box("#607580",x+2,3.95,13.2,4,7.9,.10);
+    box("#bed4d8",x+2,5.75,13,3.85,1.52,.13);
+    box(iron,x+2,5.75,12.91,3.86,.07,.06);
+  }
+  for(const z of [-4.9,5.95]){
+    box("#374752",0,6.16,z,61,.31,.28);
+    box(steel,0,6.35,z,61,.068,.07);
+  }
+  // Parked overhead travelling crane, hoist and reeved hook over the receiving area.
+  for(const x of [-21.1,-19.7]){
+    box("#c58622",x,6.79,.52,.32,.66,11.63);
+    for(const y of [6.47,7.11])box(paint,x,y,.52,.44,.056,11.64);
+  }
+  for(const z of [-4.9,5.95])box(iron,-20.4,6.48,z,2.62,.21,.34);
+  box(iron,-20.4,7.26,3.83,2,.28,1.35);
+  box(paint,-20.4,6.42,3.83,.89,.28,1.1);
+  for(const z of [3.65,4.01])rod(iron,-20.4,5.56,z,.015,1.5);
+  box(paint,-20.4,4.72,3.83,.21,.32,.54);
+  add(iron,new T.TorusGeometry(.125,.035,8,20,4.92).rotateZ(1.15).rotateY(Math.PI/2),-20.4,4.43,3.83);
   overhead=false;
   for(let x=-40;x<40;x+=.32)box("#657580",x,4,-8,.06,8,.09);
   for(let x=-36;x<=36;x+=4){
@@ -80,7 +105,26 @@ function workshop(){
     rod(c,0,3.18+i*.26,-7.18,.088,76,"x");
     for(let x=-36;x<38;x+=4)rod(iron,x,3.18+i*.26,-7.18,.114,.06,"x");
   }
-  rod(steel,4,5.2,-5.2,.22,4.42,"z");
+  // Suspended hood, duct elbow, couplings and filter mounted against the back wall.
+  overhead=true;
+  rod(steel,4,3.86,0,1.19,.48,"y",.25);
+  rod(iron,4,3.60,0,1.212,.07);
+  rod("#101820",4,3.56,0,1.15,.015);
+  rod(light,4,4.37,0,.224,.56);
+  add(light,new T.TorusGeometry(.55,.224,16,28,Math.PI/2).rotateY(-Math.PI/2),4,4.65,-.55);
+  rod(light,4,5.2,-3.69,.224,6.30,"z");
+  for(const z of [-.6,-2.55,-4.55,-6.55]){
+    rod(iron,4,5.2,z,.241,.065,"z");
+    for(const dx of [-.245,.245])rod(steel,4+dx,6.31,z,.015,2.23);
+    box(iron,4,4.95,z,.56,.042,.1);
+  }
+  for(const dx of [-.77,.77])for(const dz of [-.77,.77]){
+    rod(iron,4+dx,5.57,dz,.016,3.9);
+    box(steel,4+dx,7.49,dz,2,.09,.074);
+  }
+  box("#435361",4,5.2,-7.29,1.64,1.36,1.09,.05);
+  for(let i=0;i<9;i++)box(iron,4.55,4.82+i*.09,-6.74,.36,.045,.077);
+  overhead=false;
   for(let i=0;i<6;i++){
     const x=X[i];
     for(const dx of [-3,3]){
@@ -99,8 +143,8 @@ function workshop(){
       box(paint,u,1.74,-6.07,.13,.08,.012);
     }
     if(i===5)break;
-    const a=x+[1.25,1.24,1,1.29,-1.3][i], b=x+8-[1.24,1,1.29,1.3,1.95][i];
-    for(const z of [-.48,.48]){
+    const {start:a,end:b,centres}=lanes[i];
+    for(const z of [-.46,.46]){
       box(iron,(a+b)/2,.8,z,b-a,.17,.075);
       box(steel,(a+b)/2,.875,z,b-a,.023,.08);
       for(let k=a+.15;k<b;k+=1.3){
@@ -109,7 +153,7 @@ function workshop(){
         rod(light,k,.8,z+.04,.018,.04,"z");
       }
     }
-    for(let k=a+.07;k<b;k+=.135)rod(steel,k,.847,0,.053,.92,"z");
+    for(const k of centres)rod(steel,k,roller.top-roller.diameter/2,0,roller.diameter/2,roller.width,"z");
   }
   // Magazine ledges, lift columns, CNC plinth and packaging pallet.
   for(const dx of [-.48,.48]){
@@ -118,8 +162,6 @@ function workshop(){
   }
   for(const z of [-.69,.69])box(iron,-20,1.98,z,2.34,.09,.12);
   box(iron,-12,.1,0,2.16,.2,1.71,.02);
-  for(const z of [-2.94,-2.6,-2.26])box("#94714b",21.2,.059,z,1.16,.118,.14);
-  for(let i=0;i<7;i++)box("#bb956c",20.69+i*.17,.132,-2.6,.157,.028,.91);
   // Drill column, two linear guides, ball screw, chuck, tool, table and operator pendant.
   const x=X[2];
   box(iron,x,.125,0,2.07,.25,1.65,.04);
@@ -163,8 +205,8 @@ function workshop(){
   // Workpieces at the fixture and on the outfeed.
   box(steel,4,1.02,0,.62,.2,.59,.035);
   for(let k=0;k<3;k++)for(let j=0;j<2;j++){
-    box("#b78b58",21.2,.34+k*.39,-2.82+j*.44,1.02,.38,.42,.009);
-    box("#d1af75",21.2,.34+k*.39,-2.82+j*.44,.12,.383,.423);
+    box("#b78b58",21.2,.334+k*.38,-2.79+j*.38,1.02,.38,.378,.009);
+    box("#d1af75",21.2,.334+k*.38,-2.79+j*.38,.12,.381,.379);
   }
   return [...pieces].map(([c,g])=>({c,geo:mergeGeometries(g)}));
 }
@@ -207,6 +249,18 @@ export default function Workshop(){
     fill.addColorStop(0,"#060e16e6");fill.addColorStop(.5,"#08152191");fill.addColorStop(1,"#07121b00");
     g.fillStyle=fill;g.fillRect(0,0,128,128);
   }),[]);
+  const [scanned,setScanned]=useState<{map:T.Texture; normalMap:T.Texture; roughnessMap:T.Texture}>();
+  useEffect(()=>{
+    let active=true;
+    const name="hangar_concrete_floor";
+    Promise.all([realTexture(name,"diff",1,true),realTexture(name,"nor_gl"),realTexture(name,"rough")])
+      .then(([map,normalMap,roughnessMap])=>{
+        if(!active||!map||!normalMap||!roughnessMap)return;
+        for(const t of [map,normalMap,roughnessMap])t.repeat.set(16,8);
+        setScanned({map,normalMap,roughnessMap});
+      });
+    return ()=>{active=false};
+  },[]);
   const floor=useMemo(()=>{
     const t=texture(512,512,g=>{
       let s=328;
@@ -223,7 +277,14 @@ export default function Workshop(){
     t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(16,8);return t;
   },[]);
   return <>
-    <mesh rotation-x={-Math.PI/2} receiveShadow><planeGeometry args={[80,40]}/><meshStandardMaterial map={floor} roughness={.64} metalness={.17}/></mesh>
+    <mesh rotation-x={-Math.PI/2} receiveShadow><planeGeometry args={[80,40]}/><meshStandardMaterial key={scanned?"scanned":"fallback"} {...(scanned??{map:floor})} color={scanned?concreteTint:"#ffffff"} roughness={.88} metalness={.09} normalScale={floorRelief}/></mesh>
+    <mesh rotation-x={-Math.PI/2} position={[0,.007,4.75]} receiveShadow>
+      <planeGeometry args={[60,2.01]}/><meshStandardMaterial color="#2b736d" roughness={.71} transparent opacity={.8} depthWrite={false}/>
+    </mesh>
+    {[-21,-13,-5,3,11,19].map(x=><group key={x} position={[x,.022,4.75]}>
+      <mesh rotation-x={-Math.PI/2}><planeGeometry args={[1.16,.12]}/><meshStandardMaterial color="#e2e5da"/></mesh>
+      {[-1,1].map(d=><mesh key={d} position={[.4,0,d*.161]} rotation={[-Math.PI/2,0,d*.73]}><planeGeometry args={[.51,.12]}/><meshStandardMaterial color="#e2e5da"/></mesh>)}
+    </group>)}
     {ground}<group ref={roof}>{ceiling}</group>
     {X.map((x,i)=><group key={i}>
       <Sign i={i}/>{pad([x,.016,0],5.4,4.8,shade)}{pad([x+1.6,.016,-6.4],4,2,shade)}

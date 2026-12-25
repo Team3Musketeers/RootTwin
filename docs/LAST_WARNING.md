@@ -1,5 +1,7 @@
 # RootTwin · The Last Warning
 
+See [Factory views and CNC experiments](FACTORY.md) for the new controls, data and physical references.
+
 ## Quick start on a teammate's laptop
 
 Use a current checkout of main. First launch needs internet access for Python and npm packages. Install 64-bit Python 3.11 and Node.js 22 or 24 with npm. For the 3D view use a hardware-accelerated WebGL 2 browser.

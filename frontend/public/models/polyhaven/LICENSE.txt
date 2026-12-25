@@ -1,0 +1,1 @@
+All assets in this folder and in ../../textures/ are from Poly Haven (https://polyhaven.com), licensed CC0 1.0 (public domain).

@@ -23,6 +23,8 @@ Clone this repository or update your local main branch. For a new laptop, instal
 - **macOS or Linux** — run `python3.11 demo.py` or `python3.11 demo.py --futures`. Linux also needs the matching venv package.
 - **Preflight** — run `py -3.11 demo.py --check` on Windows or `python3.11 demo.py --check` elsewhere. This installs the demo packages, builds the interface and exercises all shifts and three incidents.
 
+After updating an existing checkout, restart the launcher to rebuild. In **The Last Warning**, choose **Aisle** for the factory floor or **Line view** for all six stations. Open **CNC lab** before starting a shift to compare the recorded steel and cast iron runs. The 3D views require a WebGL 2 browser with hardware acceleration. All new models, textures and CNC readings are included. See [the factory and CNC guide](docs/FACTORY.md) for controls and sources.
+
 Keep the terminal open. The [replay](http://127.0.0.1:8026/?warning) and [dispatch demo](http://127.0.0.1:8026/?demo) share one local server when started with Last Warning. Both can run offline after setup. See [the rehearsal guide](docs/LAST_WARNING.md) for test cases, limits and troubleshooting. The standalone server covers both jury demos. Use the full stack below for live MQTT, Twin and Play.
 
 ## Run the whole product

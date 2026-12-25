@@ -37,8 +37,17 @@ frontend/dist/
 !frontend/public/models/
 
 # Poly Haven CC0 assets: re-download with python scripts/fetch_polyhaven.py
-frontend/public/models/polyhaven/
+frontend/public/models/polyhaven/*
+!frontend/public/models/polyhaven/LICENSE.txt
+!frontend/public/models/polyhaven/metal_tool_chest/
+!frontend/public/models/polyhaven/portable_welding_cart/
+!frontend/public/models/polyhaven/hand_truck/
+!frontend/public/models/polyhaven/industrial_storage_cart/
+!frontend/public/models/polyhaven/korean_fire_extinguisher_01/
 frontend/public/textures/*
+!frontend/public/textures/hangar_concrete_floor/
+!frontend/public/textures/blue_metal_plate/
+!frontend/public/textures/metal_plate/
 # ...except the floor AO baked by scripts/bake_ao.py (small, made here)
 !frontend/public/textures/bake/
 # AO bake inputs / Blender files stay local

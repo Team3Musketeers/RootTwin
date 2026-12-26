@@ -1,9 +1,12 @@
 # Puts the online version of RootTwin on GitHub Pages, free of cost for a public repository.
-# Nothing happens by itself: start it by hand under Actions > Online demo > Run workflow.
-# Once before: Settings > Pages > Build and deployment > Source: GitHub Actions.
+# Runs after every push that changes the page, or by hand: Actions > Online demo > Run workflow.
+# Needed once: Settings > Pages > Source: GitHub Actions, and the branch allowed under Settings > Environments > github-pages.
 name: Online demo
 on:
   workflow_dispatch:
+  push:
+    branches: [main, feat/live-plant]
+    paths: ["frontend/**", "config/**", "roottwin/warning.py", "roottwin/futures.py", "roottwin/line.py", "scripts/bake_replay.py", ".github/workflows/online-demo.yml"]
 permissions:
   contents: read
   pages: write

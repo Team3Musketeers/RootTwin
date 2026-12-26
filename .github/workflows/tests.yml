@@ -34,6 +34,11 @@ jobs:
         if: matrix.part == 1
         run: npm run typecheck
       - run: npx vitest run --shard=${{ matrix.part }}/3
+      - name: An independent reader understands our QR codes
+        if: matrix.part == 1
+        run: |
+          pip install --quiet zxing-cpp numpy
+          npx vite-node scripts/qr_rows.ts | python scripts/qr_check.py
   server:
     name: Server
     runs-on: ubuntu-latest

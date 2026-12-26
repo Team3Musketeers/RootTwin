@@ -7,40 +7,17 @@
       "CNC.spmotor",
       "CNC.cutter"
     ],
-    "rotY": 0
+    "rotY": 0,
+    "place": {
+      "CNC.spmotor": [
+        0.1,
+        0.17,
+        -0.25
+      ]
+    }
   },
   "PRS": {
-    "url": "/models/sketchfab/press/press.glb",
-    "replace": true,
-    "keep": [
-      "PRS.gearbox"
-    ],
-    "rotY": 0,
-    "keepOffset": [
-      0,
-      -1.22,
-      0
-    ]
-  },
-  "PLC": {
-    "url": "/models/sketchfab/cabinet/cabinet.glb",
-    "replace": true,
-    "rotY": -1.5708,
-    "keep": [
-      "PLC.main",
-      "PLC.mcb",
-      "PLC.psu",
-      "PLC.rack",
-      "PLC.cpu",
-      "PLC.cpuLed",
-      "PLC.io1",
-      "PLC.io2",
-      "PLC.io3",
-      "PLC.io4",
-      "PLC.vfd1",
-      "PLC.vfd2",
-      "PLC.fan1",
-      "PLC.fan2"
-    ]
+    "url": "/models/press.glb",
+    "assembled": true
   }
 }

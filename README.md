@@ -15,11 +15,35 @@ line engine (run_line.py) ──MQTT telemetry/event/snapshot──► Mosquitto
                      public datasets (AI4I, C-MAPSS, CWRU) ── loaders ──► TimescaleDB / data/processed
 ```
 
+## The answer to the jury: the Control room
+
+*"A technician can see a failed machine and fix it. So what is the agentic AI for?"* It works **before** the failure. Agents notice that a part
+leaves its own normal, name it, ask the technician for one measurement, try every plan in the digital twin and bring one with its price to a human.
+
+| Page | What it shows |
+|---|---|
+| `?ops` **Control room** | A shift to play as plant manager, maintenance lead and technician. Seven stories, your own trouble, or a surprise. A score, compared with a good crew without agents |
+| `?ops=show` | The same story by itself, in under a minute |
+| `?ops=lab` **Component lab** | 12 standard parts, 16 ways to fail: open them, look inside, let them wear, give them the size of yours |
+| `?ops=connect` **Connect a plant** | A tag list (CSV, any of three languages) becomes a running plant with 3D and agents. Or the watcher reads your recordings |
+
+- **Start:** `Start-Control-Room.cmd`, or `npm run dev` in `frontend` and open `http://localhost:5173/?ops`. No server needed.
+- **For the jury:** [sixty-second script, French and English](docs/JUDGES_SCRIPT.md) · [research and value](docs/RESEARCH_AND_VALUE_BRIEF.md) ·
+  [what is real and what is not](docs/PROTOTYPE_LIMITS.md)
+- **For the team:** [how it fits any company](docs/ADAPTABILITY_ARCHITECTURE.md) · [adding a component](docs/COMPONENT_CHECKLIST.md) ·
+  [cool laptop and free hosting](docs/HOSTING_AND_PERFORMANCE.md)
+
+In our simulation (211 worn parts, invented prices): 147 breakdowns with a good crew, 137 with alarm limits, **28 with agents**. On measured data
+of two other laboratories: the bearing formula is within 0.7 %, the watcher warned in time for one milling tool and too late for a second.
+
+How it is built: `config/plants/*.json` (one file per plant) → `frontend/src/ops` (`world.ts` engine, `sensors.ts`, `agents/` watcher, diagnostician,
+forecaster, planner, guard, ledger, `library.ts` components, `scene/` 3D, `ui/` pages) and `roottwin/plant.py` (the same packs on the server).
+
 ## Run the two final demos
 
 Clone this repository or update your local main branch. For a new laptop, install **64-bit Python 3.11** and **Node.js 22 or 24 with npm**. Start from the repository root with internet access once for package installation. All 200 simulated shifts, the robot and CNC models and the lighting are in Git.
 
-- **Windows** — double-click `Start-Last-Warning.cmd`. Use `Start-Final.cmd` for One Fault, Two Futures.
+- **Windows** — double-click `Start-Last-Warning.cmd`. Use `Start-Final.cmd` for One Fault, Two Futures, `Start-Control-Room.cmd` for the Control room.
 - **macOS or Linux** — run `python3.11 demo.py` or `python3.11 demo.py --futures`. Linux also needs the matching venv package.
 - **Preflight** — run `py -3.11 demo.py --check` on Windows or `python3.11 demo.py --check` elsewhere. This installs the demo packages, builds the interface and exercises all shifts and three incidents.
 
@@ -53,21 +77,46 @@ The 3D twin used to take a 16 GB laptop to 100 % RAM. Measured on an i7-10510U +
 | frame rate | uncapped 60 fps, also in the background | 30 at rest / 60 while the camera moves (Balanced), 8 in the background |
 | Poly Haven props | 31 MB, 1k textures | 6.3 MB, 512 px textures (4x less GPU memory) |
 
-**What fixed it**
+**Second pass (25/12)**, same laptop, production build. Chrome uses the Intel GPU by default there (Auto picks Light):
+
+| | before | after |
+|---|---|---|
+| Intel UHD, Light, 1366 x 768 | 22-30 fps | 45-60 fps in motion, 30 at rest |
+| Intel UHD, Light, 1920 x 1080 | 16-23 fps | 28-30 fps |
+| *Last Warning* page, Intel, 1920 x 1080 | 20-30 fps | 30 fps |
+| MX250, Balanced, 1920 x 1080 | 48-60 fps | 60 fps |
+| overview, MX250 Balanced | 711 draw calls, 19.5 ms CPU | 282 draw calls, 9 ms CPU |
+| time to the first picture (Intel / MX250) | 30 s / 16 s | 7 s / 7 s |
+| same with an empty shader cache (MX250) | 33 s | about 11 s |
+| data loaded | 31.1 MB | 16.6 MB |
+
+JS heap went up in exchange (154 -> 263 MB in the MX250 run): merged meshes keep a copy in memory.
+
+- **Merged geometry** (`merge.ts`, `paint.ts`, `rig.ts`): see *How it is built*.
+- **Start-up** (`startup.ts`, `weld.ts`): all shaders are built side by side behind the loading screen.
+- **Light without lookups** (`light.tsx`, Eco and Light): one light probe replaces the environment lookups and the fill lamp.
+- **Governor** (`perf.ts`): if Light cannot hold its frame rate, motion drops to a steady 30 fps, then the resolution drops.
+
+**Third pass (26/12)**, load of the whole browser at rest, Intel UHD, 1920 x 1080: processor 115 % of one core -> 55 % (Auto) or 25 % (Eco),
+graphics chip 76 % -> 46 % (Auto) or 11 % (Eco), and 0 % in a hidden tab. With a resting camera only the parts of the picture that changed are drawn,
+pixel for pixel the same result (`scene3d/still.ts`). Tables, method and trade-offs: [docs/HOSTING_AND_PERFORMANCE.md](docs/HOSTING_AND_PERFORMANCE.md).
+
+**What fixed it (05/12)**
 - **Leaks**: drei's `MeshReflectorMaterial`, `ContactShadows` and `Line` rebuild their render targets / geometry when an
   array prop changes identity, and the first two never free the old ones. Inline `blur={[400, 120]}` and
   `scale={[80, 30]}` leaked ~20 MB of GPU memory per HUD refresh (5 Hz). The robot arms re-baked their meshes on every
   render (an unstable `useMemo` dependency). Rule: **never pass inline arrays/objects to drei components; hoist them**.
 - **Render loop** (`scene3d/perf.ts`): `frameloop="never"` + our own driver: frame cap, faster only while the camera
   moves, 8 fps when the window is not focused, shadow map refreshed every n frames, sim stepped in <= 0.1 s steps.
-- **Graphics tiers** (View ▾ → Graphics, saved in the browser): *Auto* reads the GPU (integrated / software → Low, entry
-  discrete like the MX250 → Balanced, else High) and steps down if the frame rate stays under 70 % of the target.
+- **Graphics settings** (View ▾ → Graphics, saved in the browser): *Eco*, *Balanced*, *Showcase*, or *Auto*, which reads the GPU (integrated /
+  software → Light, entry discrete like the MX250 → Balanced, else Showcase) and steps down if the frame rate stays under 70 % of the target.
 
   | tier | pixel ratio | fps (rest / moving) | sun shadows | floor reflections | post (bloom, SMAA) | AO | alarm lights |
   |---|---|---|---|---|---|---|---|
-  | Low | 1 | 30 / 30 | off (contact shadows only) | off | off | off | 0 |
+  | Eco | 1 | 15 / 30, 4 when nobody is there | off (contact shadows only) | off | off | off | 0 |
+  | Light (Auto on integrated chips) | 1 | 30 / 60 | off (contact shadows only) | off | off | off | 0 |
   | Balanced | 1.25 | 30 / 60 | 2048, every 2nd frame | off | on | off | 2 |
-  | High | 1.75 | 60 / 60 | 2048, every frame | on | on | on | 2 |
+  | Showcase | 1.75 | 60 / 60 | 2048, every frame | on | on | on | 2 |
 
   View ▾ → *Performance stats* shows fps, CPU ms per frame, draw calls and triangles.
 - **Draw calls**: parts smaller than ~1 px on screen are skipped in every pass (small-feature culling); parts in their
@@ -182,8 +231,9 @@ as one synchronised line:
   on the press, clamp return springs, robot counterbalance coil springs, all explodable.
 - **Real CAD meshes (optional)**: put a `.glb` in `frontend/public/models/` and list it in `manifest.json`
   (`{"PRS": "/models/press.glb"}`); every mesh named after a part id (e.g. `PRS.brgIn`) replaces that part's
-  procedural geometry and keeps exploded view, X-ray, selection and red faults. No model is shipped: free CC-BY
-  industrial models (Sketchfab, GrabCAD) need per-part splitting and naming in Blender first.
+  procedural geometry and keeps exploded view, X-ray, selection and red faults. The press is such a model (see
+  *CAD press* below). With `"assembled": true` every part keeps the place and the finish it has in the CAD file; without
+  it, a mesh takes the place and the material of the part it replaces.
 
 **Factory I/O-style controls (28/11, v5)**. Study notes: [docs/FACTORY_IO_STUDY.md](docs/FACTORY_IO_STUDY.md).
 - **Simulation speed**: ⏸ 0 / **0.1× slow motion** / 0.25× / 1× / 2× (Controls tab, shared with all players), plus Step
@@ -203,7 +253,9 @@ as one synchronised line:
 - *Fault-mapped component*: add `{ code, partId, label, severity, backendCodes }` to the machine's `faults`; for the
   backend, add the component under its machine in `roottwin/faults/components.yaml` (ids must match, a test checks).
 - *Real `.glb` model*: export from Blender with each mesh named after its part id, drop it in
-  `frontend/public/models/`, add `{"PRS": "/models/press.glb"}` to `manifest.json`.
+  `frontend/public/models/`, add `{"PRS": "/models/press.glb"}` to `manifest.json`. From STL files of a CAD program:
+  `node scripts/cad_to_glb.mjs <export folder> frontend/public/models/<name>.glb` joins the bodies per part, simplifies
+  and compresses them; list the result as `{"url": "...", "assembled": true}`.
 - *New PBR material*: add a preset to `PRESETS` in `scene3d/materials.ts` (colour, metalness, roughness, procedural
   normal / roughness maps) and its name to `MatName` in `twin/types.ts`.
 
@@ -238,17 +290,22 @@ model with separate parts exists, so the conveyors are rebuilt in code like a re
 **live-roller** sections, yellow UHMW-faced guide rails on brackets, photo-eye + reflector pairs, a local control
 station with stack light per section, and cable ducts.
 
-**Real CNC and press (28/11)**: the machining centre is "CNC Machine" by Khushbushah and the press "Press Machine
-System" by oreshker, both CC BY 4.0 from Sketchfab (`frontend/public/models/sketchfab/NOTICE.md`), declared in
-`public/models/manifest.json` with `replace: true`. The CNC model has 181 separate meshes, so it explodes piece by piece;
-the press is one AI-generated mesh (fades and X-rays only). The twin's diagnosable internals stay inside them via
-`keep` (CNC spindle bearing, spindle motor, cutter; the press drive gearbox, mounted on the crown with `keepOffset`),
-so Locate still explodes and turns the exact faulty bearing red.
+**Real CNC (28/11)**: the machining centre is "CNC Machine" by Khushbushah, CC BY 4.0 from Sketchfab
+(`frontend/public/models/sketchfab/NOTICE.md`), declared in `public/models/manifest.json` with `replace: true`. The model
+has 181 separate meshes, so it explodes piece by piece. The twin's diagnosable internals stay inside it via `keep`
+(spindle bearing, spindle motor, cutter), so Locate still explodes and turns the exact faulty bearing red.
 
-**Real PLC cabinets and guarding (28/11)**: the PLC bank is "Electrical Distribution Cabinet" by Arsen Ismailov (CC BY 4.0,
-Sketchfab, credits in NOTICE.md). The robot-cell guarding is a procedural welded-mesh panel (50 x 100 mm mesh, box frame,
-~0.6 k triangles; it replaced a 33 k-triangle scanned panel that could not be decimated). The PLC
-rack, I/O cards, 24 V supply, inverters and fans stay inside the cabinet (`keep`), so their faults still light up in X-ray.
+**CAD press (25/12)**: the press is no longer a downloaded mesh. It is a CAD design made for this project with Claude's
+"3D Builds": HP 400, 400 kN, four tie rods, 5 m high, with the 30 kW motor, coupling, 14 / 28 / 36 helical gearbox and pump
+on the crown. 114 bodies are grouped into the 28 parts of the twin, so the gears, shafts and tapered bearings that fail are
+the real ones: they turn, explode, X-ray and go red one by one. `scripts/cad_to_glb.mjs` turned the STL export into
+`public/models/press.glb` (106 k triangles, 1 MB). It is a concept model for a demo: its strength figures are estimates,
+and nobody should build it without a check by a qualified engineer.
+
+**PLC cabinets and guarding (28/11, redone 25/12)**: the cabinet bank is built in code (doors, plinth, handles, vents, roof
+fans, HMI). The PLC rack, I/O cards, 24 V supply, inverters and fans sit inside, so their faults light up in X-ray. The
+robot-cell guarding is a welded-mesh panel (50 x 100 mm mesh, box frame, ~0.6 k triangles; it replaced a 33 k-triangle
+scanned panel that could not be decimated).
 
 **T26 enterprise mode (28/11)**: `config/enterprise.yaml` drives both directions.
 - **OPC UA server** (`roottwin/enterprise/opcua_server.py`, compose service `opcua`, `opc.tcp://localhost:4840/roottwin/`):
@@ -276,8 +333,11 @@ training data for "which part is failing", not only "which machine".
 machine family (`machines/*.ts` = component trees as data), 6-axis FK/IK (`kinematics.ts`), the simulation
 (`sim.ts`: flow, station cycles, robot programs, AGVs, faults, OEE); the backend bridge is `services/productionBridge.ts`.
 `scene3d/` has one generic `MachineView` that turns any component tree into a 3D kinematic chain with explode / ghost /
-fault / selection / X-ray behaviour, plus the hall (instanced columns, racks, fences, lights), the flow (instanced
-workpiece blanks, Euro pallets, AGVs, welding arcs) and the camera rig. Animations run in `useFrame` on refs (no React state per
+fault / selection / X-ray behaviour (`rig.ts`), plus the hall (`Hall.tsx`, `hallParts.ts`), the flow (instanced
+workpiece blanks, Euro pallets, AGVs, welding arcs) and the camera rig. Parts at rest are merged into one mesh per moving
+body (`merge.ts`) that carries colour, roughness and metalness per vertex, drawn with one material (`paint.ts`); a part is
+drawn on its own only while it is faulted, selected, pointed at or lifted off. `startup.ts` holds the first picture until
+all files are in and all shaders are built. Animations run in `useFrame` on refs (no React state per
 frame); the HUD refreshes at 5 Hz and the memoised canvas never re-renders with it. Stack: React 18, TypeScript, Vite,
 Tailwind 4, three.js r170, React Three Fiber, drei, postprocessing (N8AO, bloom, PBR Neutral, SMAA).
 
@@ -392,7 +452,7 @@ calibration; re-run `train_detector.py`, `train_ppo.py` and `benchmark.py` to re
 | **T18** Baselines | Corrective, preventive (wear limit), condition-based (sensor thresholds), and an **OR-Tools CP-SAT** planner that schedules one preventive slot per machine (no overlap) + reacts like condition-based | [roottwin/rl/policies.py](roottwin/rl/policies.py) |
 | **T21** PPO | Stable-Baselines3 PPO, 375 k steps, best model chosen on 12 validation shifts | [scripts/train_ppo.py](scripts/train_ppo.py), [reports/ppo_training.json](reports/ppo_training.json) |
 | **T28** Benchmark | 5 strategies × 100 identical shifts never used in training; table also written into the planning xlsx | [scripts/benchmark.py](scripts/benchmark.py), [reports/benchmark.json](reports/benchmark.json), [reports/figures/benchmark_downtime.png](reports/figures/benchmark_downtime.png) |
-| **T27** Play mode | You play the same shift as the AI: send workers / preventive, LOTO checklist required (skipping it is refused and costs 500 €), final score vs every strategy | [roottwin/play.py](roottwin/play.py), [frontend/src/Play.jsx](frontend/src/Play.jsx) |
+| **T27** Play mode | You play the same shift as the AI: send workers / preventive, LOTO checklist required (skipping it is refused and costs 500 €), final score vs every strategy | [roottwin/play.py](roottwin/play.py), [frontend/src/Play.tsx](frontend/src/Play.tsx) |
 | **T30** Tests | 65 unit/integration tests (engine, env, baselines, OR-Tools plan, API incl. WebSocket and Play, live detector: no false alarm on a healthy line, alarm before the stop with the right root cause) + manual end-to-end run in the browser | [tests/](tests/) |
 | Docker | One image (`services/app/Dockerfile`, front-end built inside) runs API, line and detector | [docker-compose.yml](docker-compose.yml) |
 

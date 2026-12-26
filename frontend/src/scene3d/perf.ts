@@ -82,7 +82,8 @@ function pickAuto(ctx: WebGLRenderingContext | WebGL2RenderingContext) {
   const ext = ctx.getExtension("WEBGL_debug_renderer_info");
   store.gpu = String(ext ? ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER));
   const nav = navigator as Navigator & { deviceMemory?: number };
-  store.auto = tierForGpu(store.gpu, nav.hardwareConcurrency ?? 8, nav.deviceMemory ?? 8);
+  const hand = nav.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820;                // a phone or a small tablet: cool and quiet, whatever it could do
+  store.auto = hand ? "low" : tierForGpu(store.gpu, nav.hardwareConcurrency ?? 8, nav.deviceMemory ?? 8);
 }
 probeGpu();
 const resolve = () => {

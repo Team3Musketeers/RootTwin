@@ -10,7 +10,9 @@ import { Room, type Desk } from "./Room";
 import { SCENARIOS } from "./scenarios";
 import { Backstage } from "./scene/Stage";
 import type { Scenario } from "./session";
+import { openShared, type Shared } from "./shared";
 import { Start } from "./ui/Start";
+import { Invite, Join, Link, myName, useNarrow } from "./ui/Together";
 import { plain, primary } from "./ui/bits";
 
 /** A panel that breaks must not take the page with it, least of all in front of an audience. */
@@ -30,28 +32,45 @@ function Graphics() {
   return <label className="flex items-center gap-2" title={WHAT[now]}>Graphics<select value={now} onChange={(e) => gfx.set(e.target.value as GfxSetting)} className="rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-0.5 text-body text-hmi-text">{(Object.keys(GFX_LABEL) as GfxSetting[]).map((k) => <option key={k} value={k}>{GFX_LABEL[k]}</option>)}</select></label>;
 }
 
+/** The three desks, with the number of things that wait at each. */
+function Desks({ desk, big = false }: { desk: Desk; big?: boolean }) {
+  return <div role="group" aria-label="Role" className={big ? "flex h-14" : "flex h-7 overflow-hidden rounded-[4px] border border-hmi-line"}>{(Object.keys(ROLE) as Role[]).map((r) => <button key={r} aria-pressed={desk.role === r} onClick={() => desk.setRole(r)} className={`cond flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-body font-medium ${big ? "flex-1" : ""} ${desk.role === r ? `bg-sel/20 text-hmi-text ${big ? "shadow-[inset_0_2px_0_var(--color-sel)]" : "shadow-[inset_0_-2px_0_var(--color-sel)]"}` : "text-hmi-muted hover:bg-white/5 hover:text-hmi-text"}`}>{big && r !== "technician" ? ROLE[r].split(" ").pop()!.replace(/^./, (c) => c.toUpperCase()) : ROLE[r]}{desk.waiting[r] > 0 && <span className="num grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-cap font-semibold text-[#15181d]" aria-label={`${desk.waiting[r]} waiting`}>{desk.waiting[r]}</span>}</button>)}</div>;
+}
+
 type Tab = "room" | "lab" | "connect";
+interface Run { g: Game; demo: boolean; n: number; shared: Shared | null }
 const query = new URLSearchParams(location.search), first = (): Tab => { const v = query.get("ops"); return v === "lab" || v === "connect" ? v : "room"; };
 // ?ops=show starts the one-minute show by itself (&scenario=two-at-once for another one, &loop to run it again and again on a stand)
 const show = query.get("ops") === "show", loop = query.has("loop");
 export default function Ops() {
-  const [tab, setTab] = useState<Tab>(first), [plants, setPlants] = useState<Plant[]>(() => PACKS.map(complete)), [added, setAdded] = useState(0), [run, setRun] = useState<{ g: Game; demo: boolean; n: number } | null>(() => { const s = show && (SCENARIOS.find((x) => x.id === query.get("scenario")) ?? SCENARIOS[0]); return s ? { g: new Game(plants.find((p) => p.pack.id === s.plant)!, s), demo: true, n: 1 } : null; }), [desk, setDesk] = useState<Desk | null>(null);
-  const start = useCallback((plant: Plant, s: Scenario, demo: boolean) => setRun((r) => ({ g: new Game(plant, s), demo, n: (r?.n ?? 0) + 1 })), []), onDesk = useCallback((d: Desk | null) => setDesk(d), []);
-  const room = useMemo(() => run && <Room key={run.n} g={run.g} demo={run.demo} onDesk={onDesk} onLoop={loop && run.demo ? () => start(run.g.plant, run.g.scenario, true) : undefined} onAgain={() => start(run.g.plant, run.g.scenario, false)} onLeave={() => setRun(null)} />, [run, onDesk, start]);
+  const [tab, setTab] = useState<Tab>(first), [plants, setPlants] = useState<Plant[]>(() => PACKS.map(complete)), [added, setAdded] = useState(0), [run, setRun] = useState<Run | null>(() => { const s = show && (SCENARIOS.find((x) => x.id === query.get("scenario")) ?? SCENARIOS[0]); return s ? { g: new Game(plants.find((p) => p.pack.id === s.plant)!, s), demo: true, n: 1, shared: null } : null; }), [desk, setDesk] = useState<Desk | null>(null);
+  const [code, setCode] = useState(query.get("room")), [invite, setInvite] = useState(false), [trouble, setTrouble] = useState(""), narrow = useNarrow(), shared = run?.shared ?? null, phone = narrow && tab === "room" && !!run;
+  const start = useCallback((plant: Plant, s: Scenario, demo: boolean) => setRun((r) => { r?.shared?.leave(); return { g: new Game(plant, s), demo, n: (r?.n ?? 0) + 1, shared: null }; }), []), onDesk = useCallback((d: Desk | null) => setDesk(d), []);
+  const enter = useCallback((s: Shared) => { setCode(null); setRun((r) => ({ g: s.game!, demo: false, n: (r?.n ?? 0) + 1, shared: s })); }, []);
+  /** Opens this shift for others. The page goes on when the server has handed the shift back, as every device gets it. */
+  const together = useCallback(async (plant: Plant, scenario: Scenario) => {
+    setTrouble("");
+    try { const s = await openShared({ pack: plant.pack, scenario }, myName.get() || "The lead"), stop = s.subscribe(() => { if (s.game) { stop(); enter(s); setInvite(true); } }); } catch (e) { setTrouble(e instanceof Error ? e.message : "The server does not answer."); }
+  }, [enter]);
+  const leave = useCallback(() => setRun((r) => { r?.shared?.leave(); return null; }), []);
+  const room = useMemo(() => run && <Room key={run.n} g={run.g} demo={run.demo} shared={run.shared} onDesk={onDesk} onLoop={loop && run.demo ? () => start(run.g.plant, run.g.scenario, true) : undefined} onAgain={() => start(run.g.plant, run.g.scenario, false)} onLeave={leave} />, [run, onDesk, start, leave]);
   return (
-    <div className="flex h-screen flex-col text-hmi-text">
+    <div className="flex h-dvh flex-col text-hmi-text">
       <Backstage />
-      <header className="relative z-20 flex h-12 shrink-0 items-center gap-3 border-b border-hmi-line bg-hmi-panel px-3">
+      <header className="relative z-20 flex h-12 shrink-0 items-center gap-3 border-b border-hmi-line bg-hmi-panel px-3 max-[820px]:overflow-x-auto">
         <a href="./" className="flex shrink-0 items-center gap-2 rounded-[3px]" aria-label="RootTwin, back to the 3D factory"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><defs><clipPath id="ops-brand"><rect width="18" height="18" rx="3" /></clipPath></defs><g clipPath="url(#ops-brand)"><rect width="18" height="18" className="fill-brand" /><path d="M-2 14 L4 20 M-2 6 L12 20 M4 0 L20 16 M12 0 L20 8" className="stroke-hmi-bg" strokeWidth="2.6" /></g></svg><span className="cond hidden text-title font-semibold min-[1180px]:inline">Root<span className="text-hmi-muted">Twin</span></span></a>
-        <Segmented<Tab> label="Page" value={tab} onChange={setTab} options={[["room", "Control room"], ["lab", "Component lab"], ["connect", "Connect a plant"]]} />
-        {!(tab === "room" && run) && <div className="ml-auto flex items-center gap-4 text-body text-hmi-muted"><a href="./" className="hover:text-hmi-text">3D factory</a><a href="?warning" className="hover:text-hmi-text">The Last Warning</a><Graphics /></div>}
+        {!phone && !code && <Segmented<Tab> label="Page" value={tab} onChange={setTab} options={[["room", "Control room"], ["lab", narrow ? "Parts" : "Component lab"], ["connect", narrow ? "Connect" : "Connect a plant"]]} />}
+        {!(tab === "room" && run) && !narrow && <div className="ml-auto flex items-center gap-4 text-body text-hmi-muted"><a href="./" className="hover:text-hmi-text">3D factory</a><a href="?warning" className="hover:text-hmi-text">The Last Warning</a><Graphics /></div>}
         {tab === "room" && run && desk && <>
-          <div className="ml-2 min-w-[86px] leading-none"><div className="cond num text-title font-semibold">{desk.clock}</div><div className="mt-0.5 truncate text-cap text-hmi-dim">{desk.stop ?? "producing"}</div></div>
-          {!run.demo ? <div className="flex items-center gap-2"><Segmented label="Clock" value={String(desk.pace)} onChange={(v) => desk.setPace(+v)} options={[["0", "Pause"], [String(PACE.slow), "Slow"], [String(PACE.normal), "Normal"], [String(PACE.fast), "Fast"]]} /><div className="relative"><button className={`${plain} h-7 px-2.5`} onClick={desk.next} title="Run until something happens (N)">Next event</button>{desk.hint && <p role="alert" className="absolute left-0 top-9 z-30 w-[250px] rounded-[4px] border border-hmi-line bg-hmi-bg px-3 py-2 text-body text-hmi-text">{desk.hint}</p>}</div></div> : <span className="text-body text-hmi-muted">The agents at work, a person says yes</span>}
-          <div className="ml-auto flex items-center gap-2"><div role="group" aria-label="Role" className="flex h-7 overflow-hidden rounded-[4px] border border-hmi-line">{(Object.keys(ROLE) as Role[]).map((r) => <button key={r} aria-pressed={desk.role === r} onClick={() => desk.setRole(r)} className={`cond flex items-center gap-1.5 whitespace-nowrap px-2.5 text-body font-medium ${desk.role === r ? "bg-sel/20 text-hmi-text shadow-[inset_0_-2px_0_var(--color-sel)]" : "text-hmi-muted hover:bg-white/5 hover:text-hmi-text"}`}>{ROLE[r]}{desk.waiting[r] > 0 && <span className="num grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-cap font-semibold text-[#15181d]" aria-label={`${desk.waiting[r]} waiting`}>{desk.waiting[r]}</span>}</button>)}</div><button className={`${plain} h-7 px-2.5`} onClick={desk.end}>End shift</button></div>
+          <div className="ml-2 min-w-[86px] leading-none max-[820px]:ml-0"><div className="cond num text-title font-semibold">{desk.clock}</div><div className="mt-0.5 truncate text-cap text-hmi-dim">{desk.stop ?? "producing"}</div></div>
+          {!run.demo ? <div className="flex items-center gap-2">{phone ? <button className={`${plain} h-8 whitespace-nowrap px-2.5`} onClick={() => desk.setPace(desk.pace ? 0 : run.g.tempo)}>{desk.pace ? "Pause" : "Go on"}</button> : <Segmented label="Clock" value={String(desk.pace)} onChange={(v) => desk.setPace(+v)} options={[["0", "Pause"], [String(PACE.slow), "Slow"], [String(PACE.normal), "Normal"], [String(PACE.fast), "Fast"]]} />}<div className="relative"><button className={`${plain} h-7 px-2.5 max-[820px]:h-8`} onClick={desk.next} title="Run until something happens (N)">{phone ? "Next" : "Next event"}</button>{desk.hint && <p role="alert" className="absolute left-0 top-9 z-30 w-[250px] rounded-[4px] border border-hmi-line bg-hmi-bg px-3 py-2 text-body text-hmi-text max-[820px]:fixed max-[820px]:left-3 max-[820px]:top-14">{desk.hint}</p>}</div></div> : <span className="text-body text-hmi-muted">The agents at work, a person says yes</span>}
+          <div className="ml-auto flex items-center gap-2">{shared && <button className={`${plain} h-7 px-2.5 max-[820px]:h-8`} onClick={() => setInvite(true)} title="Who is there, and how to join">{shared.code}</button>}{!phone && <Desks desk={desk} />}<button className={`${plain} h-7 px-2.5 max-[820px]:h-8`} onClick={desk.end}>{phone ? "End" : "End shift"}</button></div>
         </>}
       </header>
-      <Net key={tab} again={() => setRun(null)}>{tab === "lab" ? <Lab /> : tab === "connect" ? <Connect onRun={(p) => { setPlants((x) => [...x.filter((k) => k.pack.id !== p.pack.id), p]); setAdded((n) => n + 1); setRun(null); setTab("room"); }} /> : room ?? <Start key={added} plants={plants} own={added > 0} onStart={start} />}</Net>
+      {shared && <Link s={shared} />}
+      {code !== null ? <Join code={code} onIn={enter} /> : <Net key={tab} again={leave}>{tab === "lab" ? <Lab /> : tab === "connect" ? <Connect onRun={(p) => { setPlants((x) => [...x.filter((k) => k.pack.id !== p.pack.id), p]); setAdded((n) => n + 1); leave(); setTab("room"); }} /> : room ?? <Start key={added} plants={plants} own={added > 0} onStart={start} onTogether={together} trouble={trouble} />}</Net>}
+      {phone && desk && <nav className="relative z-20 shrink-0 border-t border-hmi-line bg-hmi-panel pb-[env(safe-area-inset-bottom)]"><Desks desk={desk} big /></nav>}
+      {shared && invite && <Invite s={shared} started={shared.game!.t > 0} onClose={() => { setInvite(false); if (!shared.game!.t && shared.game!.link?.clock) shared.game!.act({ do: "pace", value: shared.game!.tempo }); }} />}
     </div>
   );
 }

@@ -51,7 +51,7 @@ function Broken({ g, station, comp, focus }: { g: Game; station: number; comp: n
   return (
     <Section title={`${s.name} stopped`} right={`${cash(g, perHour)} an hour`} className="border-l-2 border-l-alarm">
       <p className="text-body text-hmi-muted"><button className="text-hmi-text underline decoration-white/30 hover:decoration-white" onClick={() => focus(comp)}>{c.name}</button> failed. {busy ? `${g.session.name(j!.who ?? "")} works on it, about ${span(j!.left + (j!.state === "locking" ? j!.minutes + 6 : j!.state === "working" ? 6 : 0))} left.` : spare ? "The spare is here, the work starts as soon as somebody with the right skill is free." : at < Infinity ? `The spare arrives ${when(g, at)}, in ${span(at - g.t)}.` : "There is no spare."} It broke its neighbours too, so the repair takes longer than a planned swap.</p>
-      {s.backup && <button className={`${plain} mt-2`} onClick={() => { w.setBackup(station, !w.backup[station]); g.version++; }}>{w.backup[station] ? `Stop: ${low(s.backup.name)}` : `Go on with: ${low(s.backup.name)}, ${pct(s.backup.rate)} of the output`}</button>}
+      {s.backup && <button className={`${plain} mt-2`} onClick={() => g.act({ do: "backup", station, on: !w.backup[station] })}>{w.backup[station] ? `Stop: ${low(s.backup.name)}` : `Go on with: ${low(s.backup.name)}, ${pct(s.backup.rate)} of the output`}</button>}
     </Section>
   );
 }
@@ -72,9 +72,9 @@ function Decision({ g, c, points }: { g: Game; c: Case; points: Wait[] | null })
         <Section title="The agents have one question">
           <p className="text-body text-hmi-text">{c.ask.text}, while the machine runs.</p>
           <p className="mt-1 text-meta text-hmi-muted">It decides between {low(c.ask.between[0])} and {low(c.ask.between[1])}.{c.ask.worth > 100 ? ` The answer is worth about ${cash(g, c.ask.worth)}, it takes ${c.ask.minutes} minutes.` : ` It takes ${c.ask.minutes} minutes.`}</p>
-          <button className={`${primary} mt-2`} disabled={!hand || g.session.tasks.some((k) => k.caseId === c.id)} onClick={() => hand && g.check(hand.id, c.ask!.comp, c.ask!.tool, c.id)}>{g.session.tasks.some((k) => k.caseId === c.id) ? "On the way" : hand ? `Send ${hand.name}` : nobody(g)}</button>
+          <button className={`${primary} mt-2`} disabled={!hand || g.session.tasks.some((k) => k.caseId === c.id)} onClick={() => hand && g.act({ do: "check", who: hand.id, comp: c.ask!.comp, tool: c.ask!.tool, case: c.id })}>{g.session.tasks.some((k) => k.caseId === c.id) ? "On the way" : hand ? `Send ${hand.name}` : nobody(g)}</button>
         </Section>)}
-      {top.kind === "sensor" && !c.ask && <Section><button className={primary} disabled={!hand} onClick={() => hand && g.setSensor(c, hand.id)}>{hand ? `${hand.name} changes the sensor` : nobody(g)}</button><p className="mt-1 text-meta text-hmi-dim">Fifteen minutes, the machine keeps running.</p></Section>}
+      {top.kind === "sensor" && !c.ask && <Section><button className={primary} disabled={!hand} onClick={() => hand && g.act({ do: "sensor", case: c.id, who: hand.id })}>{hand ? `${hand.name} changes the sensor` : nobody(g)}</button><p className="mt-1 text-meta text-hmi-dim">Fifteen minutes, the machine keeps running.</p></Section>}
       {part && x && c.state !== "approved" && (
         <Section title="What to do" right={`${x.runs * c.options.length} futures tried`}>
           <div role="radiogroup" aria-label="Options" className="-mx-2">{c.options.map((k) => (
@@ -87,7 +87,7 @@ function Decision({ g, c, points }: { g: Game; c: Case; points: Wait[] | null })
         </Section>)}
       {c.state === "approved" && c.chosen && <Section title="Planned" right={when(g, c.chosen.start)}><p className="text-body text-hmi-muted">{c.chosen.label}. {c.chosen.who?.name} has the job. The agents keep watching the wear until then.</p></Section>}
       {strong.length > 0 && <Section title="What the agents saw"><div className="space-y-3">{strong.map((d) => <Trend key={d.signal} g={g} signal={d.signal} c={c} />)}</div></Section>}
-      {part && x && c.state !== "approved" && <div className="sticky bottom-0 z-10 order-last flex items-center gap-2 border-t border-hmi-line bg-hmi-panel px-4 py-2.5"><button className={primary} disabled={x.none || !x.who} onClick={() => g.approve(c, x)}>{ok ? "Approve this plan" : "Approve anyway"}</button><button className={plain} onClick={() => g.decline(c, "not now")}>Not now</button><span className="num ml-auto text-right text-meta text-hmi-muted">{x.start <= g.t + 5 ? "now" : when(g, x.start)}<span className="block text-hmi-text">{cash(g, x.cost)}</span></span></div>}
+      {part && x && c.state !== "approved" && <div className="sticky bottom-0 z-10 order-last flex items-center gap-2 border-t border-hmi-line bg-hmi-panel px-4 py-2.5"><button className={primary} disabled={x.none || !x.who} onClick={() => g.act({ do: "approve", case: c.id, option: x.id })}>{ok ? "Approve this plan" : "Approve anyway"}</button><button className={plain} onClick={() => g.act({ do: "decline", case: c.id, why: "not now" })}>Not now</button><span className="num ml-auto text-right text-meta text-hmi-muted">{x.start <= g.t + 5 ? "now" : when(g, x.start)}<span className="block text-hmi-text">{cash(g, x.cost)}</span></span></div>}
     </>
   );
 }
@@ -95,14 +95,14 @@ const SPARE: Record<Option["buy"], string> = { stock: "on the shelf", ordered: "
 
 /** What a lead can always do without the agents. */
 function ByHand({ g, station }: { g: Game; station: number | null }) {
-  const [at, setAt] = useState(0), w = g.session.world, i = station ?? at, s = g.plant.stations[i], [, again] = useState(0), turn = (f: () => void) => { f(); g.version++; again((n) => n + 1); };
+  const [at, setAt] = useState(0), w = g.session.world, i = station ?? at, s = g.plant.stations[i];
   return (
     <details className="shrink-0 border-b border-hmi-line px-4 py-3"><summary className="cond cursor-pointer text-body font-semibold text-hmi-text">Do it by hand</summary>
       <div className="mt-2 space-y-2 text-body">
         <label className="flex items-center justify-between gap-3 text-hmi-muted">Station<select className="rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1 text-hmi-text" value={i} disabled={station !== null} onChange={(e) => setAt(+e.target.value)}>{g.plant.stations.map((x) => <option key={x.id} value={x.index}>{x.name}</option>)}</select></label>
-        <label className="flex items-center gap-3 text-hmi-muted"><span className="w-24">Speed {pct(w.speed[i])}</span><input type="range" className="hmi flex-1" min="50" max="100" step="5" value={Math.round(w.speed[i] * 100)} onChange={(e) => turn(() => w.setSpeed(i, +e.target.value / 100))} /></label>
-        {s.backup && <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" className="accent-sel" checked={w.backup[i]} onChange={(e) => turn(() => w.setBackup(i, e.target.checked))} />{s.backup.name} takes over when it stops ({pct(s.backup.rate)} of the output)</label>}
-        <div className="flex flex-wrap gap-1.5">{s.comps.map((c) => { const k = g.plant.comps[c]; return <button key={c} className={`${plain} h-7 px-2 text-meta`} title={`${k.name}: ${cash(g, g.plant.spares[k.type]!.price)}, ${g.plant.spares[k.type]!.leadHours} h`} onClick={() => turn(() => w.buy(k.type))}>Order {k.type}</button>; })}</div>
+        <label className="flex items-center gap-3 text-hmi-muted"><span className="w-24">Speed {pct(w.speed[i])}</span><input type="range" className="hmi flex-1" min="50" max="100" step="5" value={Math.round(w.speed[i] * 100)} onChange={(e) => g.act({ do: "speed", station: i, value: +e.target.value / 100 })} /></label>
+        {s.backup && <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" className="accent-sel" checked={w.backup[i]} onChange={(e) => g.act({ do: "backup", station: i, on: e.target.checked })} />{s.backup.name} takes over when it stops ({pct(s.backup.rate)} of the output)</label>}
+        <div className="flex flex-wrap gap-1.5">{s.comps.map((c) => { const k = g.plant.comps[c]; return <button key={c} className={`${plain} h-7 px-2 text-meta`} title={`${k.name}: ${cash(g, g.plant.spares[k.type]!.price)}, ${g.plant.spares[k.type]!.leadHours} h`} onClick={() => g.act({ do: "buy", part: k.type })}>Order {k.type}</button>; })}</div>
       </div>
     </details>
   );

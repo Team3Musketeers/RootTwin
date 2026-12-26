@@ -36,7 +36,7 @@ export default defineConfig({
   server: {
     fs: { allow: [".."] },                 // the plant packs live in ../config, Python reads them too
     proxy: {
-      "/warning": api, "/futures": api, "/state": api, "/events": api, "/command": api, "/copilot": api, "/play": api, "/machines": api,
+      "/warning": api, "/futures": api, "/state": api, "/events": api, "/command": api, "/copilot": api, "/play": api, "/machines": api, "/rooms": api,
       "/ws": { target: "ws://localhost:8000", ws: true },
     },
   },

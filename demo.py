@@ -106,6 +106,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="prepare, verify and exit")
     parser.add_argument("--futures", action="store_true", help="open One Fault, Two Futures first")
     parser.add_argument("--room", action="store_true", help="open the Control room first")
+    parser.add_argument("--phones", action="store_true", help="let phones in the same network join a shift")
     parser.add_argument("--port", type=int)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
@@ -123,7 +124,9 @@ def main():
     from roottwin.futures import main as serve
     sys.argv = ["roottwin.futures", "--port", str(args.port or (8016 if args.futures else 8026))]
     if not args.futures:
-        sys.argv.append("--room" if args.room else "--warning")
+        sys.argv.append("--room" if args.room or args.phones else "--warning")
+    if args.phones:
+        sys.argv.append("--phones")
     if not args.no_browser:
         sys.argv.append("--open")
     serve()

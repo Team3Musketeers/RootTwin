@@ -113,7 +113,7 @@ function StationTag({ session, i }: { session: Session; i: number }) {
     show(); const t = setInterval(show, 300);
     return () => clearInterval(t);
   }, [session, i]);
-  return <div ref={ref} className="whitespace-nowrap text-center leading-tight"><div className="cond text-title font-semibold text-hmi-text">{st.name}</div><div className="text-meta text-hmi-dim">running</div></div>;
+  return <div ref={ref} className="whitespace-nowrap text-center leading-tight"><div className="cond text-title font-semibold text-hmi-text max-[820px]:text-meta"><span className="max-[820px]:hidden">{st.name}</span><span className="hidden max-[820px]:inline">{st.id}</span></div><div className="text-meta text-hmi-dim max-[820px]:text-[9px]">running</div></div>;
 }
 /** What the camera frames: the whole line, or one component where it stands. */
 export function viewOf(session: Session, focus: number | null, explode: number, spot?: View | null): { at: THREE.Vector3Tuple; span: number; dir: THREE.Vector3Tuple; wide: number } {

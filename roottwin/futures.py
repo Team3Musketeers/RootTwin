@@ -103,25 +103,32 @@ def main():
     parser.add_argument("--open", action="store_true", help="open the demo once the server is listening")
     parser.add_argument("--port", type=int, default=8016)
     parser.add_argument("--warning", action="store_true", help="warm up and open The Last Warning")
-    parser.add_argument("--room", action="store_true", help="open the Control room (needs no server functions)")
+    parser.add_argument("--room", action="store_true", help="open the Control room")
+    parser.add_argument("--phones", action="store_true", help="let phones in the same network join a shift: the server then listens to the network, not only to this computer")
     args = parser.parse_args()
     if args.export:
         cases = {key: simulate(key) for key in CASES}
         path = FRONTEND / "src" / "futures" / "replay.json"
         path.write_text(json.dumps(cases, separators=(",", ":")) + "\n", encoding="utf-8")
         return
+    import os
     import uvicorn
+    host = os.environ["ROOTTWIN_HOST"] = "0.0.0.0" if args.phones else "127.0.0.1"
     app = FastAPI()
+    from roottwin.rooms import address, router as rooms_router
     from roottwin.warning import archive, router as warning_router
     app.include_router(router)
     app.include_router(warning_router)
+    app.include_router(rooms_router)
     page = "ops" if args.room else "warning" if args.warning else "demo"
     if args.warning:
         print("Preparing The Last Warning from the local SimPy archive...", flush=True)
         archive()
     app.mount("/", StaticFiles(directory=FRONTEND / "dist", html=True))
     print(f"RootTwin   http://127.0.0.1:{args.port}/?{page}")
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port))
+    if args.phones:
+        print(f"For phones in the same network: http://{address()}:{args.port}/?ops   (stop with Ctrl+C when you are done)")
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=args.port))
     if args.open:
         import threading
         import time

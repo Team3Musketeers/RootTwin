@@ -1,0 +1,39 @@
+1
+00:00:00,900 --> 00:00:07,830
+RootTwin : le jumeau numérique 3D d'une ligne de production, avec une IA de maintenance.
+
+2
+00:00:09,300 --> 00:00:20,510
+Toute la ligne tourne en temps réel : vision, usinage, presse, soudage robotisé, palettisation et 3 robots mobiles. Chaque machine publie ses capteurs.
+
+3
+00:00:22,400 --> 00:00:30,300
+Simulons une usure du roulement d'entrée de la presse. L'alarme s'allume aussitôt : seule l'anomalie apparaît en couleur.
+
+4
+00:00:30,600 --> 00:00:37,990
+Un seul clic : la caméra isole la presse, l'éclate pièce par pièce et montre le roulement fautif en rouge.
+
+5
+00:00:39,700 --> 00:00:51,540
+Le technicien confirme par la mesure : le roulement chauffe à 104 °C. Le copilote répond à partir des manuels de réparation, en citant ses sources.
+
+6
+00:00:53,467 --> 00:01:02,627
+Avant d'intervenir, la consignation est obligatoire : arrêt, cadenas, purge des énergies, vérification de l'énergie zéro.
+
+7
+00:01:03,133 --> 00:01:13,923
+Le banc guide le démontage : capots sur le chariot, pièce usée à la benne, pièce neuve sortie de la caisse. On remonte dans l'ordre, puis on teste.
+
+8
+00:01:19,367 --> 00:01:28,797
+Mode jeu : un poste de 8 h dure 8 min. Les alertes précoces de l'IA deviennent des ordres de travail, avec budget et score.
+
+9
+00:01:29,900 --> 00:01:41,050
+Sur des données jamais vues : 97 % des pannes bloquantes signalées avant l'arrêt, 29 min d'avance médiane, moins d'une fausse alarme par machine et par jour.
+
+10
+00:01:42,467 --> 00:01:49,487
+RootTwin : voir la panne venir, la comprendre, la réparer en sécurité. Merci.

@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RootTwin : présentation au jury</title>
+<meta name="claude:search" content="Diaporama de 11 diapositives en français présentant RootTwin, un jumeau numérique 3D d'une ligne de production avec une IA de maintenance. Il couvre le problème, la solution, l'IA agentique, l'architecture technique et l'impact, avec des captures réelles de l'application et deux graphiques de résultats. Fond graphite sombre, accents jaune signalisation, navigation au clavier et notes de l'orateur. Aussi appelé pitch deck ou présentation de hackathon.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* Same tokens as the RootTwin HMI (frontend/src/index.css) */
+  :root {
+    --bg: #15181d; --panel: #1d2128; --raised: #262b33; --line: rgb(255 255 255 / 0.09);
+    --ink: #e9ecef; --muted: #a0a8b5; --dim: #808999;
+    --brand: #f5c400; --alarm: #f0565b; --warn: #f0a020; --ok: #30a46c;
+    --series-a: #c29200; --series-b: #5b84cc;          /* validated pair (dataviz validator, dark surface) */
+    --sans: "Barlow", "Bahnschrift", "Segoe UI", Arial, sans-serif;
+    --cond: "Barlow Semi Condensed", "Bahnschrift SemiCondensed", "Bahnschrift", "Arial Narrow", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0d0f12; color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- stage: fixed 1920 x 1080 canvas, scaled to the window ---------- */
+  #deck { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center center; }
+  .slide { position: absolute; inset: 0; background: var(--bg); overflow: hidden; opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s linear .35s; }
+  .slide.on { opacity: 1; visibility: visible; transition: opacity .35s ease; }
+  @media (prefers-reduced-motion: reduce) { .slide, .slide.on { transition: none; } }
+
+  /* ---------- rail: where we are in the jury's five questions ---------- */
+  .rail { position: absolute; left: 96px; right: 96px; top: 44px; height: 40px; display: flex; align-items: center; gap: 40px; font-family: var(--cond); font-size: 22px; font-weight: 500; z-index: 3; }
+  .rail .mark { display: flex; align-items: center; gap: 12px; margin-right: 24px; font-size: 24px; font-weight: 600; }
+  .rail .mark svg { width: 28px; height: 28px; }
+  .rail .mark i { font-style: normal; color: var(--muted); }
+  .rail ol { display: flex; gap: 36px; list-style: none; }
+  .rail li { color: var(--dim); padding: 6px 0; border-bottom: 3px solid transparent; }
+  .rail li.past { color: var(--muted); }
+  .rail li.now { color: var(--ink); border-bottom-color: var(--brand); }
+  .rail .page { margin-left: auto; color: var(--dim); }
+
+  /* ---------- type ---------- */
+  .headline { position: absolute; left: 96px; top: 140px; width: 1500px; font-family: var(--cond); font-weight: 600; font-size: 64px; line-height: 70px; letter-spacing: -0.005em; text-wrap: balance; }
+  h3 { font-family: var(--cond); font-weight: 600; font-size: 34px; line-height: 40px; }
+  p { font-size: 26px; line-height: 36px; color: var(--muted); }
+  .small { font-size: 21px; line-height: 30px; }
+  .source { font-size: 19px; line-height: 26px; color: var(--dim); }
+  .ink { color: var(--ink); }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 22px; background: var(--raised); color: var(--ink); padding: 4px 10px; border-radius: 4px; }
+
+  img.shot { display: block; width: 100%; height: auto; border-radius: 6px; box-shadow: 0 0 0 1px var(--line), 0 18px 40px rgb(0 0 0 / .45); }
+  .bleed { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  /* ---------- 1 title ---------- */
+  .s-title .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(21 24 29 / .97) 0%, rgb(21 24 29 / .9) 34%, rgb(21 24 29 / .35) 62%, rgb(21 24 29 / 0) 80%); }
+  .s-title .block { position: absolute; left: 120px; top: 230px; width: 860px; }
+  .brand { display: flex; align-items: center; gap: 28px; font-family: var(--cond); font-weight: 600; font-size: 150px; line-height: 1; letter-spacing: -0.01em; }
+  .brand svg { width: 118px; height: 118px; flex: none; }
+  .brand i { font-style: normal; color: var(--muted); }
+  .s-title .tagline { margin-top: 56px; font-family: var(--cond); font-weight: 600; font-size: 56px; line-height: 64px; color: var(--ink); text-wrap: balance; }
+  .s-title .lede { margin-top: 28px; width: 760px; }
+  .s-title .meta { position: absolute; left: 120px; bottom: 84px; font-size: 22px; line-height: 32px; color: var(--muted); }
+
+  /* ---------- 2 problem ---------- */
+  .s-problem .stat-block { position: absolute; left: 96px; top: 330px; width: 560px; }
+  .stat { font-family: var(--cond); font-weight: 600; font-size: 150px; line-height: 1; color: var(--ink); }
+  .stat small { font-size: 0.5em; color: var(--muted); margin-left: 6px; }
+  .s-problem .stat-block p { margin-top: 18px; }
+  .s-problem .stat-block .source { margin-top: 16px; }
+  .pains { position: absolute; left: 760px; top: 330px; width: 1064px; list-style: none; display: grid; gap: 30px; }
+  .pains li { padding-left: 28px; border-left: 3px solid var(--line); }
+  .pains p { margin-top: 6px; font-size: 24px; line-height: 33px; }
+  .line-diagram { position: absolute; left: 96px; top: 790px; width: 1728px; height: 200px; }
+
+  /* ---------- 3 solution ---------- */
+  .steps { position: absolute; left: 96px; top: 330px; width: 540px; list-style: none; counter-reset: s; display: grid; gap: 26px; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 56px 1fr; column-gap: 8px; }
+  .steps li::before { content: counter(s); grid-row: span 2; font-family: var(--cond); font-weight: 600; font-size: 40px; line-height: 44px; color: var(--brand); }
+  .steps b { font-family: var(--cond); font-weight: 600; font-size: 38px; line-height: 44px; color: var(--ink); }
+  .steps span { font-size: 24px; line-height: 32px; color: var(--muted); }
+  .s-solution .hero { position: absolute; left: 700px; top: 330px; width: 1124px; }
+  .s-solution .hero p { margin-top: 20px; font-size: 22px; line-height: 31px; }
+
+  /* ---------- 4 alarm to part ---------- */
+  .s-locate .strip { position: absolute; left: 96px; top: 300px; width: 1300px; }
+  .s-locate .strip img { border-radius: 4px; }
+  .s-locate .big { position: absolute; left: 96px; top: 430px; width: 1040px; }
+  .callouts { position: absolute; left: 1210px; top: 440px; width: 604px; list-style: none; display: grid; gap: 34px; counter-reset: c; }
+  .callouts li { counter-increment: c; display: grid; grid-template-columns: 52px 1fr; }
+  .callouts li::before { content: counter(c); font-family: var(--cond); font-weight: 600; font-size: 38px; line-height: 40px; color: var(--brand); }
+  .callouts h3 { font-size: 32px; line-height: 38px; }
+  .callouts p { grid-column: 2; margin-top: 6px; font-size: 23px; line-height: 32px; }
+  .s-locate .strip-cap { position: absolute; left: 1440px; top: 290px; width: 384px; font-size: 21px; line-height: 29px; }
+
+  /* ---------- 5 measure / repair / train ---------- */
+  .fig { position: absolute; }
+  .fig figcaption { margin-top: 14px; font-size: 21px; line-height: 29px; color: var(--muted); }
+  .fig figcaption b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- 6 agents ---------- */
+  .agents { position: absolute; left: 96px; top: 400px; width: 1728px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px; }
+  .agent { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 26px 24px 28px; min-height: 330px; }
+  .agent .n { font-family: var(--cond); font-weight: 600; font-size: 22px; color: var(--brand); }
+  .agent h3 { margin-top: 6px; font-size: 36px; }
+  .agent .does { margin-top: 12px; font-size: 24px; line-height: 33px; color: var(--ink); }
+  .agent .how { margin-top: 16px; font-size: 20px; line-height: 28px; color: var(--dim); }
+  .agent:not(:last-child)::after { content: ""; position: absolute; right: -19px; top: 50px; width: 16px; height: 16px; border-top: 3px solid var(--dim); border-right: 3px solid var(--dim); transform: rotate(45deg); }
+  .flow-in { position: absolute; left: 96px; top: 336px; font-size: 22px; color: var(--muted); }
+  .flow-in b, .flow-out b { color: var(--ink); font-weight: 600; }
+  .flow-out { position: absolute; right: 96px; top: 336px; font-size: 22px; color: var(--muted); text-align: right; }
+  .human { position: absolute; left: 96px; top: 790px; width: 1728px; display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 24px; padding: 26px 30px; border-radius: 6px; background: rgb(245 196 0 / .07); box-shadow: inset 4px 0 0 var(--brand); }
+  .human svg { width: 64px; height: 64px; }
+  .human p { font-size: 25px; line-height: 35px; color: var(--ink); }
+  .human p span { color: var(--muted); }
+
+  /* ---------- 7 / 8 results ---------- */
+  .tiles { position: absolute; left: 96px; top: 320px; width: 560px; display: grid; gap: 36px; }
+  .tile .stat { font-size: 118px; }
+  .tile p { margin-top: 4px; font-size: 24px; line-height: 32px; }
+  .chart { position: absolute; }
+  .chart h3 { font-size: 30px; line-height: 36px; }
+  .chart .legend { display: flex; gap: 28px; margin-top: 12px; font-size: 21px; color: var(--muted); }
+  .chart .legend span { display: inline-flex; align-items: center; gap: 10px; }
+  .chart .legend i { width: 16px; height: 16px; border-radius: 3px; display: inline-block; }
+  .chart svg { display: block; margin-top: 18px; overflow: visible; }
+  .chart svg text { font-family: var(--sans); fill: var(--muted); }
+  .chart svg .val { fill: var(--ink); font-weight: 600; }
+  .chart svg .cat { fill: var(--ink); font-family: var(--cond); font-weight: 500; }
+  .chart svg rect.hit { fill: transparent; cursor: default; }
+  .chart svg g.bar:hover rect.mark { filter: brightness(1.18); }
+  .foot { position: absolute; font-size: 21px; line-height: 30px; color: var(--muted); }
+  .foot b { color: var(--ink); font-weight: 600; }
+  #tip { position: fixed; z-index: 50; pointer-events: none; background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font: 500 14px/1.35 var(--sans); box-shadow: 0 8px 20px rgb(0 0 0 / .4); opacity: 0; transition: opacity .12s; white-space: nowrap; }
+  .table-view { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .bench-text { position: absolute; left: 1180px; top: 330px; width: 644px; display: grid; gap: 30px; }
+  .bench-text p { font-size: 25px; line-height: 35px; }
+  .bench-text p b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- 9 architecture ---------- */
+  .arch { position: absolute; left: 96px; top: 318px; width: 1728px; height: 470px; }
+  .arch text { font-family: var(--sans); }
+  .chips { position: absolute; left: 96px; top: 820px; width: 1728px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .chips span { font-size: 20px; line-height: 26px; padding: 7px 14px; border-radius: 4px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+  .chips span b { color: var(--ink); font-weight: 600; }
+  .run { position: absolute; left: 96px; top: 946px; width: 1728px; display: flex; gap: 48px; align-items: baseline; font-size: 22px; color: var(--muted); }
+
+  /* ---------- 10 impact ---------- */
+  .offers { position: absolute; left: 96px; top: 320px; width: 1728px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .offer { padding: 0 44px; border-left: 1px solid var(--line); }
+  .offer:first-child { padding-left: 0; border-left: 0; }
+  .offer h3 { font-size: 54px; line-height: 60px; }
+  .offer h3 small { display: block; margin-top: 4px; font-family: var(--sans); font-weight: 500; font-size: 23px; line-height: 30px; color: var(--dim); }
+  .offer .who { margin-top: 24px; font-size: 24px; line-height: 33px; color: var(--dim); }
+  .offer .who b { color: var(--muted); font-weight: 500; }
+  .offer .gain { margin-top: 14px; font-size: 29px; line-height: 40px; color: var(--ink); }
+  .values { position: absolute; left: 96px; top: 760px; width: 1728px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; padding-top: 34px; border-top: 1px solid var(--line); }
+  .values b { display: block; font-family: var(--cond); font-weight: 600; font-size: 46px; line-height: 52px; color: var(--ink); }
+  .values span { display: block; margin-top: 8px; font-size: 24px; line-height: 33px; color: var(--muted); }
+  .s-impact .price { position: absolute; left: 96px; bottom: 56px; }
+
+  /* ---------- 11 close ---------- */
+  .s-close .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(21 24 29 / .55) 0%, rgb(21 24 29 / .92) 55%, rgb(21 24 29 / .98) 100%); }
+  .s-close .pitch { position: absolute; left: 96px; top: 200px; width: 1500px; color: var(--ink); font-family: var(--cond); font-weight: 600; font-size: 66px; line-height: 74px; text-wrap: balance; }
+  .s-close .next { position: absolute; left: 96px; top: 560px; width: 1300px; }
+  .s-close .next h3 { color: var(--muted); font-size: 30px; }
+  .s-close .next ol { margin-top: 18px; list-style: none; counter-reset: n; display: grid; gap: 16px; }
+  .s-close .next ol li { counter-increment: n; display: grid; grid-template-columns: 52px 1fr; font-size: 29px; line-height: 38px; color: var(--ink); }
+  .s-close .next ol li::before { content: counter(n); font-family: var(--cond); font-weight: 600; color: var(--brand); }
+  .s-close .thanks { position: absolute; left: 96px; bottom: 90px; color: var(--ink); font-family: var(--cond); font-weight: 600; font-size: 56px; }
+  .s-close .thanks span { color: var(--muted); font-weight: 500; }
+
+  /* ---------- presenter notes (N) and help ---------- */
+  .notes { display: none; }
+  #notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; z-index: 40; background: rgb(13 15 18 / .96); border-top: 1px solid var(--line); padding: 18px 28px 22px; font-size: 17px; line-height: 1.5; color: var(--ink); display: none; }
+  #notes.show { display: block; }
+  #notes h4 { font: 600 13px var(--sans); color: var(--dim); margin-bottom: 6px; }
+  #hint { position: fixed; right: 16px; bottom: 12px; z-index: 41; font: 500 13px var(--sans); color: var(--dim); background: rgb(13 15 18 / .8); padding: 6px 10px; border-radius: 4px; transition: opacity .6s; }
+  #hint kbd { font: inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; }
+
+  @media print {
+    @page { size: 1920px 1080px; margin: 0; }
+    html, body { overflow: visible; height: auto; background: var(--bg); }
+    #deck { position: static; transform: none !important; width: 1920px; height: auto; }
+    .slide { position: relative; width: 1920px; height: 1080px; opacity: 1; visibility: visible; break-after: page; }
+    #notes, #hint, #tip { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+
+<!-- 1 ─ Title -->
+<section class="slide s-title" data-step="0" aria-label="Titre">
+  <img class="bleed" src="img/hero3_clean.jpg" alt="Vue 3D de la ligne dans RootTwin : convoyeur, centre d'usinage CNC, presse à engrenages et cellule de soudage robotisée">
+  <div class="shade"></div>
+  <div class="block">
+    <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="t1"><rect width="40" height="40" rx="5"/></clipPath></defs><g clip-path="url(#t1)"><rect width="40" height="40" fill="#f5c400"/><path d="M-6 14 14 -6h9L-6 23zM-6 32 32 -6h9L-6 41zM6 46 46 6v9L15 46zM24 46l22-22v9L33 46z" fill="#15181d"/></g></svg><span>Root<i>Twin</i></span></div>
+    <p class="tagline">Voir la panne venir, la comprendre, la réparer en sécurité.</p>
+    <p class="lede">Le jumeau numérique 3D d'une ligne de production, avec une IA de maintenance qui détecte, explique et guide la réparation.</p>
+  </div>
+  <p class="meta">Hackathon Capgemini, décembre 2026<br>Équipe Team3Musketeers : 3 personnes, 13 jours</p>
+  <div class="notes">Bonjour. Nous sommes Team3Musketeers. En une phrase : RootTwin permet à une usine de voir une panne arriver, de comprendre d'où elle vient et de la réparer en sécurité, et permet aux techniciens de s'y entraîner avant qu'elle n'arrive. Tout ce que vous allez voir est une vraie capture de notre application.</div>
+</section>
+
+<!-- 2 ─ Problem -->
+<section class="slide s-problem" data-step="1" aria-label="Le problème">
+  <h2 class="headline">Une machine tombe en panne, toute la ligne s'arrête.</h2>
+  <div class="stat-block">
+    <div class="stat num">11<small>%</small></div>
+    <p class="ink">du chiffre d'affaires des 500 plus grands industriels part en arrêts non planifiés, soit près de 1 400 milliards de dollars par an.</p>
+    <p class="source">Source : Siemens, The True Cost of Downtime 2024</p>
+  </div>
+  <ul class="pains">
+    <li><h3>La panne se propage</h3><p>Sur une ligne en série, l'amont se bloque et l'aval manque de pièces : on perd la production de toute la ligne, pas d'une seule machine.</p></li>
+    <li><h3>Une alerte ne dit pas quoi faire</h3><p>Le technicien doit encore trouver la cause racine, choisir qui intervient et appliquer la consignation avant de toucher la machine.</p></li>
+    <li><h3>On ne s'entraîne pas sur une vraie panne</h3><p>Impossible de casser une machine pour former les nouveaux techniciens.</p></li>
+  </ul>
+  <svg class="line-diagram" viewBox="0 0 1728 200" role="img" aria-label="Ligne en série : la presse est en panne, la vision et le CNC en amont sont bloqués, le soudage et la palettisation en aval attendent des pièces">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10z" fill="#808999"/></marker></defs>
+    <g font-family="Barlow, Bahnschrift, sans-serif">
+      <g transform="translate(0 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Vision</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Bloquée</text></g>
+      <g transform="translate(363 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Usinage CNC</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Bloquée</text></g>
+      <g transform="translate(726 30)"><rect width="276" height="120" rx="6" fill="rgb(240 86 91 / .14)" stroke="#f0565b" stroke-width="3"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Presse</text><rect x="23" y="75" width="16" height="16" fill="#f0565b"/><text x="54" y="92" font-size="22" fill="#e9ecef" font-weight="600">En panne</text></g>
+      <g transform="translate(1089 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Soudage</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Attend des pièces</text></g>
+      <g transform="translate(1452 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Palettisation</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Attend des pièces</text></g>
+      <g stroke="#808999" stroke-width="3" marker-end="url(#ar)"><path d="M284 90h68"/><path d="M647 90h68"/><path d="M1010 90h68"/><path d="M1373 90h68"/></g>
+      <text x="0" y="190" font-size="20" fill="#808999">Sens des pièces</text>
+    </g>
+  </svg>
+  <div class="notes">Le problème. Une ligne de production est en série : quand la presse tombe en panne, la vision et le CNC en amont se bloquent, le soudage et la palettisation en aval n'ont plus de pièces. Selon Siemens, les arrêts non planifiés coûtent 11 % du chiffre d'affaires des 500 plus grands industriels. Les outils de maintenance prédictive lèvent des alertes, mais ne disent pas d'où vient la panne, qui doit intervenir, ni comment le faire en sécurité. Et on ne peut pas casser une machine pour former les gens.</div>
+</section>
+
+<!-- 3 ─ Solution -->
+<section class="slide s-solution" data-step="2" aria-label="La solution">
+  <h2 class="headline">RootTwin : toute la ligne en 3D, surveillée par une IA de maintenance.</h2>
+  <ol class="steps">
+    <li><b>Détecter</b><span>l'anomalie, avant l'arrêt</span></li>
+    <li><b>Expliquer</b><span>quels capteurs, quelle panne probable</span></li>
+    <li><b>Diagnostiquer</b><span>la cause racine, sur toute la ligne</span></li>
+    <li><b>Décider</b><span>qui intervient, et quand</span></li>
+    <li><b>Réparer</b><span>guidé pas à pas, consignation comprise</span></li>
+  </ol>
+  <div class="hero">
+    <img class="shot" src="img/hero2_clean.jpg" alt="Vue d'ensemble de la ligne : vision, CNC, presse, cellule de soudage, palettisation, robots mobiles et passerelle">
+    <p>Le jumeau tourne en temps réel : 11 machines, 3 robots mobiles, pièces et opérateurs. Le même modèle de ligne sert à la démo, à l'entraînement de l'IA et au mode jeu.</p>
+  </div>
+  <div class="notes">La solution : RootTwin, un jumeau numérique 3D de toute la ligne, branché sur une chaîne d'IA de maintenance. Cinq étapes : détecter l'anomalie avant l'arrêt, expliquer quels capteurs la déclenchent, trouver la cause racine sur toute la ligne, décider qui intervient et quand, puis guider la réparation pas à pas, consignation comprise. Le même modèle sert à la démo, à l'IA et à la formation.</div>
+</section>
+
+<!-- 4 ─ Alarm to part -->
+<section class="slide s-locate" data-step="2" aria-label="De l'alarme à la pièce">
+  <h2 class="headline">De l'alarme à la pièce fautive, en un clic.</h2>
+  <div class="strip"><img class="shot" src="img/annunciator.jpg" alt="Barre d'état : 1 alarme, 1 nouvelle ; le poste PRS (presse) est allumé en rouge"></div>
+  <p class="strip-cap">L'annonciateur reprend les codes des salles de contrôle (ISA-101, ISA-18.2) : seul l'anormal est en couleur.</p>
+  <div class="big"><img class="shot" src="img/locate.jpg" alt="La presse isolée et éclatée ; le roulement d'entrée PRS-0270 est entouré en rouge"></div>
+  <ol class="callouts">
+    <li><h3>L'alarme s'allume</h3><p>Le poste PRS clignote en rouge tant que personne ne l'a acquittée.</p></li>
+    <li><h3>« Localiser »</h3><p>La caméra vole jusqu'à la presse, l'isole du reste de l'usine et l'éclate pièce par pièce.</p></li>
+    <li><h3>La pièce fautive en rouge</h3><p>Roulement d'entrée PRS-0270, avec ses mesures en direct et la consigne de maintenance.</p></li>
+  </ol>
+  <div class="notes">Ce que voit l'opérateur. En haut, l'annonciateur : comme dans une salle de contrôle, seul ce qui est anormal est en couleur. La presse clignote en rouge. Un clic sur « Localiser » : la caméra vole jusqu'à la presse, l'isole, l'éclate, et le roulement fautif apparaît en rouge avec ses mesures.</div>
+</section>
+
+<!-- 5 ─ Measure, repair, train -->
+<section class="slide s-repair" data-step="2" aria-label="Mesurer, réparer, s'entraîner">
+  <h2 class="headline">Mesurer, réparer en sécurité, et s'entraîner.</h2>
+  <figure class="fig" style="left:96px; top:290px; width:1040px">
+    <img class="shot" src="img/bench.jpg" alt="Banc de réparation : capots et engrenages posés sur le chariot, bac à rebut rouge, caisse de pièces neuves">
+    <figcaption><b>Banc de réparation.</b> Consignation en 4 étapes, puis démontage : les capots vont sur le chariot, la pièce usée à la benne, la neuve sort de la caisse.</figcaption>
+  </figure>
+  <figure class="fig" style="left:1184px; top:290px; width:640px">
+    <img class="shot" src="img/thermal_crop.jpg" alt="Caméra thermique : le roulement apparaît orange, plus chaud que les pièces voisines">
+    <figcaption><b>Diagnostic par la mesure.</b> Caméra thermique, vibromètre, multimètre : le roulement chauffe à 104 °C.</figcaption>
+  </figure>
+  <figure class="fig" style="left:1184px; top:652px; width:640px">
+    <img class="shot" src="img/game_crop.jpg" alt="Mode jeu : ordre de travail WO-0001 issu d'une alerte précoce de l'IA, budget de 1 000 euros">
+    <figcaption><b>Mode jeu.</b> 8 h de poste en 8 min : les alertes précoces de l'IA deviennent des ordres de travail, avec budget et score.</figcaption>
+  </figure>
+  <div class="notes">Ensuite, le technicien mesure : caméra thermique, vibromètre, multimètre. Ici le roulement chauffe à 104 degrés. Le banc de réparation impose la consignation en quatre étapes avant le démontage ; sauter la consignation coûte 500 euros dans le jeu. Et en mode jeu, un poste de 8 heures dure 8 minutes : les alertes précoces de l'IA deviennent des ordres de travail, avec un budget et un score comparé à celui de l'IA.</div>
+</section>
+
+<!-- 6 ─ Agentic AI -->
+<section class="slide s-agents" data-step="3" aria-label="L'IA agentique">
+  <h2 class="headline">Des agents IA qui perçoivent, raisonnent et agissent, sous le contrôle du technicien.</h2>
+  <p class="flow-in">Entrée : <b>capteurs de la ligne</b> (vibration, température, courant, pression) via MQTT</p>
+  <p class="flow-out">Sortie : <b>commandes sur la ligne</b></p>
+  <div class="agents">
+    <div class="agent"><div class="n">Agent 1</div><h3>Détecteur</h3><p class="does">Repère l'anomalie avant l'arrêt et estime la durée de vie restante.</p><p class="how">Isolation Forest, autoencodeur, LSTM et TCN</p></div>
+    <div class="agent"><div class="n">Agent 2</div><h3>Explicateur</h3><p class="does">Dit quels capteurs ont déclenché l'alerte et quelles pannes sont candidates.</p><p class="how">SHAP, signatures de pannes, classifieur TCN</p></div>
+    <div class="agent"><div class="n">Agent 3</div><h3>Diagnostic</h3><p class="does">Trouve la cause racine et sépare la panne de ses conséquences.</p><p class="how">Graphe de propagation, réseau bayésien</p></div>
+    <div class="agent"><div class="n">Agent 4</div><h3>Copilote</h3><p class="does">Donne la procédure de réparation, consignation en premier, avec ses sources.</p><p class="how">LLM Claude et RAG sur 11 manuels ; « pas de source, pas de réponse »</p></div>
+    <div class="agent"><div class="n">Agent 5</div><h3>Planificateur</h3><p class="does">Choisit qui intervient et quand, puis envoie l'ordre sur la ligne.</p><p class="how">Règles, OR-Tools CP-SAT, apprentissage par renforcement (PPO)</p></div>
+  </div>
+  <div class="human">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="20" r="11" fill="none" stroke="#f5c400" stroke-width="4"/><path d="M12 56c2-12 10-18 20-18s18 6 20 18" fill="none" stroke="#f5c400" stroke-width="4" stroke-linecap="round"/></svg>
+    <p>Humain dans la boucle : le technicien voit pourquoi l'IA alerte, valide chaque intervention et applique la consignation. <span>Chaque agent publie un résultat expliqué que le suivant réutilise ; le planificateur agit avec les mêmes commandes que l'opérateur.</span></p>
+  </div>
+  <div class="notes">L'IA. Nous avons construit une chaîne de cinq agents. Le détecteur lit le flux des capteurs et repère l'anomalie avant l'arrêt. L'explicateur dit, avec SHAP, quels capteurs ont déclenché l'alerte. Le diagnostic utilise un graphe de propagation et un réseau bayésien pour trouver la cause racine. Le copilote, un LLM avec RAG sur nos manuels, donne la procédure, consignation d'abord, et refuse de répondre sans source. Le planificateur décide qui intervient et envoie l'ordre, avec les mêmes commandes que l'opérateur. L'humain garde la main à chaque étape.</div>
+</section>
+
+<!-- 7 ─ Measured results -->
+<section class="slide s-results" data-step="3" aria-label="Résultats mesurés">
+  <h2 class="headline">Mesuré sur des données que les modèles n'avaient jamais vues.</h2>
+  <div class="tiles">
+    <div class="tile"><div class="stat num">97<small>%</small></div><p>des pannes bloquantes signalées avant l'arrêt</p></div>
+    <div class="tile"><div class="stat num">29<small>min</small></div><p>d'avance médiane pour planifier l'intervention</p></div>
+    <div class="tile"><div class="stat num">0,98</div><p>fausse alarme par machine et par jour (objectif : 1 au plus)</p></div>
+  </div>
+  <div class="chart" id="chart-vs" style="left:760px; top:320px; width:1064px">
+    <h3>Nos modèles face à une référence simple (%)</h3>
+    <div class="legend"><span><i style="background:var(--series-a)"></i>Notre modèle</span><span><i style="background:var(--series-b)"></i>Référence</span></div>
+  </div>
+  <p class="foot" style="left:760px; top:870px; width:1064px">Aussi validé sur données publiques réelles : <b>roulements CWRU</b>, ROC-AUC 1,00 ; <b>moteurs NASA C-MAPSS</b>, durée de vie restante à 13,5 cycles près (40,5 en prédisant la moyenne) ; <b>copilote</b>, bon manuel 11 fois sur 11.</p>
+  <div class="notes">Les résultats, mesurés sur des jeux de test jamais vus. 97 % des pannes bloquantes sont signalées avant l'arrêt, avec 29 minutes d'avance médiane, et moins d'une fausse alarme par machine et par jour. Le graphe de propagation trouve la bonne cause racine 87 fois sur 100, contre 41 avec un raccourci simple. Et nous avons validé sur des données publiques réelles : roulements CWRU et moteurs d'avion NASA.</div>
+</section>
+
+<!-- 8 ─ Honest benchmark -->
+<section class="slide s-bench" data-step="3" aria-label="Benchmark des stratégies">
+  <h2 class="headline">Nous montrons aussi ce que l'IA ne gagne pas encore.</h2>
+  <div class="chart" id="chart-down" style="left:96px; top:330px; width:1000px">
+    <h3>Arrêt moyen de la ligne par poste de 8 h (minutes)</h3>
+    <p class="source" style="margin-top:6px">100 postes identiques pour chaque stratégie, jamais vus à l'entraînement ; plus bas = mieux</p>
+  </div>
+  <div class="bench-text">
+    <p><b>La maintenance conditionnelle gagne.</b> Déclenchée par les capteurs, elle arrête le moins la ligne : 157 min par poste.</p>
+    <p><b>L'agent PPO ne bat pas encore les règles :</b> +14 % d'arrêt. Le planning OR-Tools prévoit trop d'arrêts préventifs pour une ligne en série.</p>
+    <p><b>Suite :</b> masquage des actions impossibles, plus d'entraînement, et des observations issues du détecteur.</p>
+  </div>
+  <div class="notes">Nous voulons être honnêtes : sur 100 postes de 8 heures, la règle simple conditionnelle reste la meilleure. Notre agent d'apprentissage par renforcement ne la bat pas encore : 14 % d'arrêt en plus. Nous savons pourquoi et ce qu'il faut faire : masquer les actions impossibles, entraîner plus longtemps, et lui donner les sorties du détecteur.</div>
+</section>
+
+<!-- 9 ─ Technical approach -->
+<section class="slide s-tech" data-step="4" aria-label="L'approche technique">
+  <h2 class="headline">Une architecture industrielle standard, lancée en une commande.</h2>
+  <svg class="arch" viewBox="0 0 1728 470" role="img" aria-label="Architecture : terrain, données, intelligence, interfaces">
+    <defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10z" fill="#808999"/></marker></defs>
+    <g font-family="Barlow Semi Condensed, Bahnschrift, sans-serif" font-weight="600" font-size="26" fill="#a0a8b5">
+      <text x="0" y="24">Terrain</text><text x="448" y="24">Données</text><text x="896" y="24">Intelligence</text><text x="1344" y="24">Interfaces</text>
+    </g>
+    <g font-family="Barlow, Bahnschrift, sans-serif">
+      <!-- column 1 -->
+      <rect x="0" y="50" width="384" height="150" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="24" y="92" font-size="27" font-weight="600" fill="#e9ecef">Simulateur de ligne</text>
+      <text x="24" y="128" font-size="20" fill="#a0a8b5">6 machines, stocks, opérateurs, usure</text>
+      <text x="24" y="158" font-size="20" fill="#a0a8b5">11 pannes calibrées sur NASA et CWRU</text>
+      <rect x="0" y="230" width="384" height="110" rx="6" fill="none" stroke="#808999" stroke-dasharray="7 6"/>
+      <text x="24" y="272" font-size="27" font-weight="600" fill="#e9ecef">Machines réelles</text>
+      <text x="24" y="306" font-size="20" fill="#a0a8b5">Demain : OPC UA, MQTT, CSV</text>
+      <!-- column 2 -->
+      <rect x="448" y="50" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="472" y="92" font-size="27" font-weight="600" fill="#e9ecef">Broker MQTT</text><text x="472" y="124" font-size="20" fill="#a0a8b5">Mosquitto</text>
+      <rect x="448" y="170" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="472" y="212" font-size="27" font-weight="600" fill="#e9ecef">Ingestor</text><text x="472" y="244" font-size="20" fill="#a0a8b5">relance les écritures échouées</text>
+      <rect x="448" y="290" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="472" y="332" font-size="27" font-weight="600" fill="#e9ecef">TimescaleDB</text><text x="472" y="364" font-size="20" fill="#a0a8b5">séries temporelles, vues KPI</text>
+      <!-- column 3 -->
+      <rect x="896" y="50" width="384" height="336" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="920" y="92" font-size="27" font-weight="600" fill="#e9ecef">Détecteur temps réel</text>
+      <text x="920" y="124" font-size="20" fill="#a0a8b5">alarmes expliquées, cause racine</text>
+      <line x1="920" y1="148" x2="1256" y2="148" stroke="rgb(255 255 255 / .09)"/>
+      <text x="920" y="188" font-size="27" font-weight="600" fill="#e9ecef">Copilote RAG</text>
+      <text x="920" y="220" font-size="20" fill="#a0a8b5">manuels, citations obligatoires</text>
+      <line x1="920" y1="244" x2="1256" y2="244" stroke="rgb(255 255 255 / .09)"/>
+      <text x="920" y="284" font-size="27" font-weight="600" fill="#e9ecef">Agent de décision</text>
+      <text x="920" y="316" font-size="20" fill="#a0a8b5">environnement Gymnasium, PPO,</text>
+      <text x="920" y="344" font-size="20" fill="#a0a8b5">OR-Tools, suivi MLflow</text>
+      <!-- column 4 -->
+      <rect x="1344" y="50" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="1368" y="92" font-size="27" font-weight="600" fill="#e9ecef">API FastAPI</text><text x="1368" y="124" font-size="20" fill="#a0a8b5">REST, WebSocket, historique</text>
+      <rect x="1344" y="170" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="1368" y="212" font-size="27" font-weight="600" fill="#e9ecef">Jumeau 3D</text><text x="1368" y="244" font-size="20" fill="#a0a8b5">React, Three.js, multijoueur</text>
+      <rect x="1344" y="290" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
+      <text x="1368" y="332" font-size="27" font-weight="600" fill="#e9ecef">Mode Play</text><text x="1368" y="364" font-size="20" fill="#a0a8b5">score face aux stratégies d'IA</text>
+      <!-- flows -->
+      <g stroke="#808999" stroke-width="3" fill="none" marker-end="url(#ar2)">
+        <path d="M388 98h54"/><path d="M836 98h54"/><path d="M1284 98h54"/>
+        <path d="M640 150v14"/><path d="M640 270v14"/>
+      </g>
+      <path d="M1536 392v42H192v-90" stroke="#f5c400" stroke-width="3" fill="none" marker-end="url(#ar2)"/>
+      <text x="420" y="458" font-size="21" fill="#e9ecef">Commandes vers la ligne : 14 commandes typées, les mêmes en simulation et sur machines réelles</text>
+    </g>
+  </svg>
+  <div class="chips">
+    <span><b>Python</b> FastAPI, PyTorch, scikit-learn, SHAP, networkx</span>
+    <span><b>Décision</b> Stable-Baselines3, OR-Tools</span>
+    <span><b>Données</b> Mosquitto, TimescaleDB, MLflow</span>
+    <span><b>Front</b> React, TypeScript, Three.js</span>
+    <span><b>Jeux de données</b> AI4I 2020, NASA C-MAPSS, CWRU : 523 000 mesures</span>
+  </div>
+  <div class="run"><code>docker compose up -d --build</code><span>65 tests back-end et 30 tests front-end automatisés</span></div>
+  <div class="notes">L'approche technique. Une architecture standard de l'industrie : la ligne publie ses capteurs en MQTT, un ingestor les écrit dans TimescaleDB, un détecteur temps réel publie des alarmes expliquées, une API FastAPI les relaie en WebSocket vers le jumeau 3D. Les commandes repartent vers la ligne par le même contrat MQTT : demain, on remplace le simulateur par de vraies machines en OPC UA sans toucher à l'IA. Tout se lance avec une seule commande Docker, et c'est couvert par des tests automatisés.</div>
+</section>
+
+<!-- 10 ─ Impact -->
+<section class="slide s-impact" data-step="5" aria-label="Impact et valeur">
+  <h2 class="headline">Un même produit, trois usages.</h2>
+  <div class="offers">
+    <div class="offer"><h3>Formation<small>Observer et Play</small></h3><p class="who"><b>Pour</b> écoles, centres de formation, nouveaux techniciens</p><p class="gain">S'entraîner aux pannes et à la consignation sans risque, avec un score comparé à l'IA.</p></div>
+    <div class="offer"><h3>Pro<small>Avant d'investir</small></h3><p class="who"><b>Pour</b> usines qui préparent un projet de maintenance prédictive</p><p class="gain">Leur ligne modélisée, leurs scénarios rejoués, les stratégies comparées avant d'acheter.</p></div>
+    <div class="offer"><h3>Entreprise<small>Après le hackathon</small></h3><p class="who"><b>Pour</b> sites industriels</p><p class="gain">Machines réelles connectées, alertes expliquées, cause racine et consignes de réparation ; données gardées sur site.</p></div>
+  </div>
+  <div class="values">
+    <div><b class="num">29 min</b><span>pour planifier l'intervention au lieu de la subir</span></div>
+    <div><b>Diagnostic court</b><span>la cause racine et la pièce sont montrées, pas seulement l'alerte</span></div>
+    <div><b>Sécurité</b><span>la consignation est imposée avant toute intervention</span></div>
+    <div><b>Ouvert</b><span>contrat MQTT standard, pas de dépendance à un fournisseur</span></div>
+  </div>
+  <p class="source price">Tarifs : pilote sur demande ; prix fixés après une étude de marché.</p>
+  <div class="notes">L'impact. Le même produit sert trois publics : la formation, sans risque ; les usines qui veulent chiffrer un projet de maintenance prédictive avant d'investir ; et à terme les sites industriels, avec de vraies machines connectées. La valeur : 29 minutes d'avance pour planifier au lieu de subir, un diagnostic plus court parce que la cause et la pièce sont montrées, la sécurité imposée, et un contrat ouvert sans dépendance à un fournisseur.</div>
+</section>
+
+<!-- 11 ─ Close -->
+<section class="slide s-close" data-step="6" aria-label="Conclusion">
+  <img class="bleed" src="img/hero2_clean.jpg" alt="">
+  <div class="shade"></div>
+  <p class="pitch">RootTwin voit la panne venir, montre d'où elle vient et guide la réparation. Et on peut s'y entraîner avant qu'elle n'arrive.</p>
+  <div class="next">
+    <h3>Prochaines étapes</h3>
+    <ol>
+      <li>Connecter de vraies machines (OPC UA, MQTT) sur un site pilote</li>
+      <li>Lancer un pilote avec un centre de formation</li>
+      <li>Améliorer l'agent de décision et ajouter un modèle supervisé sur AI4I</li>
+    </ol>
+  </div>
+  <p class="thanks">Merci. <span>Vos questions ?</span></p>
+  <div class="notes">Pour conclure : RootTwin voit la panne venir, montre d'où elle vient, guide la réparation, et permet de s'y entraîner. Nos prochaines étapes : connecter de vraies machines sur un site pilote, lancer un pilote avec un centre de formation, et améliorer l'agent de décision. Merci, nous attendons vos questions.</div>
+</section>
+
+</div>
+
+<div id="notes" aria-live="polite"><h4>Notes de l'orateur</h4><div id="notes-body"></div></div>
+<div id="hint"><kbd>←</kbd> <kbd>→</kbd> naviguer, <kbd>F</kbd> plein écran, <kbd>N</kbd> notes</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  const STEPS = ["Problème", "Solution", "IA", "Technique", "Impact"];
+  const TILE = (k) => '<svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="tc' + k + '"><rect width="40" height="40" rx="5"/></clipPath></defs><g clip-path="url(#tc' + k + ')"><rect width="40" height="40" fill="#f5c400"/><path d="M-6 14 14 -6h9L-6 23zM-6 32 32 -6h9L-6 41zM6 46 46 6v9L15 46zM24 46l22-22v9L33 46z" fill="#15181d"/></g></svg>';
+  const deck = document.getElementById("deck");
+  const slides = [...document.querySelectorAll(".slide")];
+  const notes = document.getElementById("notes"), notesBody = document.getElementById("notes-body");
+
+  // rail on every content slide (not on the title)
+  slides.forEach((s, i) => {
+    const step = +s.dataset.step;
+    if (step === 0) return;
+    const rail = document.createElement("nav");
+    rail.className = "rail";
+    rail.setAttribute("aria-label", "Plan de la présentation");
+    rail.innerHTML = `<span class="mark">${TILE(i)}<span>Root<i>Twin</i></span></span><ol>${STEPS.map((t, k) =>
+      `<li class="${k + 1 === step ? "now" : k + 1 < step ? "past" : ""}"${k + 1 === step ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol><span class="page num">${i + 1} / ${slides.length}</span>`;
+    s.prepend(rail);
+  });
+
+  // ---------- charts (SVG, hover tooltips, hidden table view) ----------
+  const tip = document.getElementById("tip");
+  const showTip = (e, html) => { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 14 + "px"; };
+  const hideTip = () => { tip.style.opacity = 0; };
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
+  const fr = (v, d = 0) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  // bar with a 4px rounded data-end, square at the baseline
+  const hbar = (x, y, w, h, r = 4) => w <= r ? `M${x} ${y}h${w}v${h}h${-w}z` : `M${x} ${y}h${w - r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - r)}z`;
+  const vbar = (x, y0, w, h, r = 4) => `M${x} ${y0}v${-(h - r)}a${r} ${r} 0 0 1 ${r} ${-r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - r}z`;
+
+  // 1. grouped horizontal bars: model vs reference
+  {
+    const data = [
+      { cat: "Cause racine trouvée", sub: "graphe de propagation / raccourci simple", a: 87, b: 41.5 },
+      { cat: "Vraie panne citée en premier", sub: "explications SHAP / signature seule", a: 78, b: 41 },
+      { cat: "Épisodes de panne détectés", sub: "Isolation Forest / seuils z-score", a: 97, b: 82 },
+    ];
+    const host = document.getElementById("chart-vs");
+    const W = 1064, labelW = 0, top = 0, groupH = 140, barH = 30, gap = 2, plotW = 900;
+    const svg = el("svg", { width: W, height: data.length * groupH + 30, viewBox: `0 0 ${W} ${data.length * groupH + 30}`, role: "img", "aria-label": "Nos modèles face à une référence simple" }, host);
+    const x = (v) => (v / 100) * plotW;
+    [0, 25, 50, 75, 100].forEach((t) => {
+      el("line", { x1: x(t), x2: x(t), y1: 0, y2: data.length * groupH - 6, stroke: "rgb(255 255 255 / .07)" }, svg);
+      const tx = el("text", { x: x(t), y: data.length * groupH + 20, "font-size": 17, "text-anchor": "middle" }, svg); tx.textContent = t;
+    });
+    data.forEach((d, i) => {
+      const y0 = top + i * groupH;
+      const c = el("text", { x: 0, y: y0 + 24, "font-size": 25, class: "cat" }, svg); c.textContent = d.cat;
+      const s = el("text", { x: 0, y: y0 + 48, "font-size": 18 }, svg); s.textContent = d.sub;
+      [["a", "var(--series-a)", "Notre modèle"], ["b", "var(--series-b)", "Référence"]].forEach(([k, col, name], j) => {
+        const y = y0 + 62 + j * (barH + gap);
+        const g = el("g", { class: "bar" }, svg);
+        el("path", { d: hbar(0, y, x(d[k]), barH), fill: col, class: "mark" }, g);
+        const v = el("text", { x: x(d[k]) + 10, y: y + barH / 2 + 7, "font-size": 21, class: "val" }, g); v.textContent = fr(d[k], d[k] % 1 ? 1 : 0) + " %";
+        const hit = el("rect", { x: 0, y: y - 1, width: W, height: barH + 2, class: "hit" }, g);
+        hit.addEventListener("mousemove", (e) => showTip(e, `<b>${d.cat}</b><br>${name} : ${fr(d[k], d[k] % 1 ? 1 : 0)} %`));
+        hit.addEventListener("mouseleave", hideTip);
+      });
+    });
+    const t = document.createElement("table"); t.className = "table-view";
+    t.innerHTML = "<caption>Nos modèles face à une référence simple (%)</caption><tr><th>Mesure</th><th>Notre modèle</th><th>Référence</th></tr>" + data.map((d) => `<tr><td>${d.cat}</td><td>${d.a}</td><td>${d.b}</td></tr>`).join("");
+    host.appendChild(t);
+  }
+
+  // 2. vertical bars: line downtime per strategy (single series)
+  {
+    const data = [
+      { k: "Corrective", sub: "on répare quand ça casse", v: 159.6 },
+      { k: "Préventive", sub: "seuil d'usure", v: 158.5 },
+      { k: "Conditionnelle", sub: "seuils capteurs", v: 157.0 },
+      { k: "Planning OR-Tools", sub: "créneaux préventifs", v: 181.9 },
+      { k: "Agent PPO", sub: "renforcement", v: 181.7 },
+    ];
+    const host = document.getElementById("chart-down");
+    const W = 1000, H = 470, base = 400, max = 200, colW = W / data.length, bw = 112;
+    const svg = el("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Arrêt moyen de la ligne par stratégie, en minutes" }, host);
+    const y = (v) => (v / max) * 330;
+    [0, 50, 100, 150, 200].forEach((t) => {
+      el("line", { x1: 0, x2: W, y1: base - y(t), y2: base - y(t), stroke: t ? "rgb(255 255 255 / .07)" : "rgb(255 255 255 / .25)" }, svg);
+      const tx = el("text", { x: -12, y: base - y(t) + 6, "font-size": 17, "text-anchor": "end" }, svg); tx.textContent = t;
+    });
+    data.forEach((d, i) => {
+      const cx = i * colW + colW / 2;
+      const g = el("g", { class: "bar" }, svg);
+      el("path", { d: vbar(cx - bw / 2, base, bw, y(d.v)), fill: "var(--series-a)", class: "mark" }, g);
+      const v = el("text", { x: cx, y: base - y(d.v) - 12, "font-size": 23, "text-anchor": "middle", class: "val" }, g); v.textContent = fr(d.v, 1);
+      const c = el("text", { x: cx, y: base + 32, "font-size": 22, "text-anchor": "middle", class: "cat" }, g); c.textContent = d.k;
+      const s = el("text", { x: cx, y: base + 56, "font-size": 17, "text-anchor": "middle" }, g); s.textContent = d.sub;
+      const hit = el("rect", { x: i * colW, y: 0, width: colW, height: base, class: "hit" }, g);
+      hit.addEventListener("mousemove", (e) => showTip(e, `<b>${d.k}</b><br>${fr(d.v, 1)} min d'arrêt par poste`));
+      hit.addEventListener("mouseleave", hideTip);
+    });
+    const t = document.createElement("table"); t.className = "table-view";
+    t.innerHTML = "<caption>Arrêt moyen de la ligne par poste (min)</caption><tr><th>Stratégie</th><th>Minutes</th></tr>" + data.map((d) => `<tr><td>${d.k}</td><td>${d.v}</td></tr>`).join("");
+    host.appendChild(t);
+  }
+
+  // ---------- navigation ----------
+  let cur = 0;
+  const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); deck.style.transform = `translate(-50%, -50%) scale(${s})`; };
+  const go = (i) => {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => { s.classList.toggle("on", k === cur); s.setAttribute("aria-hidden", k === cur ? "false" : "true"); });
+    notesBody.textContent = slides[cur].querySelector(".notes")?.textContent.trim() || "";
+    history.replaceState(null, "", "#" + (cur + 1));
+  };
+  addEventListener("resize", fit);
+  addEventListener("keydown", (e) => {
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); go(cur + 1); }
+    else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); go(cur - 1); }
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(slides.length - 1);
+    else if (e.key.toLowerCase() === "f") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
+    else if (e.key.toLowerCase() === "n") notes.classList.toggle("show");
+  });
+  deck.addEventListener("click", (e) => {
+    if (getSelection().toString()) return;
+    go(cur + (e.clientX > innerWidth / 3 ? 1 : -1));
+  });
+  setTimeout(() => { document.getElementById("hint").style.opacity = 0; }, 5000);
+  fit();
+  go((parseInt(location.hash.slice(1), 10) || 1) - 1);
+})();
+</script>
+</body>
+</html>

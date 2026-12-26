@@ -1,0 +1,52 @@
+[
+ {
+  "id": "intro",
+  "say": "Route Touine. Le jumeau numérique 3D d'une ligne de production, avec une IA de maintenance.",
+  "cap": "RootTwin : le jumeau numérique 3D d'une ligne de production, avec une IA de maintenance."
+ },
+ {
+  "id": "line",
+  "say": "Toute la ligne tourne en temps réel : vision, usinage, presse, soudage robotisé, palettisation, et trois robots mobiles. Chaque machine publie ses capteurs.",
+  "cap": "Toute la ligne tourne en temps réel : vision, usinage, presse, soudage robotisé, palettisation et 3 robots mobiles. Chaque machine publie ses capteurs."
+ },
+ {
+  "id": "alarm",
+  "say": "Simulons une usure du roulement d'entrée de la presse. L'alarme s'allume aussitôt : seule l'anomalie apparaît en couleur.",
+  "cap": "Simulons une usure du roulement d'entrée de la presse. L'alarme s'allume aussitôt : seule l'anomalie apparaît en couleur."
+ },
+ {
+  "id": "locate",
+  "say": "Un seul clic : la caméra isole la presse, l'éclate pièce par pièce, et montre le roulement fautif en rouge.",
+  "cap": "Un seul clic : la caméra isole la presse, l'éclate pièce par pièce et montre le roulement fautif en rouge."
+ },
+ {
+  "id": "measure",
+  "say": "Le technicien confirme par la mesure : à la caméra thermique, le roulement chauffe à cent quatre degrés. Et le copilote répond à partir des manuels de réparation, en citant ses sources.",
+  "cap": "Le technicien confirme par la mesure : le roulement chauffe à 104 °C. Le copilote répond à partir des manuels de réparation, en citant ses sources."
+ },
+ {
+  "id": "loto",
+  "say": "Avant d'intervenir, la consignation est obligatoire : arrêt de la machine, cadenas, purge des énergies, vérification de l'énergie zéro.",
+  "cap": "Avant d'intervenir, la consignation est obligatoire : arrêt, cadenas, purge des énergies, vérification de l'énergie zéro."
+ },
+ {
+  "id": "bench",
+  "say": "Le banc guide le démontage. Les capots vont sur le chariot, la pièce usée à la benne, la neuve sort de la caisse. On remonte dans l'ordre, puis on teste.",
+  "cap": "Le banc guide le démontage : capots sur le chariot, pièce usée à la benne, pièce neuve sortie de la caisse. On remonte dans l'ordre, puis on teste."
+ },
+ {
+  "id": "game",
+  "say": "En mode jeu, un poste de huit heures dure huit minutes. Les alertes précoces de l'IA deviennent des ordres de travail, avec un budget et un score.",
+  "cap": "Mode jeu : un poste de 8 h dure 8 min. Les alertes précoces de l'IA deviennent des ordres de travail, avec budget et score."
+ },
+ {
+  "id": "results",
+  "say": "Sur des données jamais vues, quatre-vingt-dix-sept pour cent des pannes bloquantes sont signalées avant l'arrêt, avec vingt-neuf minutes d'avance en médiane, et moins d'une fausse alarme par machine et par jour.",
+  "cap": "Sur des données jamais vues : 97 % des pannes bloquantes signalées avant l'arrêt, 29 min d'avance médiane, moins d'une fausse alarme par machine et par jour."
+ },
+ {
+  "id": "outro",
+  "say": "Route Touine : voir la panne venir, la comprendre, et la réparer en sécurité. Merci.",
+  "cap": "RootTwin : voir la panne venir, la comprendre, la réparer en sécurité. Merci."
+ }
+]

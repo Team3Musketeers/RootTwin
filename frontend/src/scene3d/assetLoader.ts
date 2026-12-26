@@ -1,25 +1,13 @@
 // Real 3D asset pipeline: glTF / glb loading (Meshopt-compressed files supported) with automatic normalisation -
 // scaled to a real-world height, centred, standing on the floor (y = 0), shadows on, PBR materials kept and tuned
 // for the hall's HDRI. Missing files are skipped (assets are fetched with scripts/fetch_polyhaven.py).
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { counted } from "./startup";
+import { shipped } from "../web";
 
-const exists = new Map<string, Promise<boolean>>();
-/** HEAD-check once per url so a missing optional asset never breaks the scene: undefined until the answer is there. */
-export function useAsset(url: string | null) {
-  const [ok, setOk] = useState<boolean | undefined>(url ? undefined : false);
-  useEffect(() => {
-    if (!url) { setOk(false); return; }
-    if (!exists.has(url)) exists.set(url, counted(fetch(url, { method: "HEAD" }).then((r) => r.ok && !r.headers.get("content-type")?.includes("text/html")).catch(() => false)));
-    let live = true;
-    exists.get(url)!.then((v) => live && setOk(v));
-    return () => { live = false; };
-  }, [url]);
-  return ok;
-}
-export const useAssetAvailable = (url: string) => useAsset(url) ?? false;
+/** An optional file that is not part of this build must never break the scene, and must not cost a request either. */
+export const useAsset = (url: string | null) => !!url && shipped(url);
 
 /** Load a glTF and return a normalised clone: height `height` m (or uniform `scale`), centred in x/z, base at y = 0. */
 export function useNormalizedModel(url: string, opts: { height?: number; scale?: number }) {

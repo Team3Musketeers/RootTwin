@@ -8,7 +8,7 @@ import { Suspense, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { useAssetAvailable } from "./assetLoader";
+import { useAsset } from "./assetLoader";
 import { asset } from "../web";
 
 /** Tapered limb segment hanging down from its joint (length L, radius r0 at the joint -> r1 at the end). */
@@ -200,6 +200,6 @@ function WorkerGlbModel({ hat, pose }: { hat: string; pose: { current: Pose } })
 
 /** Real worker.glb when it is present, else the procedural articulated technician. */
 export function WorkerBody({ hat, pose }: { hat: string; pose: { current: Pose } }) {
-  const glb = useAssetAvailable(asset("models/worker.glb"));
+  const glb = useAsset(asset("models/worker.glb"));
   return glb ? <Suspense fallback={<Humanoid hat={hat} pose={pose} />}><WorkerGlbModel hat={hat} pose={pose} /></Suspense> : <Humanoid hat={hat} pose={pose} />;
 }

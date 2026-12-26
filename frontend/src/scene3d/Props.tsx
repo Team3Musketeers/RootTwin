@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo } from "react";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { ST } from "../twin/layout";
-import { useAssetAvailable } from "./assetLoader";
+import { useAsset } from "./assetLoader";
 import { useView } from "./context";
 import { mergeTextured, staticInstances, trs } from "./merge";
 import { asset } from "../web";
@@ -50,7 +50,7 @@ function Kind({ id, at }: { id: string; at: P[] }) {
   return <>{meshes.map((m, i) => <primitive key={i} object={m} />)}</>;
 }
 function Available(k: { id: string; at: P[] }) {
-  return useAssetAvailable(ph(k.id)) ? <Suspense fallback={null}><Kind {...k} /></Suspense> : null;
+  return useAsset(ph(k.id)) ? <Suspense fallback={null}><Kind {...k} /></Suspense> : null;
 }
 
 export function Props() {

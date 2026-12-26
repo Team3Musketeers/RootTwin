@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import type { MatName } from "../twin/types";
 import { counted } from "./startup";
-import { asset } from "../web";
+import { asset, shipped } from "../web";
 
 // ------------------------------------------------------------------ procedural canvas textures
 function canvasTex(size: number, draw: (c: CanvasRenderingContext2D, s: number) => void, repeat = 1, color = false) {
@@ -178,8 +178,7 @@ const realCache = new Map<string, Promise<THREE.Texture | null>>();
 /** Load /textures/<set>/<map>.jpg once; resolves null when the asset was not downloaded. */
 export function realTexture(set: string, map: string, repeat = 1, color = false): Promise<THREE.Texture | null> {
   const url = asset(`textures/${set}/${map}.jpg`);
-  if (!realCache.has(url)) realCache.set(url, counted(fetch(url, { method: "HEAD" })
-    .then((r) => (r.ok && !r.headers.get("content-type")?.includes("text/html") ? loader.loadAsync(url) : null))
+  if (!realCache.has(url)) realCache.set(url, counted((shipped(url) ? loader.loadAsync(url) : Promise.resolve(null))
     .then((t) => { if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; } return t; })
     .catch(() => null)));
   return realCache.get(url)!.then((t) => { if (t && t.repeat.x !== repeat) { t = t.clone(); t.repeat.set(repeat, repeat); t.needsUpdate = true; } return t; });

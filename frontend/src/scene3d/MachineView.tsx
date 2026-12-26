@@ -204,7 +204,7 @@ export function MachineView({ def, children, groupRef, exteriorOnly }: { def: Ma
     explodeRef.current += (target - explodeRef.current) * Math.min(1, dt * 4);     // smooth, frame-rate independent
     if (Math.abs(target - explodeRef.current) < 0.002) explodeRef.current = target;  // settled: the parts merge again
   });
-  const known = model !== undefined && robots !== undefined && amr !== undefined;       // which files exist is still being checked
+  const known = model !== undefined;                    // the list of models is still being read
   const p = { def, explodeRef };
   return (
     <group ref={(g) => { (group as { current: THREE.Group | null }).current = g; groupRef?.(g); }}

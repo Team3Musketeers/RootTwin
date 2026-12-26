@@ -1,0 +1,151 @@
+{
+  "$schema": "../schema/plant.schema.json",
+  "schema": "roottwin/plant@1",
+  "id": "roottwin-line",
+  "name": "RootTwin demo line",
+  "sector": "Car parts",
+  "illustrative": true,
+  "about": "The five main stations of the 3D factory: machine, form, weld, carry, palletise.",
+  "product": "part",
+  "money": { "currency": "EUR", "marginPerUnit": 190, "labourPerHour": 55, "callOut": 180 },
+  "calendar": {
+    "startsAt": "06:00",
+    "shifts": [
+      { "name": "Morning", "from": "06:00", "to": "14:00" },
+      { "name": "Afternoon", "from": "14:00", "to": "22:00" },
+      { "name": "Night", "from": "22:00", "to": "06:00" }
+    ],
+    "stops": [
+      { "name": "Break", "at": "10:00", "minutes": 20 },
+      { "name": "Changeover", "at": "14:00", "minutes": 60 },
+      { "name": "Break", "at": "18:00", "minutes": 20 },
+      { "name": "Night service", "at": "02:00", "minutes": 120 }
+    ]
+  },
+  "stations": [
+    {
+      "id": "CNC",
+      "name": "CNC machining centre",
+      "does": "Mills the part to size",
+      "cycleSec": 57,
+      "buffer": 12,
+      "machine": "mill",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Spindle motor", "kW": 15, "rpm": 2900 },
+        { "id": "belt", "type": "belt", "name": "Spindle belt drive" },
+        { "id": "bearing", "type": "bearing", "name": "Spindle bearing", "bearing": "6310" },
+        { "id": "screw", "type": "screw", "name": "Z axis ball screw" },
+        { "id": "filter", "type": "filter", "name": "Coolant filter" }
+      ]
+    },
+    {
+      "id": "PRS",
+      "name": "Gearbox press",
+      "does": "Forms the part",
+      "cycleSec": 57,
+      "buffer": 10,
+      "machine": "press",
+      "backup": { "name": "Subcontractor", "rate": 0.5, "costPerUnit": 60 },
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Main motor", "kW": 30, "rpm": 1480 },
+        { "id": "coupling", "type": "coupling", "name": "Jaw coupling" },
+        { "id": "gearbox", "type": "gearbox", "name": "Helical gearbox", "ratio": 2.57, "teeth": [14, 36] },
+        { "id": "bearing", "type": "bearing", "name": "Input bearing", "bearing": "6310" },
+        { "id": "cylinder", "type": "cylinder", "name": "Press cylinder", "bore": 200, "stroke": 620 }
+      ]
+    },
+    {
+      "id": "WLD",
+      "name": "Welding cell",
+      "does": "Welds the bracket",
+      "cycleSec": 57,
+      "buffer": 10,
+      "machine": "robot",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Axis 2 servo motor", "kW": 5.5, "rpm": 3000 },
+        { "id": "gearbox", "type": "gearbox", "name": "Axis 2 gearbox", "ratio": 121, "teeth": [17, 60] },
+        { "id": "clamp", "type": "cylinder", "name": "Fixture clamp", "bore": 63, "stroke": 80 },
+        { "id": "valve", "type": "valve", "name": "Clamp valve" }
+      ]
+    },
+    {
+      "id": "CNV",
+      "name": "Main conveyor",
+      "does": "Carries parts to the end of line",
+      "cycleSec": 57,
+      "buffer": 14,
+      "machine": "conveyor",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Drive motor", "kW": 1.5, "rpm": 1450 },
+        { "id": "belt", "type": "belt", "name": "V-belt drive" },
+        { "id": "bearing", "type": "bearing", "name": "Drum bearing", "bearing": "6206" },
+        { "id": "shaft", "type": "shaft", "name": "Drum shaft" }
+      ]
+    },
+    {
+      "id": "PAL",
+      "name": "Palletiser",
+      "does": "Stacks and wraps the parts",
+      "cycleSec": 57,
+      "buffer": 0,
+      "machine": "packer",
+      "backup": { "name": "Stack by hand", "rate": 0.6, "costPerUnit": 12 },
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Lift motor", "kW": 4, "rpm": 1450 },
+        { "id": "coupling", "type": "coupling", "name": "Lift coupling" },
+        { "id": "pump", "type": "pump", "name": "Vacuum pump", "vanes": 6 },
+        { "id": "seal", "type": "seal", "name": "Pump shaft seal" }
+      ]
+    }
+  ],
+  "signals": [
+    { "tag": "CNC_BEARING_VIBRATION", "on": "CNC.bearing", "measures": "vibration", "unit": "mm/s", "normal": 1.6 },
+    { "tag": "CNC_BEARING_TEMPERATURE", "on": "CNC.bearing", "measures": "temperature", "unit": "°C", "normal": 41 },
+    { "tag": "CNC_MOTOR_CURRENT", "on": "CNC.motor", "measures": "current", "unit": "A", "normal": 24 },
+    { "tag": "CNC_FILTER_PRESSURE", "on": "CNC.filter", "measures": "pressure", "unit": "bar", "normal": 0.6 },
+    { "tag": "CNC_CYCLE", "on": "CNC", "measures": "cycle", "unit": "s", "normal": 57 },
+    { "tag": "PRS_BEARING_VIBRATION", "on": "PRS.bearing", "measures": "vibration", "unit": "mm/s", "normal": 2.2 },
+    { "tag": "PRS_BEARING_TEMPERATURE", "on": "PRS.bearing", "measures": "temperature", "unit": "°C", "normal": 52 },
+    { "tag": "PRS_GEARBOX_VIBRATION", "on": "PRS.gearbox", "measures": "vibration", "unit": "mm/s", "normal": 2.8 },
+    { "tag": "PRS_GEARBOX_PARTICLES", "on": "PRS.gearbox", "measures": "particles", "unit": "ppm", "normal": 40 },
+    { "tag": "PRS_MOTOR_CURRENT", "on": "PRS.motor", "measures": "current", "unit": "A", "normal": 38 },
+    { "tag": "PRS_MOTOR_TEMPERATURE", "on": "PRS.motor", "measures": "temperature", "unit": "°C", "normal": 64 },
+    { "tag": "PRS_CYLINDER_PRESSURE", "on": "PRS.cylinder", "measures": "pressure", "unit": "bar", "normal": 180 },
+    { "tag": "PRS_CYCLE", "on": "PRS", "measures": "cycle", "unit": "s", "normal": 57 },
+    { "tag": "WLD_MOTOR_CURRENT", "on": "WLD.motor", "measures": "current", "unit": "A", "normal": 6.5 },
+    { "tag": "WLD_MOTOR_TEMPERATURE", "on": "WLD.motor", "measures": "temperature", "unit": "°C", "normal": 58 },
+    { "tag": "WLD_GEARBOX_VIBRATION", "on": "WLD.gearbox", "measures": "vibration", "unit": "mm/s", "normal": 1.1 },
+    { "tag": "WLD_CYCLE", "on": "WLD", "measures": "cycle", "unit": "s", "normal": 57 },
+    { "tag": "CNV_MOTOR_CURRENT", "on": "CNV.motor", "measures": "current", "unit": "A", "normal": 3.2 },
+    { "tag": "CNV_CYCLE", "on": "CNV", "measures": "cycle", "unit": "s", "normal": 57 },
+    { "tag": "PAL_PUMP_FLOW", "on": "PAL.pump", "measures": "flow", "unit": "m3/h", "normal": 40 },
+    { "tag": "PAL_PUMP_VIBRATION", "on": "PAL.pump", "measures": "vibration", "unit": "mm/s", "normal": 1.4 },
+    { "tag": "PAL_MOTOR_CURRENT", "on": "PAL.motor", "measures": "current", "unit": "A", "normal": 9 },
+    { "tag": "PAL_CYCLE", "on": "PAL", "measures": "cycle", "unit": "s", "normal": 57 }
+  ],
+  "crew": [
+    { "id": "amal", "name": "Amal", "skills": ["mechanical"], "shift": "Morning", "authorised": true },
+    { "id": "noor", "name": "Noor", "skills": ["electrical"], "shift": "Morning", "authorised": true },
+    { "id": "sacha", "name": "Sacha", "skills": ["mechanical", "electrical"], "shift": "Afternoon", "authorised": true },
+    { "id": "yanis", "name": "Yanis", "skills": ["mechanical"], "shift": "Night", "authorised": true }
+  ],
+  "spares": [
+    { "part": "bearing", "stock": 0, "price": 95, "leadHours": 20, "expressHours": 7, "expressFee": 260 },
+    { "part": "motor", "stock": 0, "price": 1900, "leadHours": 30, "expressHours": 10, "expressFee": 600 },
+    { "part": "gearbox", "stock": 0, "price": 4200, "leadHours": 40, "expressHours": 16, "expressFee": 1200 },
+    { "part": "coupling", "stock": 1, "price": 120, "leadHours": 18, "expressHours": 6, "expressFee": 180 },
+    { "part": "belt", "stock": 2, "price": 45, "leadHours": 12, "expressHours": 4, "expressFee": 90 },
+    { "part": "cylinder", "stock": 0, "price": 780, "leadHours": 26, "expressHours": 9, "expressFee": 350 },
+    { "part": "valve", "stock": 1, "price": 210, "leadHours": 20, "expressHours": 6, "expressFee": 150 },
+    { "part": "filter", "stock": 3, "price": 60, "leadHours": 10, "expressHours": 4, "expressFee": 70 },
+    { "part": "pump", "stock": 0, "price": 1350, "leadHours": 28, "expressHours": 10, "expressFee": 450 },
+    { "part": "seal", "stock": 1, "price": 85, "leadHours": 16, "expressHours": 6, "expressFee": 140 },
+    { "part": "screw", "stock": 0, "price": 1600, "leadHours": 36, "expressHours": 14, "expressFee": 700 },
+    { "part": "shaft", "stock": 0, "price": 340, "leadHours": 24, "expressHours": 10, "expressFee": 300 }
+  ],
+  "orders": [
+    { "id": "A-118", "customer": "Car maker North", "units": 1080, "dueHour": 21, "latePerHour": 2500 },
+    { "id": "A-119", "customer": "Truck maker", "units": 1080, "dueHour": 42, "latePerHour": 1800 },
+    { "id": "A-120", "customer": "Car maker North", "units": 1080, "dueHour": 63, "latePerHour": 2500 }
+  ]
+}

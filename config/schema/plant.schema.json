@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://roottwin.local/schema/plant.schema.json",
+  "title": "RootTwin plant pack",
+  "description": "One company line in one file: stations, the standard components inside them, the signals, people, spares and orders. The engine, the agents, the 3D view and the game read nothing else.",
+  "type": "object",
+  "required": ["schema", "id", "name", "sector", "illustrative", "product", "money", "calendar", "stations", "signals", "crew", "spares", "orders"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": { "const": "roottwin/plant@1" },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "type": "string", "minLength": 1 },
+    "sector": { "type": "string", "minLength": 1 },
+    "about": { "type": "string" },
+    "illustrative": { "type": "boolean", "description": "true = invented values for a demonstration, false = values given by the company" },
+    "product": { "type": "string", "description": "what one unit on the line is, in the singular", "minLength": 1 },
+    "money": {
+      "type": "object", "additionalProperties": false, "required": ["currency", "marginPerUnit", "labourPerHour"],
+      "properties": {
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "marginPerUnit": { "type": "number", "minimum": 0, "description": "money lost when one unit is not made" },
+        "labourPerHour": { "type": "number", "minimum": 0 },
+        "callOut": { "type": "number", "minimum": 0, "description": "fixed cost of calling somebody in outside the shift" }
+      }
+    },
+    "calendar": {
+      "type": "object", "additionalProperties": false, "required": ["startsAt", "shifts", "stops"],
+      "properties": {
+        "startsAt": { "$ref": "#/$defs/clock" },
+        "shifts": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["name", "from", "to"],
+          "properties": { "name": { "type": "string" }, "from": { "$ref": "#/$defs/clock" }, "to": { "$ref": "#/$defs/clock" } } } },
+        "stops": { "type": "array", "description": "planned stops, the same every day: maintenance there costs no production", "items": { "type": "object", "additionalProperties": false, "required": ["name", "at", "minutes"],
+          "properties": { "name": { "type": "string" }, "at": { "$ref": "#/$defs/clock" }, "minutes": { "type": "number", "minimum": 1, "maximum": 720 } } } }
+      }
+    },
+    "stations": {
+      "type": "array", "minItems": 1, "maxItems": 12, "description": "in the order the product passes them",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "name", "cycleSec", "buffer", "machine", "drive"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1 },
+          "does": { "type": "string" },
+          "cycleSec": { "type": "number", "exclusiveMinimum": 0, "description": "seconds per unit at nominal speed" },
+          "buffer": { "type": "number", "minimum": 0, "description": "units that can wait after this station" },
+          "machine": { "enum": ["press", "mill", "carousel", "conveyor", "tank", "pumpset", "robot", "packer"], "description": "outline drawn around the components" },
+          "units": { "type": "integer", "minimum": 1, "maximum": 4, "description": "identical machines installed side by side" },
+          "need": { "type": "integer", "minimum": 1, "maximum": 4, "description": "how many of them must run for nominal output" },
+          "backup": { "type": "object", "additionalProperties": false, "required": ["name", "rate", "costPerUnit"], "description": "another way to do this step while the machine is stopped",
+            "properties": { "name": { "type": "string" }, "rate": { "type": "number", "minimum": 0, "maximum": 1 }, "costPerUnit": { "type": "number", "minimum": 0 } } },
+          "drive": {
+            "type": "array", "minItems": 1, "description": "components from the drive side to the working side",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "type"],
+              "properties": {
+                "id": { "$ref": "#/$defs/id" },
+                "type": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw"] },
+                "name": { "type": "string" },
+                "kW": { "type": "number", "exclusiveMinimum": 0 },
+                "rpm": { "type": "number", "exclusiveMinimum": 0 },
+                "ratio": { "type": "number", "exclusiveMinimum": 0 },
+                "teeth": { "type": "array", "minItems": 2, "items": { "type": "integer", "minimum": 8, "maximum": 200 } },
+                "bearing": { "type": "string", "description": "ISO 15 designation, for example 6310" },
+                "vanes": { "type": "integer", "minimum": 3, "maximum": 12 },
+                "bore": { "type": "number", "exclusiveMinimum": 0, "description": "mm" },
+                "stroke": { "type": "number", "exclusiveMinimum": 0, "description": "mm" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "signals": {
+      "type": "array", "description": "what is measured today. A component without a signal still works: see fallbacks in the architecture document",
+      "items": { "type": "object", "additionalProperties": false, "required": ["tag", "on", "measures"],
+        "properties": {
+          "tag": { "type": "string", "minLength": 1, "description": "name in the PLC, SCADA or historian" },
+          "on": { "type": "string", "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)?$", "description": "STATION.component, or STATION for a value of the whole machine" },
+          "measures": { "enum": ["vibration", "temperature", "current", "cycle", "pressure", "flow", "particles"] },
+          "unit": { "type": "string" },
+          "normal": { "type": "number", "description": "usual value at nominal speed. Learned from the data when left out" },
+          "scale": { "type": "number", "description": "engineering value = raw * scale + offset" },
+          "offset": { "type": "number" }
+        } }
+    },
+    "crew": {
+      "type": "array", "minItems": 1,
+      "items": { "type": "object", "additionalProperties": false, "required": ["id", "name", "skills", "shift", "authorised"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "name": { "type": "string" },
+          "skills": { "type": "array", "minItems": 1, "items": { "enum": ["mechanical", "electrical"] } },
+          "shift": { "type": "string", "description": "name of one of the shifts" },
+          "authorised": { "type": "boolean", "description": "trained and authorised to lock machines out" }
+        } }
+    },
+    "spares": {
+      "type": "array", "description": "a spare fits every component of its type, unless `fits` names one",
+      "items": { "type": "object", "additionalProperties": false, "required": ["part", "stock", "price", "leadHours"],
+        "properties": {
+          "part": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw"] },
+          "stock": { "type": "integer", "minimum": 0 }, "price": { "type": "number", "minimum": 0 },
+          "leadHours": { "type": "number", "minimum": 0 }, "expressHours": { "type": "number", "minimum": 0 }, "expressFee": { "type": "number", "minimum": 0 }
+        } }
+    },
+    "orders": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": false, "required": ["id", "customer", "units", "dueHour"],
+        "properties": {
+          "id": { "type": "string" }, "customer": { "type": "string" }, "units": { "type": "number", "exclusiveMinimum": 0 },
+          "dueHour": { "type": "number", "exclusiveMinimum": 0, "description": "hours after the start" }, "latePerHour": { "type": "number", "minimum": 0 }
+        } }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,24}$" },
+    "clock": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+  }
+}

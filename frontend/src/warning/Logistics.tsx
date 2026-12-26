@@ -4,6 +4,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useNormalizedModel } from "../scene3d/assetLoader";
 import { guard, lanes, pallet, roller } from "./lineGeometry";
+import { asset } from "../web";
 
 const steel="#687886", graphite="#24323a", yellow="#efb320", orange="#db641b";
 const timber="#b88a59", ivory="#d6d6c7";
@@ -98,7 +99,7 @@ const props=[
   ...[-16,0,16].map(x=>prop("korean_fire_extinguisher_01",[x+.38,.04,-4.8],.62))
 ];
 function Asset({item}:{item:ReturnType<typeof prop>}){
-  const obj=useNormalizedModel("/models/polyhaven/"+item.id+"/"+item.id+".gltf",{height:item.height});
+  const obj=useNormalizedModel(asset("models/polyhaven/")+item.id+"/"+item.id+".gltf",{height:item.height});
   return <primitive object={obj} position={item.position} rotation-y={item.rotation}/>;
 }
 

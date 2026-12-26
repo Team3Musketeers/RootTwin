@@ -3,7 +3,7 @@
 // (the faulty part reads abnormal, its neighbours a little raised, the rest nominal) with small deterministic noise,
 // so the technician has to measure and compare instead of being shown the red part.
 import { MACHINE, machineOfPart, partById } from "./registry";
-import type { Fault, Part } from "./types";
+import type { Fault, MachineRuntime, Part } from "./types";
 import type { TwinSim } from "./sim";
 
 export type Tool = "pen" | "meter" | "thermal";
@@ -49,6 +49,11 @@ function machineFaults(sim: TwinSim, partId: string): Fault[] {
   return m ? sim.faults.filter((f) => f.machineId === m.id) : [];
 }
 
+/** What the part's own temperature sensor says, so its card and the thermal camera agree on a hot part; -Infinity without one. */
+function ownSensor(rt: MachineRuntime, part: Part): number {
+  const own = part.telemetry && Object.entries(part.telemetry(rt)).find(([k]) => /^(temperature|(winding|bearing|heatsink) temp)$/.test(k));
+  return own ? parseFloat(own[1]) : -Infinity;
+}
 /** Surface temperature of a part in °C. */
 export function partTemp(sim: TwinSim, part: Part): number {
   const m = machineOfPart(part.id);
@@ -61,7 +66,7 @@ export function partTemp(sim: TwinSim, part: Part): number {
     const sev = f.severity === "critical" ? 1 : 0.6;
     if (/FAN/.test(f.code)) { t += f.partId === part.id ? -5 : 11 * sev; continue; }   // dead fan: cold fan, warm cabinet
     const heat = HEAT.test(f.code);
-    if (f.partId === part.id) t += (heat ? 50 : 10) * sev;
+    if (f.partId === part.id) t = Math.max(t + (heat ? 50 : 10) * sev, ownSensor(rt, part));
     else t += (heat ? 20 : 4) * sev * near(f.partId, part.id);
   }
   return t;

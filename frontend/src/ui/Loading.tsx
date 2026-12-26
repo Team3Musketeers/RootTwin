@@ -1,8 +1,10 @@
 // Loading screen while the factory's models, textures and lighting stream in (drei useProgress), shown as a line
-// start-up checklist: each group of files ticks off when the loader moves past it, then the view fades in.
+// start-up checklist: each group of files ticks off when the loader moves past it, then the shaders are built (startup.ts)
+// and the view fades in.
 // Later lazy loads only show a small corner pill.
 import { useProgress } from "@react-three/drei";
 import { useEffect, useRef, useState } from "react";
+import { usePhase } from "../scene3d/startup";
 
 const base = (s: string) => decodeURIComponent(s.split(/[?#]/)[0].split("/").pop() ?? s);
 
@@ -12,6 +14,7 @@ const STEPS: { id: string; label: string; test: (url: string) => boolean }[] = [
   { id: "robots", label: "Robots and AGV fleet", test: (u) => /models\/(robots|amr)\//.test(u) },
   { id: "machines", label: "Machines and stations", test: (u) => /\.(glb|gltf|stl|bin)$/i.test(u) },
   { id: "light", label: "Lighting", test: (u) => /\.(hdr|exr)$/i.test(u) },
+  { id: "view", label: "Preparing the view", test: () => false },          // not a file: the last step, until the first frame
 ];
 const stepOf = (url: string) => STEPS.find((s) => s.test(url))?.id;
 
@@ -24,7 +27,7 @@ function Mark({ state }: { state: "done" | "now" | "todo" }) {
 }
 
 export function Loading() {
-  const { active, progress, item, loaded, total } = useProgress();
+  const { active, progress, item, loaded, total } = useProgress(), ready = usePhase() === "ready";
   const [phase, setPhase] = useState<"show" | "fade" | "gone">("show");
   const [t0] = useState(() => performance.now());
   const [, tick] = useState(0);
@@ -34,9 +37,9 @@ export function Loading() {
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 400); return () => clearInterval(t); }, []);
   const settled = !active && (progress >= 100 || performance.now() - t0 > 1800);
   useEffect(() => {
-    if (phase === "show" && (settled || performance.now() - t0 > 30000)) { const t = setTimeout(() => setPhase("fade"), 300); return () => clearTimeout(t); }
+    if (phase === "show" && (ready || performance.now() - t0 > 60000)) { const t = setTimeout(() => setPhase("fade"), 100); return () => clearTimeout(t); }
     if (phase === "fade") { const t = setTimeout(() => setPhase("gone"), 650); return () => clearTimeout(t); }
-  }, [phase, settled, t0]);
+  }, [phase, ready, t0]);
   if (phase === "gone") {
     return active ? (
       <div className="glass rt-drop pointer-events-none absolute bottom-16 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 px-2.5 py-1 text-cap text-hmi-muted">
@@ -45,6 +48,7 @@ export function Loading() {
   }
   const done = settled || progress >= 100;
   const state = (id: string): "done" | "now" | "todo" => {
+    if (id === "view") return ready ? "done" : done ? "now" : "todo";
     if (done) return "done";
     const i = seen.current.indexOf(id), last = seen.current.length - 1;
     return i < 0 ? "todo" : i < last ? "done" : "now";
@@ -71,7 +75,7 @@ export function Loading() {
               <li key={st.id} className="flex items-center gap-2.5">
                 <Mark state={k} />
                 <span className={`cond text-body ${k === "todo" ? "text-hmi-dim" : "text-hmi-text"}`}>{st.label}</span>
-                {k === "now" && <span className="ml-auto truncate pl-3 text-cap text-hmi-dim">{base(item)}</span>}
+                {k === "now" && st.id !== "view" && <span className="ml-auto truncate pl-3 text-cap text-hmi-dim">{base(item)}</span>}
               </li>);
           })}
         </ul>

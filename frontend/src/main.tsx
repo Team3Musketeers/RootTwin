@@ -1,13 +1,12 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
 import "./index.css";
-import { lazy, Suspense } from "react";
 
-const warning = new URLSearchParams(location.search).has("warning");
-const demo = new URLSearchParams(location.search).has("demo");
-const Demo = warning ? lazy(() => import("./warning/Warning")) : lazy(() => import("./futures/Futures"));
+const page = new URLSearchParams(location.search), warning = page.has("warning"), demo = page.has("demo"), ops = page.has("ops");
+// one page per visit: the code of the others is never loaded
+const Page = lazy(() => (warning ? import("./warning/Warning") : demo ? import("./futures/Futures") : ops ? import("./ops/Ops") : import("./App")));
 
-createRoot(document.getElementById("root")!).render(<StrictMode>{demo || warning
-  ? <Suspense fallback={<div className="p-6">Loading factory…</div>}><Demo /></Suspense>
-  : <App />}</StrictMode>);
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <Suspense fallback={warning || demo ? <div className="p-6">Loading factory…</div> : null}><Page /></Suspense>
+  </StrictMode>);

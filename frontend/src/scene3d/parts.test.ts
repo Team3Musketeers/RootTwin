@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import * as P from "./parts";
+
+/** Volume (> 0 when the faces look outward), share of faces that agree with their normals, triangles. */
+function look(g: THREE.BufferGeometry) {
+  const p = g.attributes.position, n = g.attributes.normal, i = g.index!, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3(), f = new THREE.Vector3();
+  let volume = 0, agree = 0, faces = 0;
+  for (let k = 0; k < i.count; k += 3) {
+    const [x, y, z] = [i.getX(k), i.getX(k + 1), i.getX(k + 2)];
+    a.fromBufferAttribute(p, x); b.fromBufferAttribute(p, y); c.fromBufferAttribute(p, z);
+    volume += a.dot(f.crossVectors(b, c)) / 6;
+    f.crossVectors(b.clone().sub(a), c.clone().sub(a));
+    if (f.length() < 1e-12) continue;
+    m.set(0, 0, 0); for (const v of [x, y, z]) m.add(a.fromBufferAttribute(n, v));
+    faces++; if (m.dot(f) > 0) agree++;
+  }
+  return { volume, agree: agree / faces, tris: i.count / 3, finite: [...(p.array as Float32Array), ...(n.array as Float32Array)].every(Number.isFinite) };
+}
+const b6310: P.Rings = { d: 0.05, D: 0.11, B: 0.027, balls: 8, ball: 0.01905 };
+const all: Record<string, () => THREE.BufferGeometry> = {
+  ring: () => P.ring(0, 0.02, 0.01, 0.03), disc: () => P.ring(0, 0.02, 0, 0.03), "ring with a window": () => P.ring(0, 0.02, 0.01, 0.03, 0.001, { from: 40, sweep: 250 }),
+  push: () => P.push(P.circle(0.05), 0, 0.02, 0.001, [P.circle(0.02)]), screws: () => P.screws(0.05, 6, 0.005),
+  outerRing: () => P.outerRing(b6310), "outerRing open": () => P.outerRing(b6310, { from: 50, sweep: 260 }), innerRing: () => P.innerRing(b6310), balls: () => P.ballSet(b6310), cage: () => P.cage(b6310),
+  jawHub: () => P.jawHub(0.08, 0.035, 0.05, 0.022), spider: () => P.spider(0.08, 0.02), pulley: () => P.pulley(0.12, 3, 0.03), belt: () => P.vBelt(0.07, 0.12, 0.4, 0), "belt slack": () => P.vBelt(0.07, 0.12, 0.4, 0, 0.03),
+  impeller: () => P.impeller(0.12, 0.03, 7, 0.02), volute: () => P.volute(0.13, 0.03, 0.055, false), "volute open": () => P.volute(0.13, 0.03, 0.055, true),
+  frame: () => P.finFrame(0.17, -0.2, 0.2), stator: () => P.statorCore(0.14, 0.09, -0.12, 0.12), windings: () => P.windings(0.115, 0.018, 0.12, 1), "windings back": () => P.windings(0.115, 0.018, -0.12, -1), rotor: () => P.rotor(0.088, -0.12, 0.12), fan: () => P.fan(0.13, 0),
+  pleats: () => P.pleats(0.06, 0.04, 0, 0.2), thread: () => P.thread(0.025, 0.012, 0, 0.4, 0.004), cover: () => P.gearCover(0.055, 0.125, 0.16, 0.12), sump: () => P.gearSump(0.055, 0.125, 0.16, 0.12, 0.16),
+};
+describe("standard parts", () => {
+  for (const [name, make] of Object.entries(all)) it(`${name}: closed, faces outward, clean normals`, () => {
+    const x = look(make());
+    expect(x.finite).toBe(true); expect(x.volume).toBeGreaterThan(0); expect(x.agree).toBeGreaterThan(0.985); expect(x.tris).toBeLessThan(16_000);
+  });
+  it("a bearing has the volume of steel that its size suggests", () => {
+    const rings = look(P.outerRing(b6310)).volume + look(P.innerRing(b6310)).volume + look(P.ballSet(b6310)).volume, box = Math.PI * (0.055 ** 2 - 0.025 ** 2) * 0.027;
+    expect(rings / box).toBeGreaterThan(0.6); expect(rings / box).toBeLessThan(0.95);
+  });
+  it("the belt has the length of the textbook formula", () => {
+    const p = P.beltPath(0.07, 0.12, 0.4), l = p.reduce((a, x, i) => a + Math.hypot(x.y - p[(i + 1) % p.length].y, x.z - p[(i + 1) % p.length].z), 0);
+    expect(l).toBeCloseTo(2 * 0.4 + Math.PI * (0.07 + 0.12) + (0.05 ** 2) / 0.4, 2);
+  });
+});

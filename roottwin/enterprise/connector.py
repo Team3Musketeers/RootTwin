@@ -6,6 +6,10 @@ Each mapping turns one external value into one sensor of a line machine. Every `
 the latest values per machine on factory/<line>/<machine>/telemetry with source=plc|mqtt - the same message the
 simulator sends - so the AI detector, the diagnosis graph / Bayesian network and the 3D twin work on real data
 unchanged. Sensors a source does not provide are left out (the detector keeps its last values for them).
+
+A source can also name a plant pack (config/plants/*.json) instead of a list of mappings: then every tag of the pack is
+read, converted to its engineering unit, and published as factory/<pack id>/<STATION>/telemetry with the names of the pack
+("bearing.vibration", "cycle"). See docs/ADAPTABILITY_ARCHITECTURE.md.
 """
 from __future__ import annotations
 
@@ -23,6 +27,20 @@ CONFIG = Path(__file__).resolve().parents[2] / "config" / "enterprise.yaml"
 SENSORS = {"vibration", "temperature", "current", "cadence"}
 
 
+def expand(cfg: dict) -> dict:
+    """Replaces `pack: <file>` in a source by one mapping per tag of that plant pack."""
+    from roottwin.plant import load, signals
+    src = cfg.get("sources") or {}
+
+    def rows(s: dict) -> list[dict]:
+        pack = load(CONFIG.parents[1] / s["pack"])
+        return [{"machine": x.station, "sensor": x.sensor, "scale": x.scale, "offset": x.offset, "line": pack["id"], "tag": x.tag} for x in signals(pack)]
+
+    opcua = [s if "pack" not in s else {**s, "map": [{**r, "node": f"{s.get('prefix', 'ns=2;s=')}{r['tag']}"} for r in rows(s)]} for s in src.get("opcua") or []]
+    mqtt = [m for s in src.get("mqtt") or [] for m in ([s] if "pack" not in s else [{**r, "topic": f"{s.get('prefix', '')}{r['tag']}"} for r in rows(s)])]
+    return {**cfg, "sources": {**src, "opcua": opcua, "mqtt": mqtt}}
+
+
 def external_machines(cfg: dict | None = None, path: Path = CONFIG) -> set[str]:
     """Machines fed by a real source in the config (the simulator must not publish sensors for them)."""
     if cfg is None:
@@ -30,8 +48,8 @@ def external_machines(cfg: dict | None = None, path: Path = CONFIG) -> set[str]:
             return set()
         cfg = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     src = cfg.get("sources") or {}
-    out = {m["machine"] for s in src.get("opcua") or [] for m in s.get("map") or []}
-    return out | {s["machine"] for s in src.get("mqtt") or []}
+    out = {m["machine"] for s in src.get("opcua") or [] for m in s.get("map") or []}       # a pack is another plant: not our simulated line
+    return out | {s["machine"] for s in src.get("mqtt") or [] if "machine" in s}
 
 
 class Readings:
@@ -47,15 +65,16 @@ class Readings:
             v = float(raw["value"] if isinstance(raw, dict) else raw)
         except (TypeError, ValueError, KeyError):
             return False
-        if m["sensor"] not in SENSORS:
+        if m["sensor"] not in SENSORS and "line" not in m:
             raise ValueError(f"unknown sensor {m['sensor']} (use {sorted(SENSORS)})")
-        self.values.setdefault(m["machine"], {})[m["sensor"]] = v * m.get("scale", 1.0) + m.get("offset", 0.0)
-        self.source[m["machine"]] = source
+        key = f"{m['line']}/{m['machine']}" if "line" in m else m["machine"]
+        self.values.setdefault(key, {})[m["sensor"]] = v * m.get("scale", 1.0) + m.get("offset", 0.0)
+        self.source[key] = source
         return True
 
     def messages(self, line: str) -> list[tuple[str, dict]]:
         ts = datetime.now(timezone.utc).isoformat()
-        return [(f"factory/{line}/{mid}/telemetry", {"sensors": dict(s), "ts": ts, "source": self.source[mid]})
+        return [(f"factory/{mid if '/' in mid else f'{line}/{mid}'}/telemetry", {"sensors": dict(s), "ts": ts, "source": self.source[mid]})
                 for mid, s in self.values.items() if s]
 
 
@@ -96,7 +115,7 @@ def subscribe_mqtt(sources: list[dict], readings: Readings):
 
 
 async def run(cfg: dict | None = None, publish=None, stop: asyncio.Event | None = None, period: float = 1.0) -> None:
-    cfg = cfg or yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    cfg = expand(cfg or yaml.safe_load(CONFIG.read_text(encoding="utf-8")))
     line, src = cfg.get("line", "line1"), cfg.get("sources") or {}
     stop = stop or asyncio.Event()
     readings = Readings()

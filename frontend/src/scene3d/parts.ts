@@ -1,0 +1,305 @@
+// Standard machine components as geometry, built to the same rules as the gears of cad.ts: real dimensions and curves
+// (involute flanks, ISO 15 bearing rings, V-belt grooves, logarithmic impeller vanes), crisp edges, few triangles, and one
+// convention: the shaft lies along +x through the origin, metres everywhere. No files to download.
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { weld } from "./weld";
+
+type P2 = [number, number];
+const TAU = Math.PI * 2, D = Math.PI / 180;
+
+// ------------------------------------------------------------------ tools
+/** Without triangles that have no area: nobody sees them, and their normals have no direction. */
+function solid(g: THREE.BufferGeometry) {
+  const p = g.attributes.position.array as Float32Array, keep: number[] = [];
+  for (let i = 0; i < p.length; i += 9) {
+    const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) > 1e-11) keep.push(i);
+  }
+  if (keep.length * 9 === p.length) return g;
+  const out = new Float32Array(keep.length * 9);
+  keep.forEach((i, k) => out.set(p.subarray(i, i + 9), k * 9));
+  return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(out, 3));
+}
+/** Crisp edges, smooth curves: corners sharper than `angle` keep one normal per face, the others are averaged. */
+export function crease(g0: THREE.BufferGeometry, angle = 32): THREE.BufferGeometry {
+  const g = solid(g0.index ? g0.toNonIndexed() : g0), p = g.attributes.position.array as Float32Array, n = p.length / 3, cos = Math.cos(angle * D);
+  const face = new Float32Array(n), nor = new Float32Array(n * 3), at = new Map<string, number[]>();
+  for (let i = 0; i < n; i += 3) {
+    const a = i * 3, ux = p[a + 3] - p[a], uy = p[a + 4] - p[a + 1], uz = p[a + 5] - p[a + 2], vx = p[a + 6] - p[a], vy = p[a + 7] - p[a + 1], vz = p[a + 8] - p[a + 2];
+    const f = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];                       // length = twice the area: big faces weigh more
+    for (let k = 0; k < 3; k++) {
+      const j = i + k, key = `${Math.round(p[j * 3] * 2e4)},${Math.round(p[j * 3 + 1] * 2e4)},${Math.round(p[j * 3 + 2] * 2e4)}`, l = at.get(key);
+      if (l) l.push(j); else at.set(key, [j]);
+      nor[j * 3] = f[0]; nor[j * 3 + 1] = f[1]; nor[j * 3 + 2] = f[2];
+    }
+    face[i] = face[i + 1] = face[i + 2] = Math.hypot(f[0], f[1], f[2]) || 1;
+  }
+  const out = new Float32Array(n * 3);
+  for (const l of at.values()) for (const j of l) {
+    let x = 0, y = 0, z = 0;
+    for (const k of l) {
+      const c = (nor[j * 3] * nor[k * 3] + nor[j * 3 + 1] * nor[k * 3 + 1] + nor[j * 3 + 2] * nor[k * 3 + 2]) / (face[j] * face[k]);
+      if (c > cos) { x += nor[k * 3]; y += nor[k * 3 + 1]; z += nor[k * 3 + 2]; }
+    }
+    const len = Math.hypot(x, y, z) || 1;
+    out[j * 3] = x / len; out[j * 3 + 1] = y / len; out[j * 3 + 2] = z / len;
+  }
+  const r = new THREE.BufferGeometry();
+  r.setAttribute("position", new THREE.BufferAttribute(p, 3)); r.setAttribute("normal", new THREE.BufferAttribute(out, 3));
+  return weld(r);
+}
+export const join = (...gs: THREE.BufferGeometry[]) => {
+  const clean = gs.map((g) => { const x = new THREE.BufferGeometry(); x.setAttribute("position", g.attributes.position); x.setAttribute("normal", g.attributes.normal); x.setIndex(g.index ?? [...Array(g.attributes.position.count).keys()]); return x; });
+  return mergeGeometries(clean, false)!;
+};
+export const move = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+  if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+  return g.translate(x, y, z);
+};
+
+/** Turned part: a closed outline [x, radius] around the shaft. Written clockwise (outside left to right, inside back).
+ *  `sweep` < 360 cuts a window into it and closes the cut faces, which is how rings and housings show their inside. */
+export function turn(outline: P2[], o: { seg?: number; from?: number; sweep?: number; soft?: number } = {}): THREE.BufferGeometry {
+  const seg = o.seg ?? 48, sweep = (o.sweep ?? 360) * D, from = (o.from ?? 0) * D, soft = Math.cos((o.soft ?? 35) * D), n = outline.length, full = sweep > TAU - 1e-6;
+  const edge = outline.map((a, i) => { const b = outline[(i + 1) % n], dx = b[0] - a[0], dr = b[1] - a[1], l = Math.hypot(dx, dr); return { a, b, l, nx: l ? -dr / l : 0, nr: l ? dx / l : 0 }; });
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [], k = Math.max(3, Math.round((seg * sweep) / TAU));
+  edge.forEach((e, i) => {
+    if (e.l < 1e-6 || (e.a[1] < 1e-6 && e.b[1] < 1e-6)) return;                                 // on the axis: nothing to see
+    const near = (f: typeof e) => (f.l > 1e-6 && f.nx * e.nx + f.nr * e.nr > soft ? { x: f.nx + e.nx, r: f.nr + e.nr } : { x: e.nx, r: e.nr });
+    const s = near(edge[(i + n - 1) % n]), t = near(edge[(i + 1) % n]), base = pos.length / 3;
+    for (const [q, m] of [[e.a, s], [e.b, t]] as const) {
+      const l = Math.hypot(m.x, m.r) || 1;
+      for (let j = 0; j <= k; j++) { const a = from + (sweep * j) / k, c = Math.cos(a), z = Math.sin(a); pos.push(q[0], q[1] * c, q[1] * z); nor.push(m.x / l, (m.r / l) * c, (m.r / l) * z); }
+    }
+    for (let j = 0; j < k; j++) { const a = base + j, b = a + k + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  });
+  if (!full) {                                                                                    // the two cut faces
+    const tris = THREE.ShapeUtils.triangulateShape(outline.map(([x, r]) => new THREE.Vector2(x, r)), []);
+    for (const [ang, side] of [[from, -1], [from + sweep, 1]] as const) {
+      const base = pos.length / 3, c = Math.cos(ang), z = Math.sin(ang);
+      for (const [x, r] of outline) { pos.push(x, r * c, r * z); nor.push(0, -z * side, c * side); }
+      for (const [a, b, d] of tris) if (side > 0) idx.push(base + a, base + b, base + d); else idx.push(base + a, base + d, base + b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  return g;
+}
+/** Plain tube or disc with chamfered edges, from x0 to x1. */
+export const ring = (x0: number, x1: number, ri: number, ro: number, ch = 0.0015, o = {}) => {
+  const c = Math.min(ch, (x1 - x0) / 3, (ro - ri) / 3);
+  return turn(ri > 1e-6 ? [[x0, ri + c], [x0, ro - c], [x0 + c, ro], [x1 - c, ro], [x1, ro - c], [x1, ri + c], [x1 - c, ri], [x0 + c, ri]] : [[x0, 0], [x0, ro - c], [x0 + c, ro], [x1 - c, ro], [x1, ro - c], [x1, 0]], o);
+};
+/** Outline in the plane across the shaft (z, y), pushed along the shaft from x0 to x1, edges broken by `bevel`. */
+export function push(outline: P2[] | THREE.Shape, x0: number, x1: number, bevel = 0.0015, holes: P2[][] = []): THREE.BufferGeometry {
+  const s = outline instanceof THREE.Shape ? outline : new THREE.Shape(outline.map(([z, y]) => new THREE.Vector2(z, y)));
+  for (const h of holes) s.holes.push(new THREE.Path(h.map(([z, y]) => new THREE.Vector2(z, y))));
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(1e-4, x1 - x0 - 2 * bevel), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 16 });
+  g.deleteAttribute("uv"); g.translate(0, 0, x0 + bevel);
+  g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1));          // shape x -> -z, y -> y, depth -> +x: a rotation, faces stay outward
+  return crease(g);
+}
+const arc = (cz: number, cy: number, r: number, a0: number, a1: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cz + r * Math.cos(a), cy + r * Math.sin(a)]; });
+export const circle = (r: number, n = 32, cz = 0, cy = 0): P2[] => arc(cz, cy, r, 0, TAU * (1 - 1 / n), n - 1);
+/** Hexagon head screws on a circle around the shaft, heads towards +x. */
+export function screws(radius: number, n: number, size: number, x = 0, from = 0) {
+  const gs: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = from * D + (i / n) * TAU, y = radius * Math.cos(a), z = radius * Math.sin(a);
+    gs.push(move(ring(0, size * 0.25, 0, size * 1.25, 0.0004, { seg: 14 }), x, y, z), move(push(arc(0, 0, size, 0, TAU * (5 / 6), 5), size * 0.25, size * 1.1, size * 0.12), x, y, z));
+  }
+  return join(...gs);
+}
+
+// ------------------------------------------------------------------ rolling bearing
+export interface Rings { d: number; D: number; B: number; balls: number; ball: number }          // metres
+/** Raceway groove on a ring: a shallow arc of the ball's radius. */
+const groove = (r: number, ball: number, deep: number, out: boolean): P2[] => {
+  const h = Math.sqrt(Math.max(1e-9, (ball / 2) ** 2 - (ball / 2 - deep) ** 2)), n = 8, pts: P2[] = [];
+  for (let i = 0; i <= n; i++) { const x = -h + (2 * h * i) / n, y = Math.sqrt((ball / 2) ** 2 - x * x) - (ball / 2 - deep); pts.push([x, out ? r + y : r - y]); }
+  return pts;
+};
+export function outerRing(b: Rings, o = {}) {
+  const w = b.B / 2, R = b.D / 2, pitch = (b.d + b.D) / 4, ri = pitch + b.ball / 2 - b.ball * 0.14, c = b.B * 0.06;
+  return turn([[-w, ri + c / 2], [-w, R - c], [-w + c, R], [w - c, R], [w, R - c], [w, ri + c / 2], [w - c / 2, ri], ...groove(ri, b.ball, b.ball * 0.14, true).reverse(), [-w + c / 2, ri]], { seg: 72, ...o });
+}
+export function innerRing(b: Rings, o = {}) {
+  const w = b.B / 2, r = b.d / 2, pitch = (b.d + b.D) / 4, ro = pitch - b.ball / 2 + b.ball * 0.14, c = b.B * 0.06;
+  return turn([[-w, r + c], [-w, ro - c / 2], [-w + c / 2, ro], ...groove(ro, b.ball, b.ball * 0.14, false), [w - c / 2, ro], [w, ro - c / 2], [w, r + c], [w - c, r], [-w + c, r]], { seg: 64, ...o });
+}
+export const pitchOf = (b: Rings) => (b.d + b.D) / 4;
+export function ballSet(b: Rings, detail = 1) {
+  const p = pitchOf(b), one = new THREE.SphereGeometry(b.ball / 2, detail ? 28 : 14, detail ? 18 : 9);
+  return join(...Array.from({ length: b.balls }, (_, i) => { const a = (i / b.balls) * TAU; return one.clone().translate(0, p * Math.cos(a), p * Math.sin(a)); }));
+}
+/** Pressed steel cage: two wavy ribbons that hold the balls apart. */
+export function cage(b: Rings) {
+  const p = pitchOf(b), n = b.balls * 14, half = b.ball * 0.15, t = b.ball * 0.05, gs: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * TAU, phase = ((i % 14) / 14 - 0) * TAU, wave = Math.max(0, Math.cos(phase)) ** 0.6 * b.ball * 0.4 + t, c = Math.cos(a), s = Math.sin(a);
+      for (const [dx, dr] of [[0, -half], [0, half], [t, half], [t, -half]]) pos.push(side * (wave + dx), (p + dr) * c, (p + dr) * s);
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b2 = i * 4 + ((k + 1) % 4), c = a + 4, d = b2 + 4; if (side > 0) idx.push(a, c, b2, b2, c, d); else idx.push(a, b2, c, b2, d, c); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    gs.push(crease(g, 50));
+  }
+  return join(...gs);
+}
+
+// ------------------------------------------------------------------ couplings
+/** One half of a jaw coupling: hub, three claws towards +x, set screw. */
+export function jawHub(R: number, bore: number, len: number, claw: number) {
+  const claws = Array.from({ length: 3 }, (_, i) => { const m = i * 120, w = 19; return push([...arc(0, 0, R, (m - w) * D, (m + w) * D, 10), ...arc(0, 0, R * 0.46, (m + w * 0.8) * D, (m - w * 0.8) * D, 6)], len, len + claw, R * 0.02); });
+  return join(turn([[0, bore], [0, R * 0.72], [R * 0.05, R * 0.76], [len - R * 0.34, R * 0.76], [len - R * 0.26, R - R * 0.04], [len - R * 0.22, R], [len, R], [len, bore]], { seg: 56 }), ...claws);
+}
+/** The elastic star between the claws: six rounded legs. */
+export function spider(R: number, t: number) {
+  const pts: P2[] = [];
+  for (let i = 0; i < 6; i++) {
+    const m = (i * 60 + 30) * D, w = 9 * D, neck = R * 0.4;
+    pts.push([neck * Math.cos(m - w * 1.9), neck * Math.sin(m - w * 1.9)]);
+    pts.push(...arc(Math.cos(m) * R * 0.82, Math.sin(m) * R * 0.82, R * 0.15, m - 80 * D, m + 80 * D, 8));
+    pts.push([neck * Math.cos(m + w * 1.9), neck * Math.sin(m + w * 1.9)]);
+  }
+  return push(pts, -t / 2, t / 2, t * 0.1, [circle(R * 0.24, 24)]);
+}
+
+// ------------------------------------------------------------------ belt drive
+const V = { top: 0.017, deep: 0.013, pitch: 0.021 };                                               // section SPB: 16.3 mm wide, 13 mm deep
+export function pulley(R: number, grooves: number, bore: number) {
+  const w = grooves * V.pitch + 0.008, x0 = -w / 2, out: P2[] = [[x0, R * 0.86], [x0, R - 0.002], [x0 + 0.002, R]];
+  for (let i = 0; i < grooves; i++) { const c = x0 + 0.004 + V.pitch * (i + 0.5); out.push([c - V.top / 2, R], [c - V.top * 0.27, R - V.deep - 0.002], [c + V.top * 0.27, R - V.deep - 0.002], [c + V.top / 2, R]); }
+  out.push([-x0 - 0.002, R], [-x0, R - 0.002], [-x0, R * 0.86]);
+  const web = R > 0.09 ? w * 0.18 : w * 0.4, hub = Math.max(bore * 1.75, 0.03);
+  return turn([...out, [web, R * 0.8], [web, hub], [w / 2 + 0.006, hub * 0.94], [w / 2 + 0.006, bore], [-w / 2 - 0.006, bore], [-w / 2 - 0.006, hub * 0.94], [-web, hub], [-web, R * 0.8]], { seg: 72 });
+}
+/** The way of a belt around two pulleys whose shafts are `dist` apart in z: points with their outward normal. */
+export function beltPath(R1: number, R2: number, dist: number, sag = 0, n = 26) {
+  const b = Math.asin((R2 - R1) / dist), pts: { y: number; z: number; ny: number; nz: number }[] = [];
+  const turnAt = (cz: number, R: number, a0: number, a1: number) => { for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; pts.push({ z: cz + R * Math.cos(a), y: R * Math.sin(a), nz: Math.cos(a), ny: Math.sin(a) }); } };
+  const straight = () => { const from = pts[pts.length - 1]; return (to: { y: number; z: number; ny: number; nz: number }, k: number) => { for (let i = 1; i < 12; i++) { const f = i / 12; pts.push({ z: from.z + (to.z - from.z) * f, y: from.y + (to.y - from.y) * f - 4 * f * (1 - f) * k, nz: from.nz, ny: from.ny }); } }; };
+  turnAt(0, R1, Math.PI / 2 + b, (3 * Math.PI) / 2 - b);                                           // round the small one, bottom strand, round the big one, top strand
+  straight()({ z: dist + R2 * Math.cos(-Math.PI / 2 - b), y: R2 * Math.sin(-Math.PI / 2 - b), nz: 0, ny: 0 }, sag * 0.6);
+  turnAt(dist, R2, -Math.PI / 2 - b, Math.PI / 2 + b);
+  straight()(pts[0], sag);
+  return pts;
+}
+export function vBelt(R1: number, R2: number, dist: number, x: number, sag = 0) {
+  const path = beltPath(R1, R2, dist, sag), n = path.length, pos: number[] = [], idx: number[] = [], sec: [number, number][] = [[-V.top / 2, 0.0015], [V.top / 2, 0.0015], [V.top * 0.29, -V.deep + 0.002], [-V.top * 0.29, -V.deep + 0.002]];
+  for (const p of path) for (const [dx, dr] of sec) pos.push(x + dx, p.y + p.ny * dr, p.z + p.nz * dr);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + ((k + 1) % 4), c = ((i + 1) % n) * 4 + k, d = ((i + 1) % n) * 4 + ((k + 1) % 4); idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return crease(g, 40);
+}
+export const BELT = V;
+
+// ------------------------------------------------------------------ pump
+/** Closed impeller without its front plate: back plate, hub and backward curved vanes. */
+export function impeller(R: number, width: number, vanes: number, bore: number) {
+  const back = turn([[0, bore], [0, R], [-0.004, R], [-0.006, R * 0.6], [-0.012, R * 0.3], [-0.018, bore * 1.7], [-0.018, bore]].reverse() as P2[], { seg: 64 }), hub = turn([[0, 0], [0, bore * 1.7], [width * 0.75, bore * 1.25], [width * 1.02, bore * 0.6], [width * 1.06, 0]], { seg: 32 });
+  const gs = [back, hub], r0 = R * 0.36, wrap = 115 * D, n = 16, t = Math.max(0.0025, R * 0.022);
+  for (let v = 0; v < vanes; v++) {
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, r = r0 * (R / r0) ** f, a = (v / vanes) * TAU - wrap * f, slope = Math.atan2(Math.log(R / r0), -wrap), w = width * (1 - 0.42 * f), k = t * (0.5 + Math.min(1, f * 6, (1 - f) * 8) * 0.5);
+      const c = Math.cos(a), s = Math.sin(a), dy = -Math.sin(a + slope) * k, dz = Math.cos(a + slope) * k;                   // across the vane
+      pos.push(0, r * c - dy, r * s - dz, w, r * c - dy, r * s - dz, w, r * c + dy, r * s + dz, 0, r * c + dy, r * s + dz);
+    }
+    for (let i = 0; i < n; i++) for (let q = 0; q < 4; q++) { const a = i * 4 + q, b = i * 4 + ((q + 1) % 4); idx.push(a, a + 4, b, b, a + 4, b + 4); }
+    idx.push(0, 1, 2, 0, 2, 3); const e = n * 4; idx.push(e, e + 2, e + 1, e, e + 3, e + 2);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    gs.push(crease(g, 40));
+  }
+  return join(...gs);
+}
+/** Spiral casing: its section grows around the wheel and leaves upwards. `open`: the front half is cut away. */
+export function volute(R: number, r0: number, r1: number, open: boolean) {
+  const nT = 56, nP = 14, pos: number[] = [], idx: number[] = [], a0 = open ? 90 * D : -140 * D, a1 = 220 * D, wall = 0.007;
+  const at = (th: number, ph: number, grow: number) => { const f = th / TAU, r = (r0 + (r1 - r0) * f), Rc = R + r * 0.92, q = r + grow, a = Math.PI / 2 - th; return [Math.sin(ph) * -q, (Rc + q * Math.cos(ph)) * Math.sin(a), (Rc + q * Math.cos(ph)) * Math.cos(a)]; };
+  for (const grow of [wall, 0]) for (let i = 0; i <= nT; i++) for (let j = 0; j <= nP; j++) pos.push(...at((i / nT) * TAU, a0 + ((a1 - a0) * j) / nP - (open ? 0 : 0), grow));
+  const row = nP + 1, half = (nT + 1) * row;
+  for (let i = 0; i < nT; i++) for (let j = 0; j < nP; j++) { const a = i * row + j, b = a + 1, c = a + row, d = c + 1; idx.push(a, b, c, b, d, c, half + a, half + c, half + b, half + b, half + c, half + d); }
+  for (let i = 0; i < nT; i++) for (const j of [0, nP]) { const a = i * row + j, c = a + row; if (j) idx.push(a, half + a, c, half + a, half + c, c); else idx.push(a, c, half + a, half + a, c, half + c); }    // the cut lips
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return crease(g, 45);
+}
+
+// ------------------------------------------------------------------ motor
+export function finFrame(R: number, x0: number, x1: number, fins = 44) {
+  const gs: THREE.BufferGeometry[] = [ring(x0, x1, R * 0.86, R, 0.002, { seg: 64 })], h = R * 0.17;
+  for (let i = 0; i < fins; i++) {
+    const a = (i / fins) * TAU, up = Math.cos(a);
+    if (up > 0.9 || up < -0.86) continue;                                                       // room for the terminal box and the feet
+    gs.push(move(new THREE.BoxGeometry(x1 - x0 - 0.02, h, R * 0.022).translate((x0 + x1) / 2, R + h / 2 - 0.002, 0), 0, 0, 0, a));
+  }
+  return join(...gs);
+}
+export function statorCore(R: number, r: number, x0: number, x1: number, slots = 24, o: { from?: number; sweep?: number } = {}) {
+  const sweep = (o.sweep ?? 360) * D, from = (o.from ?? 0) * D, n = Math.round((slots * sweep) / TAU), pts: P2[] = [], polar = (rr: number, a: number): P2 => [-rr * Math.sin(a), rr * Math.cos(a)];
+  for (let i = 0; i <= 48; i++) pts.push(polar(R, from + (sweep * i) / 48));
+  for (let i = n - 1; i >= 0; i--) { const a = from + (sweep * (i + 0.5)) / n, w = (sweep / n) * 0.27, deep = r + (R - r) * 0.55; pts.push(polar(r, a + w * 1.6), polar(r, a + w * 0.5), polar(deep, a + w * 0.8), polar(deep, a - w * 0.8), polar(r, a - w * 0.5), polar(r, a - w * 1.6)); }
+  const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  return push(s, x0, x1, 0.0008);
+}
+/** Copper end turns: a thick bundle that rises and falls from slot to slot. */
+export function windings(r: number, thick: number, x: number, dir: number, slots = 24) {
+  const n = slots * 6, m = 10, pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= n; i++) { const a = (i / n) * TAU, lump = 1 + 0.1 * Math.cos(a * slots) + 0.05 * Math.cos(a * slots * 2 + 1); for (let j = 0; j <= m; j++) { const p = (j / m) * TAU, q = thick * lump; pos.push(x + dir * (thick * 0.9 + q * 1.15 * Math.cos(p)), (r + q * Math.sin(p)) * Math.cos(a), (r + q * Math.sin(p)) * Math.sin(a)); } }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + 1, c = a + m + 1, d = c + 1; if (dir > 0) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return crease(g, 70);
+}
+export function rotor(R: number, x0: number, x1: number, bars = 28) {
+  const gs: THREE.BufferGeometry[] = [ring(x0, x1, 0, R * 0.985, 0.001, { seg: 56 })], skew = 14 * D, n = 5;
+  for (let i = 0; i < bars; i++) {                                                               // slightly twisted aluminium bars
+    const pos: number[] = [], idx: number[] = [], w = (TAU / bars) * 0.2;
+    for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n, a = (i / bars) * TAU + (skew * k) / n; for (const [da, rr] of [[-w, R * 0.98], [-w, R * 1.004], [w, R * 1.004], [w, R * 0.98]]) pos.push(x, rr * Math.cos(a + da), rr * Math.sin(a + da)); }
+    for (let k = 0; k < n; k++) for (let q = 0; q < 3; q++) { const a = k * 4 + q, b = a + 1; idx.push(a, a + 4, b, b, a + 4, b + 4); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); gs.push(crease(g));
+  }
+  return join(...gs);
+}
+export function fan(R: number, x: number, blades = 9) {
+  const gs = [ring(x - 0.012, x + 0.016, 0, R * 0.3, 0.002, { seg: 28 }), ring(x - 0.012, x - 0.008, R * 0.28, R * 0.95, 0.0005, { seg: 40 })];
+  for (let i = 0; i < blades; i++) gs.push(move(new THREE.BoxGeometry(0.036, R * 0.66, 0.004).translate(x + 0.008, R * 0.62, 0), 0, 0, 0, (i / blades) * TAU));
+  return join(...gs);
+}
+
+// ------------------------------------------------------------------ filter, screw thread, springs
+/** Folded filter paper: a star with many teeth. */
+export const pleats = (R: number, r: number, x0: number, x1: number, n = 46) => push(Array.from({ length: n * 2 }, (_, i): P2 => { const a = (i / (n * 2)) * TAU, q = i % 2 ? r : R; return [q * Math.cos(a), q * Math.sin(a)]; }), x0, x1, 0.0004, [circle(r * 0.82, 30)]);
+/** Round thread of a ball screw: the groove is modelled in the profile, not drawn on. */
+export function thread(R: number, pitch: number, x0: number, x1: number, deep: number) {
+  const turns = (x1 - x0) / pitch, around = 24, along = Math.ceil(turns * 8), pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= along; i++) for (let j = 0; j <= around; j++) {
+    const x = x0 + ((x1 - x0) * i) / along, a = (j / around) * TAU, ph = (((x - x0) / pitch - j / around) % 1 + 1) % 1, dip = Math.sqrt(Math.max(0, 1 - ((ph - 0.5) / 0.33) ** 2)), r = R - deep * dip;
+    pos.push(x, r * Math.cos(a), r * Math.sin(a));
+  }
+  for (let i = 0; i < along; i++) for (let j = 0; j < around; j++) { const a = i * (around + 1) + j, b = a + 1, c = a + around + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return join(crease(g, 60), ring(x0 - 0.0005, x0, 0, R - deep * 0.4, 0, { seg: 26 }), ring(x1, x1 + 0.0005, 0, R - deep * 0.4, 0, { seg: 26 }));
+}
+
+// ------------------------------------------------------------------ gearbox housing
+/** Outline of a cover that hugs two wheels lying side by side (upper half): the curve a belt around both would take. */
+const hug = (r1: number, r2: number, a: number, n = 14): P2[] => { const b = Math.asin((r2 - r1) / a); return [...arc(0, 0, r1, Math.PI, Math.PI / 2 + b, n), ...arc(a, 0, r2, Math.PI / 2 + b, 0, n)]; };
+export function gearCover(r1: number, r2: number, a: number, w: number, t = 0.009) {
+  const out = hug(r1 + t, r2 + t, a), inn = hug(r1, r2, a).reverse(), side = (x0: number, x1: number, bores: number[]) => push([...out, ...bores.length ? arc(a, 0, bores[1], 0, Math.PI, 14).slice(0) : [], ...arc(0, 0, bores[0], 0, Math.PI, 14)], x0, x1, 0.0015);
+  const lip = (z0: number, z1: number) => push([[z0, 0], [z1, 0], [z1, 0.011], [z0, 0.011]], -w / 2 - t, w / 2 + t, 0.001);
+  return join(push([...out, ...inn], -w / 2, w / 2, 0), side(-w / 2 - t, -w / 2, [0.034, 0.046]), side(w / 2, w / 2 + t, [0.034, 0.046]), lip(-r1 - t - 0.02, -r1 - t + 0.002), lip(a + r2 + t - 0.002, a + r2 + t + 0.02));
+}
+export function gearSump(r1: number, r2: number, a: number, w: number, deep: number, t = 0.009) {
+  const z0 = -r1 - t, z1 = a + r2 + t, out: P2[] = [[z0, 0], [z0, -deep + 0.03], [z0 + 0.03, -deep], [z1 - 0.03, -deep], [z1, -deep + 0.03], [z1, 0]], inn: P2[] = [[z1 - t, 0], [z1 - t, -deep + 0.032], [z1 - 0.034, -deep + t], [z0 + 0.034, -deep + t], [z0 + t, -deep + 0.032], [z0 + t, 0]];
+  const side = (x0: number, x1: number) => push([...out, ...arc(a, 0, 0.046, 0, -Math.PI, 14), ...arc(0, 0, 0.034, 0, -Math.PI, 14)], x0, x1, 0.0015), foot = (z: number) => push([[z - 0.03, -deep - 0.012], [z + 0.03, -deep - 0.012], [z + 0.03, -deep + 0.004], [z - 0.03, -deep + 0.004]], -w / 2 - 0.04, w / 2 + 0.04, 0.002);
+  const lip = (z: number, zz: number) => push([[z, -0.011], [zz, -0.011], [zz, 0], [z, 0]], -w / 2 - t, w / 2 + t, 0.001), rib = (z: number, s: number) => move(new THREE.BoxGeometry(0.008, deep * 0.72, 0.02), s * (w / 2 + t + 0.003), -deep * 0.55, -z);
+  return join(push([...out, ...inn], -w / 2, w / 2, 0), side(-w / 2 - t, -w / 2), side(w / 2, w / 2 + t), foot(z0 + 0.045), foot(z1 - 0.045), lip(z0 - 0.02, z0 + 0.002), lip(z1 - 0.002, z1 + 0.02), ...[-1, 1].flatMap((s) => [rib(a * 0.35, s), rib(a + r2 * 0.75, s)]));
+}

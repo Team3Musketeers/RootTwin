@@ -1,0 +1,9 @@
+import { expect, it } from "vitest";
+import { compare } from "./play";
+
+// care beats absence in every scenario, and nobody who skips the lockout gets a good grade (split in three files to run side by side)
+it.each(["filler", "city-water"])("%s", (id) => {
+  const { good, bad } = compare(id);
+  expect(good.total, JSON.stringify({ good, bad })).toBeGreaterThan(bad.total + 15);
+  expect(["S", "A", "B"]).toContain(good.grade); expect(["C", "D"]).toContain(bad.grade);
+}, 60_000);

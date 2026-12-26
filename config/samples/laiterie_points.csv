@@ -1,0 +1,17 @@
+Repère;Désignation;Unité;Valeur normale
+FT-101;Débit pompe de réception du lait;l/min;420
+PT-102;Pression garniture pompe de réception;bar;3,2
+IT-103;Courant moteur pompe de réception;A;14,5
+LT-104;Niveau de la cuve de réception;%;65
+PDT-201;Pression différentielle filtre à lait pasteurisateur;mbar;180
+TT-202;Température palier pompe pasteurisateur;°C;52
+FT-203;Débit sortie pasteurisateur;l/min;410
+VT-301;Vibration palier homogénéisateur;mm/s;2,4
+TT-302;Température réducteur homogénéisateur;°C;63
+PT-303;Pression garniture homogénéisateur;bar;8
+IT-304;Courant moteur homogénéisateur;A;88
+VT-401;Vibration palier soutireuse;mm/s;1,7
+IT-402;Courant moteur soutireuse;A;19
+XS-403;Défaut soutireuse;;
+IT-501;Courant moteur encaisseuse;A;8,5
+PT-502;Pression vérin encaisseuse;bar;6

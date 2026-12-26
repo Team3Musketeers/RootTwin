@@ -74,6 +74,7 @@ export class TwinSim {
   stock = 12;                    // raw carriers in the dispenser magazine
   pallet: (number | null)[] = Array(PALLET_SLOTS).fill(null);
   stats = { good: 0, rejects: 0, pallets: 0, runTime: 0, started: 0 };
+  private since = 0;             // KPIs count from here
   version = 0;
   private nextId = 1;
   private spawnT = 0;
@@ -225,7 +226,7 @@ export class TwinSim {
     return this.line.state === "RUNNING" ? "RUNNING" : "PAUSED";
   }
   kpis() {
-    const elapsed = Math.max(this.t, 1e-6);
+    const elapsed = Math.max(this.t - this.since, 1e-6);
     const availability = this.stats.runTime / elapsed;
     const ideal = (this.stats.runTime / 6) || 1;                     // nominal takt 6 s
     const performance = Math.min(1, (this.stats.good + this.stats.rejects) / ideal);
@@ -235,6 +236,13 @@ export class TwinSim {
   }
 
   // ------------------------------------------------------------ main loop
+  /** The line as a visitor finds it: running for a few minutes, conveyors full, KPIs over the last minute and a half. */
+  warmUp() {
+    this.tick(115);
+    this.stats = { good: 0, rejects: 0, pallets: 0, runTime: 0, started: 0 }; this.since = this.t;
+    this.tick(95);
+    return this;
+  }
   tick(dt: number) {
     dt *= this.line.timeScale;
     if (dt <= 0) return;

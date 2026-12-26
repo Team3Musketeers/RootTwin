@@ -73,6 +73,7 @@ export function agv(n: number): MachineDef {
 // ------------------------------------------------------------------ 8. main-line PLC & electrical cabinet bank
 const e = partFactory("PLC");
 const fan = (rt: MachineRuntime) => rt.phase.fan ?? 0;
+const CAB = (i: number) => -1.6 + i * 1.07;          // centre of cabinet i along the bank
 const din = (len: number) => comp(at(rb(len, 0.035, 0.008, 0.002)), at(rb(len, 0.008, 0.02, 0.002), [0, 0.016, 0.008]), at(rb(len, 0.008, 0.02, 0.002), [0, -0.016, 0.008]));
 export const plc: MachineDef = {
   id: "PLC", type: "plc", name: "Main line PLC & electrical cabinets", zone: "control", position: PLC_POS, size: [4.4, 2.4, 0.8],
@@ -89,15 +90,26 @@ export const plc: MachineDef = {
     { code: "PLC-PSU", partId: "PLC.psu", label: "24 V supply undervoltage", severity: "critical" },
   ],
   subAssemblies: [
-    { id: "PLC.enc", name: "Enclosures", parts: [0, 1, 2, 3].flatMap((i) => [
-      e({ id: `PLC.cab${i}`, name: `Cabinet ${i + 1} enclosure & mounting plate`, category: "structural", mat: "cabinet", pos: [-1.6 + i * 1.07, 1.15, -0.05], explodeVector: [0, 0, -0.8], explodeOrder: 3, housing: true,
-        geo: comp(at(rb(1.05, 2.1, 0.05, 0.01), [0, 0, -0.27]), at(rb(0.05, 2.1, 0.6, 0.01), [-0.5, 0, 0]), at(rb(0.05, 2.1, 0.6, 0.01), [0.5, 0, 0]), at(rb(1.05, 0.1, 0.62, 0.01), [0, -1.05, 0]), at(rb(0.9, 1.9, 0.01, 0.004), [0, 0, -0.22])) }),
-      e({ id: `PLC.door${i}`, name: `Cabinet ${i + 1} door`, category: "structural", mat: "cabinet", pos: [-1.6 + i * 1.07, 1.15, 0.32], explodeVector: [0, 0, 1.5], explodeOrder: 0, assemblyAxis: "Z", housing: true,
-        geo: comp(at(rb(1.0, 2.0, 0.03, 0.01)), at(rb(0.03, 0.22, 0.05, 0.01), [0.42, 0, 0.03]), at(louvres(0.4), [0, -0.75, 0.02]), at(rb(0.24, 0.06, 0.01, 0.003), [-0.25, 0.85, 0.02])) }),
-    ]) },
+    { id: "PLC.enc", name: "Enclosures", parts: [
+      ...[0, 1, 2, 3].flatMap((i) => [
+        e({ id: `PLC.cab${i}`, name: `Cabinet ${i + 1} enclosure & mounting plate`, category: "structural", mat: "cabinet", pos: [CAB(i), 1.15, -0.05], explodeVector: [0, 0, -0.8], explodeOrder: 3, housing: true,
+          geo: comp(at(rb(1.05, 2.1, 0.03, 0.006), [0, 0, -0.285]), at(rb(0.04, 2.1, 0.6, 0.008), [-0.505, 0, 0]), at(rb(0.04, 2.1, 0.6, 0.008), [0.505, 0, 0]), at(rb(1.05, 0.04, 0.6, 0.008), [0, 1.03, 0]),
+            at(rb(0.92, 1.86, 0.004, 0.001), [0, 0, -0.24]), at(rb(1.056, 0.14, 0.62, 0.006), [0, -1.08, 0.005]),
+            ...[-0.4, 0.4].map((x) => at({ kind: "torus", R: 0.028, r: 0.008 }, [x, 1.075, 0])), ...[-0.4, 0.4].map((x) => at(cy(0.02, 0.012), [x, 1.052, 0]))) }),
+        e({ id: `PLC.door${i}`, name: `Cabinet ${i + 1} door`, category: "structural", mat: "cabinet", pos: [CAB(i), 1.15, 0.27], explodeVector: [0, 0, 1.5], explodeOrder: 0, assemblyAxis: "Z", housing: true,
+          geo: comp(at(rb(1.03, 2.0, 0.022, 0.009), [0, 0.03, 0]), ...[-0.72, 0.03, 0.78].map((y) => at(cy(0.011, 0.09), [-0.508, y, 0.012])), at(louvres(0.42, 9), [0, -0.72, 0.012]), at(rb(0.46, 0.42, 0.006, 0.003), [0, -0.68, 0.01])) }),
+      ]),
+      e({ id: "PLC.locks", name: "Swing handles & door locks (3 mm key)", category: "mechanical", mat: "graphite", pos: [0, 1.15, 0.27], explodeVector: [0, 0, 1.9], explodeOrder: 0, assemblyAxis: "Z",
+        geo: comp(...[0, 1, 2, 3].flatMap((i) => [at(rb(0.036, 0.26, 0.014, 0.006), [CAB(i) + 0.45, 0.06, 0.017]), at(rb(0.022, 0.17, 0.02, 0.008), [CAB(i) + 0.45, 0.085, 0.036]), at(cy(0.009, 0.01), [CAB(i) + 0.45, -0.04, 0.027], Z)])) }),
+      e({ id: "PLC.labels", name: "Warning labels (ISO 7010 W001)", category: "structural", mat: "warnLabel", pos: [0, 1.95, 0.283], explodeVector: [0, 0, 1.9], explodeOrder: 0, assemblyAxis: "Z",
+        geo: comp(...[0, 1, 2, 3].map((i) => at(rb(0.13, 0.13, 0.004, 0.0015), [CAB(i) - 0.34, 0, 0]))) }),
+    ] },
     { id: "PLC.power", name: "Power distribution", parts: [
       e({ id: "PLC.main", name: "Main incomer breaker 400 A", category: "electrical", mat: "plasticBlack", pos: [-1.6, 1.6, 0], explodeVector: [0, 0, 0.9], explodeOrder: 1,
         geo: comp(at(rb(0.3, 0.45, 0.2, 0.02)), at(rb(0.06, 0.12, 0.06, 0.01), [0, 0.05, 0.12]), ...[-0.08, 0, 0.08].map((x) => at(cy(0.015, 0.06), [x, -0.25, 0.04]))) }),
+      e({ id: "PLC.isoPlate", name: "Main switch escutcheon", category: "electrical", mat: "safetyYellow", pos: [-1.6, 1.6, 0.283], explodeVector: [0, 0, 1.9], explodeOrder: 0, assemblyAxis: "Z", geo: rb(0.11, 0.11, 0.008, 0.004) }),
+      e({ id: "PLC.isolator", name: "Lockable main switch (LOTO point)", category: "electrical", mat: "paintRed", parent: "PLC.isoPlate", pos: [0, 0, 0.02], explodeVector: [0, 0, 0.3], explodeOrder: 0, assemblyAxis: "Z",
+        geo: comp(at(cy(0.036, 0.022), [0, 0, 0], Z), at(rb(0.022, 0.088, 0.026, 0.008), [0, 0, 0.018])), maintenanceNotes: "Switch off, padlock, then test for absence of voltage before opening a cabinet." }),
       e({ id: "PLC.mcb", name: "Miniature circuit breakers (×12) on DIN rail", category: "electrical", mat: "sheetWhite", pos: [-1.6, 1.0, 0], explodeVector: [0, 0, 0.9], explodeOrder: 1,
         geo: comp(at(din(0.85), [0, 0, -0.06]), ...Array.from({ length: 12 }, (_, i) => at(rb(0.017, 0.09, 0.07, 0.003), [-0.4 + i * 0.07, 0, 0]))) }),
       e({ id: "PLC.psu", name: "24 V DC power supply 40 A", category: "electrical", mat: "brushedAlu", pos: [-1.6, 0.6, 0], explodeVector: [0, 0, 0.9], explodeOrder: 1,
@@ -125,8 +137,11 @@ export const plc: MachineDef = {
         geo: comp(at(cy(0.2, 0.08)), ...Array.from({ length: 7 }, (_, j) => at(rb(0.16, 0.01, 0.05, 0.004), [Math.cos((j / 7) * PI * 2) * 0.09, 0.045, Math.sin((j / 7) * PI * 2) * 0.09], [0.4, -(j / 7) * PI * 2, 0]))),
         motion: (rt) => ({ rot: [0, fan(rt) * (i === 2 && (rt.phase.fanFail ?? 0) > 0 ? 0 : 1), 0] }),
         telemetry: (rt) => ({ speed: i === 2 && (rt.phase.fanFail ?? 0) > 0 ? "0 rpm" : "2 750 rpm", "cabinet temp": fmt((rt.act.temp ?? 31) + (rt.phase.fanFail ?? 0) * 18, "°C") }) })),
+      e({ id: "PLC.pilots", name: "Pilot lamps (drives ready)", category: "electrical", mat: "ledGreen", pos: [0, 1.95, 0.286], explodeVector: [0, 0, 1.9], explodeOrder: 0, assemblyAxis: "Z",
+        geo: comp(...[2, 3].flatMap((i) => [-0.06, 0.02, 0.1].map((x) => at(cy(0.013, 0.012, 0.015), [CAB(i) + x, 0, 0], Z)))) }),
       e({ id: "PLC.cables", name: "Field cables to the line (cable tray)", category: "electrical", mat: "rubber", pos: [0, 0, 0], explodeVector: [0, 0.6, 0.5], explodeOrder: 0,
-        geo: comp(...[-1.2, -0.4, 0.4, 1.2].map((x) => at(hose([[x, 2.15, -0.1], [x, 2.7, -0.1], [x * 0.5, 3.4, 2], [x * 0.3, 3.6, 6]], 0.025)))) }),
+        geo: comp(...[-1.6, -0.75, 0.42, 1.2].flatMap((x) => [at(rb(0.24, 0.03, 0.14, 0.008), [x, 2.21, -0.1]), ...[-0.07, 0, 0.07].map((d) =>     // up from the roof glands, back into the wall tray
+          at(hose([[x + d, 2.2, -0.1], [x + d, 2.7, -0.1], [x + d, 3.25, -0.2], [x + d, 3.66, -0.7], [x + d, 3.8, -1.4], [x + d, 3.78, -2.2]], 0.017)))])) }),
     ] },
   ],
 };

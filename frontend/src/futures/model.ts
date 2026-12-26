@@ -1,3 +1,4 @@
+import { WEB } from "../web";
 import replay from "./replay.json";
 
 export const names: Record<string, string> = {
@@ -42,7 +43,7 @@ export function usable(data: Incident, id: CaseId) {
 }
 export async function loadIncident(id: CaseId, signal: AbortSignal) {
   const offline = { data: replay[id], source: "Offline replay" };
-  if (new URLSearchParams(location.search).has("replay")) return offline;
+  if (WEB || new URLSearchParams(location.search).has("replay")) return offline;
   try {
     const response = await fetch("/futures/" + id, { cache: "no-store", signal });
     if (response.ok && response.headers.get("content-type")?.includes("application/json")) {

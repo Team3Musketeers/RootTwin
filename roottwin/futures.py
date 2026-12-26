@@ -103,6 +103,7 @@ def main():
     parser.add_argument("--open", action="store_true", help="open the demo once the server is listening")
     parser.add_argument("--port", type=int, default=8016)
     parser.add_argument("--warning", action="store_true", help="warm up and open The Last Warning")
+    parser.add_argument("--room", action="store_true", help="open the Control room (needs no server functions)")
     args = parser.parse_args()
     if args.export:
         cases = {key: simulate(key) for key in CASES}
@@ -114,7 +115,7 @@ def main():
     from roottwin.warning import archive, router as warning_router
     app.include_router(router)
     app.include_router(warning_router)
-    page = "warning" if args.warning else "demo"
+    page = "ops" if args.room else "warning" if args.warning else "demo"
     if args.warning:
         print("Preparing The Last Warning from the local SimPy archive...", flush=True)
         archive()

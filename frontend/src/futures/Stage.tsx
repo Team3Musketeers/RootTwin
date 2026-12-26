@@ -5,6 +5,7 @@ import { Group, Vector3 } from "three";
 import { hostedBy } from "../scene3d/robotMeshes";
 import { cameraApi, TwinCanvas } from "../scene3d/TwinCanvas";
 import { type ViewState } from "../scene3d/context";
+import { stayAwake } from "../scene3d/perf";
 import { FloorClient } from "../services/floor";
 import { BACKEND_TO_MACHINE, MACHINE } from "../twin/registry";
 import { TwinSim } from "../twin/sim";
@@ -97,6 +98,7 @@ export const Stage = memo(function Stage({ phase, data }: Props) {
       selectMachine: noop, selectPart: noop, hover: noop, isolate: noop, walk: false, fp: false,
       floor: new FloorClient(() => sim, noop), act: noop, thermal: false, pick: () => true };
   }, [sim, phase, data]);
+  useEffect(() => { stayAwake(); }, [phase]);
   useEffect(() => {
     sim.line.timeScale = phase === "ready" ? 1 : 0;
     sim.setLine(phase === "ready" ? "RUNNING" : "PAUSED");

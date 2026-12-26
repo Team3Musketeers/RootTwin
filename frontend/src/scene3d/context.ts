@@ -11,7 +11,7 @@ export interface ViewState {
   mode: ViewMode;
   machine: string | null;          // selected machine
   part: string | null;             // selected part
-  hoverPart: string | null;
+  hoverPart: string | null;        // highlight forced by the page; the pointer goes through `hovered` below
   explode: number;                 // target explode factor for the selected machine (0..1)
   guides: boolean;
   xray: boolean;                   // housings become transparent (cutaway) so internals are visible while running
@@ -30,6 +30,10 @@ export interface ViewState {
 
 export const ViewContext = createContext<ViewState | null>(null);
 export const useView = () => useContext(ViewContext)!;
+
+/** Part under the pointer. Read every frame by the renderers instead of being React state: pointing at things must not
+ *  re-render the HUD and the scene. */
+export const hovered = { part: null as string | null };
 
 /** id -> Object3D (machines by machine id, parts by part id); filled by the renderers, read by the camera rig. */
 export const objects = new Map<string, Object3D>();

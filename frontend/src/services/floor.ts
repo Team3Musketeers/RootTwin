@@ -1,6 +1,7 @@
 // Multiplayer factory floor client (/ws/floor): presence of the other workers, machine claims and the shared
 // operator action stream. Every client runs the same TwinSim and applies the same actions, so a mistake on one
 // screen (overload -> red part -> line stop) happens on all of them. Works offline: actions then apply locally only.
+import { NEEDS_SERVER, WEB } from "../web";
 import { MACHINE, partById } from "../twin/registry";
 import type { TwinSim } from "../twin/sim";
 
@@ -114,6 +115,7 @@ export class FloorClient {
   constructor(private sim: () => TwinSim, private onChange: () => void) {}
 
   join(name: string, role: string) {
+    if (WEB) { this.denied = NEEDS_SERVER; this.onChange(); return; }
     this.ws?.close();
     const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/floor`);
     this.ws = ws;

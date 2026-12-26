@@ -1,0 +1,135 @@
+{
+  "$schema": "../schema/plant.schema.json",
+  "schema": "roottwin/plant@1",
+  "id": "bottling-plant",
+  "name": "Spring water bottling",
+  "sector": "Food and drink",
+  "illustrative": true,
+  "about": "A fast line with small buffers and a low price per case. The filler decides everything.",
+  "product": "case",
+  "money": { "currency": "EUR", "marginPerUnit": 2.4, "labourPerHour": 48, "callOut": 150 },
+  "calendar": {
+    "startsAt": "06:00",
+    "shifts": [
+      { "name": "Morning", "from": "06:00", "to": "14:00" },
+      { "name": "Afternoon", "from": "14:00", "to": "22:00" },
+      { "name": "Night", "from": "22:00", "to": "06:00" }
+    ],
+    "stops": [
+      { "name": "Cleaning", "at": "09:30", "minutes": 30 },
+      { "name": "Format change", "at": "14:00", "minutes": 45 },
+      { "name": "Cleaning", "at": "19:30", "minutes": 30 },
+      { "name": "Night cleaning", "at": "03:00", "minutes": 90 }
+    ]
+  },
+  "stations": [
+    {
+      "id": "RIN",
+      "name": "Rinser",
+      "does": "Rinses the empty bottles",
+      "cycleSec": 3,
+      "buffer": 120,
+      "machine": "carousel",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Rinser motor", "kW": 4, "rpm": 1450 },
+        { "id": "pump", "type": "pump", "name": "Rinse water pump", "vanes": 7 },
+        { "id": "filter", "type": "filter", "name": "Rinse water filter" }
+      ]
+    },
+    {
+      "id": "FIL",
+      "name": "Rotary filler",
+      "does": "Fills 60 bottles a turn",
+      "cycleSec": 3,
+      "buffer": 80,
+      "machine": "carousel",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Filler motor", "kW": 11, "rpm": 1470 },
+        { "id": "coupling", "type": "coupling", "name": "Torque coupling" },
+        { "id": "gearbox", "type": "gearbox", "name": "Bevel gearbox", "ratio": 4, "teeth": [15, 60] },
+        { "id": "bearing", "type": "bearing", "name": "Carousel bearing", "bearing": "6314" },
+        { "id": "seal", "type": "seal", "name": "Product seal" }
+      ]
+    },
+    {
+      "id": "CAP",
+      "name": "Capper",
+      "does": "Screws the caps on",
+      "cycleSec": 3,
+      "buffer": 100,
+      "machine": "carousel",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Capper motor", "kW": 3, "rpm": 1450 },
+        { "id": "belt", "type": "belt", "name": "Timing belt" },
+        { "id": "bearing", "type": "bearing", "name": "Head bearing", "bearing": "6206" },
+        { "id": "valve", "type": "valve", "name": "Cap feed valve" }
+      ]
+    },
+    {
+      "id": "LAB",
+      "name": "Labeller",
+      "does": "Labels and dates the bottles",
+      "cycleSec": 3,
+      "buffer": 100,
+      "machine": "conveyor",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Labeller servo", "kW": 2.2, "rpm": 3000 },
+        { "id": "belt", "type": "belt", "name": "Transport belt" },
+        { "id": "cylinder", "type": "cylinder", "name": "Pressing pad", "bore": 40, "stroke": 50 }
+      ]
+    },
+    {
+      "id": "PKR",
+      "name": "Case packer",
+      "does": "Packs 12 bottles in a case",
+      "cycleSec": 3,
+      "buffer": 0,
+      "machine": "packer",
+      "backup": { "name": "Pack by hand", "rate": 0.3, "costPerUnit": 0.9 },
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Packer motor", "kW": 5.5, "rpm": 1450 },
+        { "id": "gearbox", "type": "gearbox", "name": "Packer gearbox", "ratio": 8, "teeth": [13, 52] },
+        { "id": "cylinder", "type": "cylinder", "name": "Case pusher", "bore": 80, "stroke": 400 },
+        { "id": "valve", "type": "valve", "name": "Pusher valve" }
+      ]
+    }
+  ],
+  "signals": [
+    { "tag": "Eau.Rinceuse.Moteur_Courant", "on": "RIN.motor", "measures": "current", "unit": "A", "normal": 8.1 },
+    { "tag": "Eau.Rinceuse.Pompe_Debit", "on": "RIN.pump", "measures": "flow", "unit": "m3/h", "normal": 22 },
+    { "tag": "Eau.Rinceuse.Temps_Cycle", "on": "RIN", "measures": "cycle", "unit": "s", "normal": 3 },
+    { "tag": "Eau.Soutireuse.Palier_Vibration", "on": "FIL.bearing", "measures": "vibration", "unit": "mm/s", "normal": 1.9 },
+    { "tag": "Eau.Soutireuse.Moteur_Courant", "on": "FIL.motor", "measures": "current", "unit": "A", "normal": 21 },
+    { "tag": "Eau.Soutireuse.Moteur_Temperature", "on": "FIL.motor", "measures": "temperature", "unit": "°C", "normal": 61 },
+    { "tag": "Eau.Soutireuse.Joint_Pression", "on": "FIL.seal", "measures": "pressure", "unit": "bar", "normal": 2.1 },
+    { "tag": "Eau.Soutireuse.Temps_Cycle", "on": "FIL", "measures": "cycle", "unit": "s", "normal": 3 },
+    { "tag": "Eau.Visseuse.Moteur_Courant", "on": "CAP.motor", "measures": "current", "unit": "A", "normal": 6.2 },
+    { "tag": "Eau.Visseuse.Temps_Cycle", "on": "CAP", "measures": "cycle", "unit": "s", "normal": 3 },
+    { "tag": "Eau.Etiqueteuse.Temps_Cycle", "on": "LAB", "measures": "cycle", "unit": "s", "normal": 3 },
+    { "tag": "Eau.Encaisseuse.Moteur_Courant", "on": "PKR.motor", "measures": "current", "unit": "A", "normal": 11 },
+    { "tag": "Eau.Encaisseuse.Reducteur_Temperature", "on": "PKR.gearbox", "measures": "temperature", "unit": "°C", "normal": 55 },
+    { "tag": "Eau.Encaisseuse.Temps_Cycle", "on": "PKR", "measures": "cycle", "unit": "s", "normal": 3 }
+  ],
+  "crew": [
+    { "id": "lou", "name": "Lou", "skills": ["mechanical", "electrical"], "shift": "Morning", "authorised": true },
+    { "id": "camille", "name": "Camille", "skills": ["mechanical"], "shift": "Afternoon", "authorised": true },
+    { "id": "ines", "name": "Ines", "skills": ["electrical", "mechanical"], "shift": "Night", "authorised": true }
+  ],
+  "spares": [
+    { "part": "bearing", "stock": 0, "price": 310, "leadHours": 24, "expressHours": 8, "expressFee": 320 },
+    { "part": "motor", "stock": 0, "price": 1400, "leadHours": 30, "expressHours": 10, "expressFee": 500 },
+    { "part": "gearbox", "stock": 0, "price": 3100, "leadHours": 44, "expressHours": 18, "expressFee": 1100 },
+    { "part": "coupling", "stock": 1, "price": 160, "leadHours": 18, "expressHours": 6, "expressFee": 160 },
+    { "part": "belt", "stock": 2, "price": 38, "leadHours": 10, "expressHours": 4, "expressFee": 80 },
+    { "part": "cylinder", "stock": 1, "price": 240, "leadHours": 16, "expressHours": 6, "expressFee": 150 },
+    { "part": "valve", "stock": 1, "price": 190, "leadHours": 16, "expressHours": 6, "expressFee": 120 },
+    { "part": "filter", "stock": 4, "price": 35, "leadHours": 8, "expressHours": 3, "expressFee": 60 },
+    { "part": "pump", "stock": 0, "price": 980, "leadHours": 26, "expressHours": 9, "expressFee": 380 },
+    { "part": "seal", "stock": 1, "price": 140, "leadHours": 14, "expressHours": 5, "expressFee": 130 }
+  ],
+  "orders": [
+    { "id": "W-701", "customer": "Supermarket chain", "units": 21500, "dueHour": 21, "latePerHour": 900 },
+    { "id": "W-702", "customer": "Airport caterer", "units": 21500, "dueHour": 42, "latePerHour": 1400 },
+    { "id": "W-703", "customer": "Supermarket chain", "units": 21500, "dueHour": 63, "latePerHour": 900 }
+  ]
+}

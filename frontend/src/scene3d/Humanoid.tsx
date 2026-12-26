@@ -9,6 +9,7 @@ import { useFrame } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { useAssetAvailable } from "./assetLoader";
+import { asset } from "../web";
 
 /** Tapered limb segment hanging down from its joint (length L, radius r0 at the joint -> r1 at the end). */
 function limb(L: number, r0: number, r1: number, bulge = 0.12) {
@@ -174,7 +175,7 @@ export function Humanoid({ hat, pose }: { hat: string; pose: { current: Pose } }
 
 /** Optional real rigged worker (public/models/worker.glb): plays its walk / idle clips and gets a hard hat on the head bone. */
 function WorkerGlbModel({ hat, pose }: { hat: string; pose: { current: Pose } }) {
-  const { scene, animations } = useGLTF("/models/worker.glb", false, true);
+  const { scene, animations } = useGLTF(asset("models/worker.glb"), false, true);
   const root = useMemo(() => {
     const s = scene.clone(true), box = new THREE.Box3().setFromObject(s), h = box.max.y - box.min.y || 1;
     s.scale.setScalar(1.75 / h); s.position.y = (-box.min.y * 1.75) / h;
@@ -199,6 +200,6 @@ function WorkerGlbModel({ hat, pose }: { hat: string; pose: { current: Pose } })
 
 /** Real worker.glb when it is present, else the procedural articulated technician. */
 export function WorkerBody({ hat, pose }: { hat: string; pose: { current: Pose } }) {
-  const glb = useAssetAvailable("/models/worker.glb");
+  const glb = useAssetAvailable(asset("models/worker.glb"));
   return glb ? <Suspense fallback={<Humanoid hat={hat} pose={pose} />}><WorkerGlbModel hat={hat} pose={pose} /></Suspense> : <Humanoid hat={hat} pose={pose} />;
 }

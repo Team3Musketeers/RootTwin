@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { Agents, nameOf, passes, type Option } from "./agents";
+import { diagnose } from "./agents/diagnostician";
+import { forecast } from "./agents/forecaster";
+import { review } from "./agents/guard";
+import { Ledger } from "./agents/ledger";
+import { blast, plan, waiting } from "./agents/planner";
+import { MODES } from "./library";
+import { complete, PACKS } from "./pack";
+import { agents, rounds } from "./policies";
+import { anything, SCENARIOS } from "./scenarios";
+import { Session, type Scenario } from "./session";
+
+const plants = Object.fromEntries(PACKS.map((p) => [p.id, complete(p)])), line = plants["roottwin-line"];
+const calm = (hours: number, seed: number, happenings: Scenario["happenings"] = []): Scenario => ({ id: "t", title: "", story: "", lesson: "", plant: "", hours, seed, happenings });
+const at = (key: string) => line.comps.findIndex((c) => c.key === key);
+const worn = (comp: string, mode: string, hours: number, minutes: number, seed = 3, withAgents = false) => new Session(line, calm(96, seed, [{ at: 60, do: "wear", comp, mode, hours }]), withAgents).run(minutes);
+
+describe("what agents may know", () => {
+  it("the observation holds no trace of the hidden wear, and a trial copy holds only their belief", () => {
+    const s = worn("PRS.bearing", "BRG-SPALL", 20, 600), o = s.observe();
+    expect(s.world.wear[at("PRS.bearing")]).not.toBeNull();
+    expect(Object.keys(o)).not.toContain("wear"); expect(Object.keys(o)).not.toContain("world");
+    const w = o.fork([{ comp: 0, mode: "MOT-WIND", d: 0.2, k: 0.001 }], 1);
+    expect(w.wear.map((x) => x?.mode ?? null).filter(Boolean)).toEqual(["MOT-WIND"]);
+  });
+});
+
+describe("Watcher", () => {
+  it("stays quiet on healthy plants for three days", () => {
+    for (const p of Object.values(plants)) for (const seed of [1, 2, 3]) expect(new Session(p, calm(72, seed)).run(1e6).agents!.cases.length).toBe(0);
+  });
+  it("sees the bearing long before a person on a round could", () => {
+    const s = worn("PRS.bearing", "BRG-SPALL", 30, 1, 3, true);
+    while (!s.agents!.cases.length) s.step();
+    expect(s.world.wear[at("PRS.bearing")]!.d).toBeLessThan(MODES["BRG-SPALL"].notice / 3);
+  });
+});
+
+describe("Diagnostician", () => {
+  it("names the right part among the first two for well measured stations", () => {
+    const list: [string, string][] = [["PRS.bearing", "BRG-SPALL"], ["PRS.gearbox", "GBX-PIT"], ["PRS.motor", "MOT-WIND"], ["CNC.bearing", "BRG-LUBE"], ["CNC.filter", "FLT-CLOG"], ["PAL.pump", "PMP-CAV"], ["PRS.cylinder", "CYL-LEAK"]];
+    for (const [key, mode] of list) {
+      const s = worn(key, mode, 20, 900), o = s.observe(), top = diagnose(o, line.comps[at(key)].station, []).slice(0, 2);
+      expect(top.some((x) => x.comp === at(key)), `${key}: ${top.map((x) => nameOf(o, x)).join(" / ")}`).toBe(true);
+    }
+  });
+  it("a check by hand moves the odds", () => {
+    const o = worn("WLD.clamp", "CYL-LEAK", 20, 900).observe(), c = at("WLD.clamp"), p = (tests: Parameters<typeof diagnose>[2]) => diagnose(o, 2, tests).filter((x) => x.comp === c && x.kind === "part").reduce((a, x) => a + x.p, 0);
+    const before = p([]);
+    expect(p([{ comp: c, tool: "watch", positive: true, t: o.t }])).toBeGreaterThan(before);
+    expect(p([{ comp: c, tool: "watch", positive: false, t: o.t }])).toBeLessThan(before);
+  });
+  it("a lying sensor does not cost a healthy part", () => {
+    const sc = SCENARIOS.find((x) => x.id === "lying-sensor")!, s = new Session(line, sc), p = agents();
+    s.run(1e6, () => p(s));
+    expect(s.world.jobs.filter((j) => j.state === "done" && line.comps[j.comp].key === "PRS.bearing").length).toBe(0);
+    expect(s.world.failures).toBe(0);
+  });
+});
+
+describe("Forecaster", () => {
+  it("the real stop falls inside the range in most runs, and the range shrinks with time", () => {
+    let hit = 0, n = 0, first = 0, second = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = worn("PRS.bearing", "BRG-SPALL", 24 + seed, 700, seed), c = at("PRS.bearing"), a = forecast(s.observe(), c, "BRG-SPALL");
+      s.run(500); const b = forecast(s.observe(), c, "BRG-SPALL");
+      first += a.late - a.early; second += b.late - b.early;
+      while (!s.world.failures && !s.over) s.step();
+      n++; if (s.t > a.early - 120 && s.t < a.late + 120) hit++;
+    }
+    expect(hit / n).toBeGreaterThan(0.7); expect(second).toBeLessThan(first * 0.8);
+  });
+  it("slower means later", () => {
+    const o = worn("PRS.bearing", "BRG-SPALL", 24, 700).observe(), c = at("PRS.bearing");
+    expect(forecast(o, c, "BRG-SPALL", 0.7).likely).toBeGreaterThan(forecast(o, c, "BRG-SPALL", 1).likely + 120);
+  });
+});
+
+describe("Planner", () => {
+  const o = worn("PRS.bearing", "BRG-SPALL", 30, 700).observe(), f = forecast(o, at("PRS.bearing"), "BRG-SPALL"), options = plan(o, f, [], 0.08);
+  it("prices every option, and doing nothing is the dear one", () => {
+    const none = options.find((x) => x.none)!;
+    expect(options.length).toBeGreaterThan(3); expect(options[0].none).toBe(false); expect(options[options.length - 1].none).toBe(true);
+    expect(none.cost).toBeGreaterThan(5 * options[0].cost); expect(none.risk).toBeGreaterThan(options[0].risk);
+    expect(options[0].eta).toBeLessThanOrEqual(options[0].start);
+  });
+  it("waiting gets more expensive in the end, planned stops are the valleys", () => {
+    const w = waiting(o, f, [], 40, 6);
+    expect(w[w.length - 1].cost).toBeGreaterThan(Math.min(...w.map((x) => x.cost)) * 2);
+    expect(w.reduce((a, b) => (b.cost < a.cost ? b : a)).stop).not.toBeNull();
+  });
+  it("a stop travels down the line one buffer at a time", () => {
+    const b = blast(o, at("PRS.bearing"), "BRG-SPALL");
+    expect(b.stations[1].after).toBeLessThan(3);
+    expect(b.stations[2].after!).toBeGreaterThan(3); expect(b.stations[3].after!).toBeGreaterThan(b.stations[2].after!);
+    expect(b.money).toBeGreaterThan(5000);
+  });
+});
+
+describe("Guard", () => {
+  const s = worn("PRS.bearing", "BRG-SPALL", 30, 700), o = s.observe(), top = diagnose(o, 1, [])[0], f = forecast(o, top.comp, top.mode), x = plan(o, f, [], 0.08)[0];
+  const drift = (signal: number) => ({ signal, since: o.t - 60, up: true, size: 0.1 }), ask = (y: Partial<Option>, ds = [drift(5), drift(6)], sure = top) => review(o, { ...x, ...y }, sure, ds, [], o.t, 0.08);
+  it("lets a sound plan pass", () => { expect(passes(ask({}))).toBe(true); });
+  it("refuses one lonely signal, a guess, a missing person, a spare that comes too late, and a stale plan", () => {
+    expect(passes(ask({}, [drift(5)]))).toBe(false);
+    expect(passes(ask({}, undefined, { ...top, p: 0.5 }))).toBe(false);
+    expect(passes(ask({ who: null }))).toBe(false);
+    expect(passes(ask({ buy: "express", eta: x.start + 60 }))).toBe(false);
+    expect(passes(review(o, x, top, [drift(5), drift(6)], [], o.t - 600, 0.08))).toBe(false);
+  });
+  it("leaves a high risk to a person", () => { const c = ask({ risk: 0.4 }); expect(c.find((k) => k.rule === "Risk")).toMatchObject({ ok: false, ask: true }); });
+});
+
+describe("Learner", () => {
+  it("trust is earned slowly and lost quickly, the manager sets the ceiling", () => {
+    const l = new Ledger(), add = (right: boolean) => l.add({ t: 0, code: "BRG-SPALL", name: "", right, note: "" });
+    expect(l.level(3)).toBe(1); add(true); add(true); expect(l.level(3)).toBe(2); add(true); add(true); add(true); expect(l.level(3)).toBe(3); expect(l.level(1)).toBe(1); expect(l.level(0)).toBe(0);
+    add(false); add(false); expect(l.level(3)).toBeLessThan(3);
+    expect(l.weight("BRG-SPALL")).toBeLessThan(3);
+  });
+  it("agents order nothing on their own before they earned it", () => {
+    const s = new Session(line, SCENARIOS[0]); s.agents!.settings.ceiling = 3;
+    s.run(900); expect(s.world.deliveries.length).toBe(0);
+    s.agents!.ledger.add({ t: 0, code: "X", name: "", right: true, note: "" }); s.agents!.ledger.add({ t: 0, code: "X", name: "", right: true, note: "" });
+    s.run(120); expect(s.world.deliveries.length).toBe(1);
+  });
+});
+
+describe("the same trouble, two crews", () => {
+  it("every scenario ends better with agents than with rounds alone", () => {
+    for (const sc of SCENARIOS) {
+      const p = plants[sc.plant], a = new Session(p, sc), b = new Session(p, sc, false), pa = agents(), pb = rounds(sc.seed);
+      a.run(1e6, () => pa(a)); b.run(1e6, () => pb(b));
+      expect(a.world.spent(), sc.id).toBeLessThan(b.world.spent());
+      expect(a.world.failures, sc.id).toBeLessThanOrEqual(b.world.failures);
+    }
+  }, 60_000);
+  it("random trouble repeats exactly for the same seed", () => {
+    expect(anything(line, 7)).toEqual(anything(line, 7)); expect(anything(line, 7)).not.toEqual(anything(line, 8));
+  });
+  it("planning in small bites gives the same plan", () => {
+    const a = new Session(line, SCENARIOS[0]), b = new Session(line, SCENARIOS[0]);
+    b.agents!.patient = true;
+    while (a.t < 500) a.step();
+    let waits = 0;
+    while (b.t < 500) { if (b.agents!.busy) { b.think(1); waits++; } else b.step(); }
+    expect(waits).toBeGreaterThan(3);
+    expect(b.agents!.cases[0].options.map((x) => [x.id, Math.round(x.cost)])).toEqual(a.agents!.cases[0].options.map((x) => [x.id, Math.round(x.cost)]));
+  });
+  it("a no is respected", () => {
+    const s = new Session(line, SCENARIOS[0]), a: Agents = s.agents!;
+    while (!a.cases.some((c) => c.state === "proposed") && !s.over) s.step();
+    const c = a.cases[0]; s.decline(c, "customer visit");
+    s.run(60); expect(c.state).toBe("watching"); expect(s.world.jobs.length).toBe(0);
+    s.run(120); expect(c.state).toBe("proposed");
+  });
+});

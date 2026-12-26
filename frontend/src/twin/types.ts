@@ -22,7 +22,7 @@ export type Shape =
 
 export type MatName =
   | "robotOrange" | "robotYellow" | "graphite" | "castIron" | "steel" | "chrome" | "brushedAlu" | "anodized" | "copper" | "brass"
-  | "rubber" | "glass" | "smokedGlass" | "sheetWhite" | "sheetGrey" | "paintBlue" | "paintRed" | "paintGreen" | "safetyYellow"
+  | "rubber" | "glass" | "amberGlass" | "smokedGlass" | "sheetWhite" | "sheetGrey" | "paintBlue" | "paintRed" | "paintGreen" | "safetyYellow"
   | "cabinet" | "plasticBlack" | "wood" | "belt" | "perforated" | "ledGreen" | "ledRed" | "ledBlue" | "ledWhite" | "screen" | "laser" | "oil"
   | "warnLabel" | "nameplate" | "hazard";       // decals: ISO 7010 warning label, machine nameplate, hazard stripes
 

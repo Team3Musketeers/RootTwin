@@ -1,0 +1,18 @@
+Symbol;Adresse;Datentyp;Kommentar;Einheit;Nennwert
+Presse1_Hauptmotor_Strom;DB20.DBD0;REAL;Hauptantrieb Stromaufnahme;A;58,0
+Presse1_Hauptmotor_Temperatur;DB20.DBD4;REAL;Wicklungstemperatur;°C;66,5
+Presse1_Kupplung_Schwingung;DB20.DBD8;REAL;Schwingung an der Kupplung;mm/s;2,1
+Presse1_Getriebe_Oelpartikel;DB20.DBD12;REAL;Partikelzähler Getriebeöl;ppm;38
+Presse1_Exzenterlager_Temperatur;DB20.DBD16;REAL;Lager am Exzenter;°C;58,0
+Presse1_Taktzeit;DB20.DBD20;REAL;Zeit je Hub;ms;4000
+Presse1_Schutztuer;DB20.DBX24.0;BOOL;Schutztür geschlossen;;
+Presse1_Stueckzahl;DB20.DBD26;DINT;Teile seit Schichtbeginn;Stk;
+Schweissroboter_Achse2_Motorstrom;DB21.DBD0;REAL;Servomotor Achse 2;A;11,4
+Schweissroboter_Achse2_Getriebetemperatur;DB21.DBD4;REAL;Getriebe Achse 2;°C;49,0
+Schweissroboter_Spannzylinder_Druck;DB21.DBD8;REAL;Druckluft Spannvorrichtung;kPa;600
+Schweissroboter_Taktzeit;DB21.DBD12;REAL;Zykluszeit;ms;4000
+Foerderband_Antriebsmotor_Strom;DB22.DBD0;REAL;Antrieb Förderband;A;6,8
+Foerderband_Riemen_Schwingung;DB22.DBD4;REAL;Schwingung Riementrieb;mm/s;1,6
+Foerderband_Drehzahl;DB22.DBD8;REAL;Drehzahl Antriebstrommel;1/min;45
+Verpackung_Motorstrom;DB23.DBD0;REAL;Kartonpacker;A;5,1
+Verpackung_Schieberzylinder_Druck;DB23.DBD4;REAL;Schieber;kPa;580

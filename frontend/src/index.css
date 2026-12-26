@@ -83,7 +83,7 @@ input[type="number"].hmi::-webkit-inner-spin-button { appearance: none; }
 .rt-nudge { animation: rt-nudge .42s ease-in-out; }
 .rt-rise { animation: rt-rise 1.7s var(--ease-out) forwards; }
 .rt-blink { animation: rt-blink 1s ease-in-out infinite; }
-.rt-breathe { animation: rt-breathe 1.8s ease-in-out infinite; }
+.rt-breathe { animation: rt-breathe 1.8s ease-in-out 3; }          /* three breaths: an endless one kept the browser redrawing, 25 % of a processor core */
 .rt-grow { transform-origin: left; animation: rt-grow .6s var(--ease-out) both; }
 .rt-check { animation: rt-check .32s var(--ease-out) both; }
 .rt-eye { animation: rt-eye 4.5s ease-in-out infinite; }

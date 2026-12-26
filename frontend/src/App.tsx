@@ -4,18 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useLive } from "./api";
 import Play from "./Play";
-import { CAMERA_PRESETS, cameraApi, TwinCanvas, type CameraPreset } from "./scene3d/TwinCanvas";
+import { CAMERA_PRESETS, cameraApi, FreeCentre, TwinCanvas, type CameraPreset } from "./scene3d/TwinCanvas";
 import { bench, benchClick, closeBench, openBench } from "./scene3d/bench";
-import type { ViewMode, ViewState } from "./scene3d/context";
+import { hovered, type ViewMode, type ViewState } from "./scene3d/context";
 import { glow } from "./scene3d/fx";
 import { probes } from "./scene3d/Probes";
-import { gfx, perfStats, TIER_LABEL, useGfx, useGfxSetting, type GfxSetting } from "./scene3d/perf";
+import { gfx, GFX_LABEL, perfStats, TIER_LABEL, useGfx, useGfxSetting, type GfxSetting } from "./scene3d/perf";
 import { FloorClient, type Action } from "./services/floor";
 import { pushFault, useBackendSync } from "./services/productionBridge";
 import { HAT, player } from "./scene3d/Worker";
 import { partTemp, probe } from "./twin/diagnostics";
 import { ESCALATE_AFTER, PRICE, money, schedule, type Job } from "./twin/game";
-import { MACHINE, MACHINES, allParts, machineOfPart, partById } from "./twin/registry";
+import { MACHINE, MACHINES, allParts, machineOfPart, partById, unitOf } from "./twin/registry";
 import { TwinSim } from "./twin/sim";
 import type { Fault } from "./twin/types";
 import { Companion, companion } from "./ui/Companion";
@@ -30,12 +30,15 @@ import { RightPanel, type Tab } from "./ui/RightPanel";
 import { setSound, sfx, sound } from "./ui/sfx";
 
 
+const CENTRED = <FreeCentre />;                                 // one element for good: the memoised canvas compares its children
+
 export default function App() {
   const [page, setPage] = useState<"twin" | "play">("twin");
   const simRef = useRef<TwinSim>(null as unknown as TwinSim);
-  if (!simRef.current) simRef.current = new TwinSim();
+  if (!simRef.current) simRef.current = new TwinSim().warmUp();
   const [, setTick] = useState(0);
-  useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 200); return () => clearInterval(t); }, []);   // HUD refresh 5 Hz; 3D reads the sim every frame
+  const eco = useGfx().tier === "eco";
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) setTick((x) => x + 1); }, eco ? 500 : 200); return () => clearInterval(t); }, [eco]);   // HUD refresh 5 Hz (Eco 2); 3D reads the sim every frame
   const sim = simRef.current;
   if (import.meta.env.DEV) (window as unknown as { __twin: TwinSim }).__twin = sim;     // dev-only handle for debugging / tests
   const live = useLive();
@@ -44,7 +47,6 @@ export default function App() {
   const [mode, setMode] = useState<ViewMode>("factory");
   const [machine, setMachine] = useState<string | null>(null);
   const [part, setPart] = useState<string | null>(null);
-  const [hoverPart, setHover] = useState<string | null>(null);
   const [explode, setExplode] = useState(0.6);
   const [guides, setGuides] = useState(true);
   const [labels, setLabels] = useState(false);    // "All labels"; hovered / selected / faulted parts are always labelled
@@ -70,7 +72,7 @@ export default function App() {
   const gfxSetting = useGfxSetting(), gfxNow = useGfx();
   const [stats, setStats] = useState(false);
   const [tab, setTab] = useState<Tab>("controls");
-  const [left, setLeft] = useState(() => window.innerWidth > 1350);      // keep 75-80 % of the screen for the 3D view
+  const [left, setLeft] = useState(() => window.innerWidth > 1440);      // keep 75-80 % of the screen for the 3D view
   const [right, setRight] = useState(() => window.innerWidth > 1000);
   const [preset, setPreset] = useState<CameraPreset>("overview");
   const anim = useRef<number | null>(null);
@@ -101,7 +103,7 @@ export default function App() {
     }
     setMachine(f.machineId); setPart(f.partId); setMode("exploded"); setExplode(1); setTab("diagnostics");
     setTimeout(() => cameraApi.fit(f.machineId, 1.25), 30);
-    setTimeout(() => cameraApi.fit(f.partId, 3), 1300);
+    setTimeout(() => cameraApi.focus(f.partId, unitOf(f.partId)), 1300);
   }, []);
   const animateAssembly = () => {                              // explode fully, then reassemble part by part
     if (anim.current) cancelAnimationFrame(anim.current);
@@ -255,7 +257,7 @@ export default function App() {
       if (spec) {
         act({ m: "fault", id: m.id, code: spec.code });
         setPart(spec.partId); setXray(false); setExplode(1);
-        setTimeout(() => cameraApi.fit(spec.partId, 3), 600); await wait(3500);
+        setTimeout(() => cameraApi.focus(spec.partId, unitOf(spec.partId)), 600); await wait(3500);
         act({ m: "clear", id: m.id, code: spec.code });
       }
       setExplode(0);
@@ -263,7 +265,7 @@ export default function App() {
     if (live()) { setTouring(null); setXray(false); changeMode("factory"); setMachine(null); setPart(null); }
   };
   const stopTour = () => { tour.current++; setTouring(null); setXray(false); setExplode(0); };
-  const resetSim = () => { closeBench(); setBenchJob(null); setQuiz(null); probes.clear(); simRef.current = new TwinSim(); setMachine(null); setPart(null); setMode("factory"); };
+  const resetSim = () => { closeBench(); setBenchJob(null); setQuiz(null); probes.clear(); simRef.current = new TwinSim().warmUp(); setMachine(null); setPart(null); setMode("factory"); };
   const changeMode = (m: ViewMode) => {
     if (m !== "factory" && !machine) return;
     setMode(m);
@@ -302,10 +304,10 @@ export default function App() {
 
   const thermal = tool === "thermal" && !!machine && sim.game.has("thermal");
   const view: ViewState = useMemo(() => ({
-    sim, mode, machine, part, hoverPart, explode, guides, xray, labels,
-    selectMachine, selectPart, hover: setHover, isolate, walk, fp, floor, act, thermal, pick,
+    sim, mode, machine, part, hoverPart: null, explode, guides, xray, labels,
+    selectMachine, selectPart, hover: (id) => { hovered.part = id; }, isolate, walk, fp, floor, act, thermal, pick,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- floorV: re-render scene consumers when players join/leave/claim
-  }), [sim, mode, machine, part, hoverPart, explode, guides, xray, labels, selectMachine, selectPart, isolate, walk, fp, floor, act, floorV, thermal, pick]);
+  }), [sim, mode, machine, part, explode, guides, xray, labels, selectMachine, selectPart, isolate, walk, fp, floor, act, floorV, thermal, pick]);
 
   // shift director (only on the client that started the shift: AI warnings and the intrusion on schedule, ignored
   // warnings escalate) and the assistant's reactions to what happens
@@ -382,8 +384,10 @@ export default function App() {
             </svg>
             <span className="cond text-title font-semibold tracking-[0.01em]">Root<span className="text-hmi-muted">Twin</span></span>
           </span>
+          <a href="?ops" title="Run a shift with the agents, open the parts, connect your own plant"
+             className="cond hidden md:inline-block whitespace-nowrap rounded-[4px] bg-brand px-2.5 py-1 text-body font-semibold text-[#15181d] hover:bg-[#ffd21f]">Control room</a>
           <a href="?warning" title="The Last Warning · SimPy shift replay"
-             className="cond hidden md:inline-block whitespace-nowrap rounded border border-brand/40 px-2 py-1 text-body font-semibold text-brand hover:bg-brand/10">Last warning</a>
+             className="cond hidden md:inline-block whitespace-nowrap rounded-[4px] border border-hmi-line px-2 py-1 text-body font-medium text-hmi-muted hover:border-white/25 hover:text-hmi-text">Last warning</a>
           <Segmented label="Page" value={page} onChange={setPage} options={[["twin", "Twin"], ["play", "Play"]]} />
         </div>
         {page === "twin" && <>
@@ -403,7 +407,7 @@ export default function App() {
             <div className={`hidden items-center gap-3 ${sim.game.on ? "2xl:flex" : "xl:flex"}`} title={`OEE = availability ${(k.availability * 100).toFixed(0)} % × performance ${(k.performance * 100).toFixed(0)} % × quality ${(k.quality * 100).toFixed(0)} %`}>
               <div className="leading-none"><div className="text-cap text-hmi-dim">OEE</div>
                 <div className="cond num mt-0.5 text-readout font-semibold">{(k.oee * 100).toFixed(0)}<span className="text-meta font-medium text-hmi-muted"> %</span></div></div>
-              <div className={`hidden leading-none ${sim.game.on ? "2xl:block" : "min-[1360px]:block"}`}><div className="text-cap text-hmi-dim">Good parts / h</div>
+              <div className={`hidden leading-none ${sim.game.on ? "2xl:block" : "min-[1480px]:block"}`}><div className="text-cap text-hmi-dim">Good parts / h</div>
                 <div className="cond num mt-0.5 text-readout font-semibold">{k.throughput.toFixed(0)}</div></div>
             </div>
             <ShiftHud sim={sim} onStart={startShift} onOpen={() => { setTab("jobs"); setRight(true); }} />
@@ -446,7 +450,7 @@ export default function App() {
                 <Btn className="w-full" onClick={() => (touring ? stopTour() : showcase())}>{touring ? `Stop the tour (${touring.split(" ")[0]})` : "Tour all stations"}</Btn>
                 <label className="block label">Graphics
                   <select value={gfxSetting} aria-label="Graphics quality" onChange={(e) => gfx.set(e.target.value as GfxSetting)} className="mt-1 w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-1.5 py-1 font-sans text-meta text-hmi-text">
-                    {(Object.keys(TIER_LABEL) as GfxSetting[]).map((k) => <option key={k} value={k}>{k === "auto" ? `Auto (${TIER_LABEL[gfxNow.tier]})` : TIER_LABEL[k]}</option>)}
+                    {(Object.keys(GFX_LABEL) as GfxSetting[]).map((k) => <option key={k} value={k}>{k === "auto" ? `Auto (${TIER_LABEL[gfxNow.tier].toLowerCase()})` : GFX_LABEL[k]}</option>)}
                   </select></label>
                 <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={stats} onChange={() => setStats(!stats)} className="accent-sel" /> Performance stats</label>
                 <label className="flex items-center gap-2 text-hmi-muted"><input type="checkbox" checked={soundOn} onChange={() => { setSound(!soundOn); setSoundOn(!soundOn); if (!soundOn) sfx.ok(); }} className="accent-sel" /> Sound effects</label>
@@ -466,7 +470,7 @@ export default function App() {
 
       {page === "play" ? <Play /> : (
         <main className="relative min-h-0 flex-1 overflow-hidden">
-          <TwinCanvas view={view} />
+          <TwinCanvas view={view}>{CENTRED}</TwinCanvas>
           <Loading />
           {stats && (
             <div className="num pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-[4px] border border-hmi-line bg-hmi-bg/85 px-2 py-0.5 text-cap text-hmi-muted" title={gfx.gpu}>

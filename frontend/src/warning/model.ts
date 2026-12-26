@@ -1,3 +1,5 @@
+import { asset, WEB } from "../web";
+
 export const cells = ["Feeder", "CNC mill", "Drill", "Welding", "Inspection", "Packaging"];
 export const channels = ["Vibration", "Temperature", "Current", "Cadence"];
 export const units = ["mm/s", "°C", "A", "pcs/min"];
@@ -31,11 +33,31 @@ export function describe(r:Reveal) {
   if (r.result==="wrong") return "The first stop was on another station.";
   return r.result==="early" ? "Right station, outside the 45 min window." : "Correct station within the 45 min window.";
 }
+// Without our server the page reads what scripts/bake_replay.py recorded from it: same functions, same threshold.
+type Recording={threshold:number;reference:unknown;scan:unknown;challenge:unknown[];reveal:unknown};
+const files=new Map<string,Promise<unknown>>();
+function file<T>(name:string):Promise<T>{
+  if(!files.has(name))files.set(name,fetch(asset("replay/warning/"+name+".json")).then(r=>{
+    if(!r.ok||!r.headers.get("content-type")?.includes("json"))throw Error("not recorded");
+    return r.json();
+  }));
+  return files.get(name) as Promise<T>;
+}
+export async function recorded(path:string):Promise<unknown>{
+  const [,kind,key="",rest=""]=/^(\w+)(?:\/([\w-]+))?(?:[/?](.*))?$/.exec(path)??[];
+  if(kind==="evidence")return (await file<Record<string,unknown>>("evidence"))[rest.replace("threshold=","")];
+  const id=key.replace("shift-",""), {shifts,threshold}=await file<{shifts:number[];threshold:number}>("index");
+  if(!shifts.includes(+id))throw Error("This version has "+shifts.length+" recorded shifts: "+shifts.join(", ")+".");
+  if(kind==="scan"&&rest!=="threshold="+threshold)throw Error("The recorded shifts were scanned with a score of "+threshold+".");
+  const r=await file<Recording>(id);
+  return kind==="challenge"?r.challenge[+rest]:r[kind as "reference"|"scan"|"reveal"];
+}
 export async function request<T>(path:string, method="GET",signal?:AbortSignal):Promise<T>{
-  const reply=await fetch("/warning/"+path,{method,signal,cache:"no-store"});
-  if(!reply.ok || !reply.headers.get("content-type")?.includes("application/json")){
-    const body=await reply.json().catch(()=>null);
-    throw Error(typeof body?.detail==="string"?body.detail:"Local replay unavailable. Start the Last Warning server.");
-  }
-  return reply.json();
+  if(WEB)return recorded(path) as Promise<T>;
+  const reply=await fetch("/warning/"+path,{method,signal,cache:"no-store"}).catch(e=>{if(signal?.aborted)throw e;return null});
+  const json=!!reply?.headers.get("content-type")?.includes("application/json");
+  if(reply?.ok&&json)return reply.json();
+  const body=json?await reply!.json().catch(()=>null):null;
+  if(typeof body?.detail==="string")throw Error(body.detail);
+  return recorded(path).catch(()=>{throw Error("Local replay unavailable. Start the Last Warning server.")}) as Promise<T>;
 }

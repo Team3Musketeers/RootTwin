@@ -1,0 +1,17 @@
+Tag Name,Address,Data Type,Description,Eng Units,Normal
+BKY1.MIXER.MTR_AMPS,DB10.DBD0,REAL,Dough mixer main motor current,A,42
+BKY1.MIXER.MTR_TEMP,DB10.DBD4,REAL,Dough mixer motor winding temperature,°F,151
+BKY1.MIXER.GBX_TEMP,DB10.DBD8,REAL,Dough mixer gearbox oil temperature,°F,139
+BKY1.MIXER.RUN,DB10.DBX12.0,BOOL,Mixer running,,
+BKY1.DIVIDER.HYD_PRESSURE,DB11.DBD0,REAL,Divider hydraulic cylinder pressure,psi,870
+BKY1.DIVIDER.CYCLE_TIME,DB11.DBD4,REAL,Divider cycle time,s,6
+BKY1.DIVIDER.PIECE_COUNT,DB11.DBD8,DINT,Dough pieces since midnight,pcs,
+BKY1.OVEN_CONV.MTR_AMPS,DB12.DBD0,REAL,Oven conveyor motor current,A,9.5
+BKY1.OVEN_CONV.BRG_VIB,DB12.DBD4,REAL,Oven conveyor drive bearing vibration,in/s,0.07
+BKY1.OVEN_CONV.BRG_TEMP,DB12.DBD8,REAL,Oven conveyor drive bearing temperature,°F,158
+BKY1.OVEN_CONV.DOOR_CLOSED,DB12.DBX12.0,BOOL,Oven service door,,
+BKY1.COOLER.FAN_BELT_VIB,DB13.DBD0,REAL,Cooling tunnel fan belt vibration,in/s,0.09
+BKY1.COOLER.AIR_FILTER_DP,DB13.DBD4,REAL,Cooling tunnel air filter pressure drop,psi,0.06
+BKY1.PACKER.MTR_AMPS,DB14.DBD0,REAL,Bag packer motor current,A,7.2
+BKY1.PACKER.AIR_PRESSURE,DB14.DBD4,REAL,Bag packer compressed air,psi,87
+BKY1.PACKER.CYCLE_TIME,DB14.DBD8,REAL,Bag packer cycle time,s,6

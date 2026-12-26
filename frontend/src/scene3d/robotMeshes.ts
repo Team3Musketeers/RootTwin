@@ -11,9 +11,12 @@ import { useMemo } from "react";
 import { useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
-import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { ball } from "./merge";
+import { weld } from "./weld";
 import { WELD_SCALE, PAL_SCALE } from "../twin/machines/cells";
 import { glbKey } from "./models";
+import { asset } from "../web";
 
 interface RobotSpec { prefix: string; dir: string; scale: number; a4dz: number; flange: number; paint: string }
 /** machine id -> arms on it */
@@ -51,17 +54,17 @@ function bake(scene: THREE.Object3D, link: number, r: RobotSpec): THREE.BufferGe
     const orange = /RAL\s*2003/i.test(mat.name) || (c.r > 0.08 && c.r > 2.5 * c.g && c.r > 4 * c.b);   // KUKA RAL 2003 orange (linear RGB) -> this robot's paint
     const col = orange ? paint : c;
     const n = g.attributes.position.count, arr = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) arr.set([col.r, col.g, col.b], i * 3);
+    for (let i = 0; i < n * 3; i += 3) { arr[i] = col.r; arr[i + 1] = col.g; arr[i + 2] = col.b; }
     g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
     parts.push(g);
   });
-  const g = mergeVertices(mergeGeometries(parts)!, 1e-5);                    // welded + indexed: ~3x fewer vertices
+  const g = weld(mergeGeometries(parts)!);                    // welded + indexed: ~3x fewer vertices
   if (link === 2) g.rotateZ(Math.PI / 2);                                   // our zero pose: lower arm vertical
   if (link >= 4) g.translate(0, r.a4dz, 0);                                  // A4 below the A3-A4 line
   if (link === 6) g.translate(-r.flange, 0, 0);                             // our J6 frame is the tool flange
   if (link === 1) g.translate(0, 0.375, 0);                                  // link_1 frame is at the A2 height
   g.scale(r.scale, r.scale, r.scale);
-  g.computeBoundingSphere();
+  ball(g);
   return g;
 }
 
@@ -71,7 +74,7 @@ const baked = new Map<string, Map<string, THREE.BufferGeometry | null>>();   // 
 export function useRobotMeshes(machineId: string): Map<string, THREE.BufferGeometry | null> {
   const specs = ROBOT_MODELS[machineId];
   const dirs = [...new Set(specs.map((r) => r.dir))];
-  const urls = dirs.flatMap((d) => LINKS.map((l) => `/models/robots/${d}/${l}.dae`));
+  const urls = dirs.flatMap((d) => LINKS.map((l) => asset(`models/robots/${d}/${l}.dae`)));
   const loaded = useLoader(ColladaLoader, urls) as unknown as { scene: THREE.Object3D }[];
   return useMemo(() => {
     const hit = baked.get(machineId);

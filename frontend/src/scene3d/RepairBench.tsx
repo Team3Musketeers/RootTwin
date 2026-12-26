@@ -42,6 +42,7 @@ function Cart({ b }: { b: Bench }) {
   const { w, d } = b.cart;
   const steel = useMemo(() => new THREE.MeshStandardMaterial({ color: "#9aa3ad", metalness: 0.85, roughness: 0.35 }), []);
   const tray = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1d4f91", roughness: 0.7 }), []);
+  const shelf = useMemo(() => new THREE.MeshStandardMaterial({ color: "#56606c", roughness: 0.8 }), []);      // painted: bare metal would mirror the roof lights
   const local = useMemo(() => Object.fromEntries(Object.entries(b.cart.slots).map(([id, p]) => {
     const l = p.clone().sub(b.cart.pos).applyAxisAngle(new THREE.Vector3(0, 1, 0), -b.cart.yaw);
     return [id, [l.x, l.z] as [number, number]];
@@ -70,7 +71,7 @@ function Cart({ b }: { b: Bench }) {
       <mesh position={[0, TRAY_Y - 0.045, 0]} material={tray} castShadow receiveShadow><boxGeometry args={[w, 0.05, d]} /></mesh>
       {([[0, d / 2], [0, -d / 2]] as const).map(([x, z], i) => <mesh key={`a${i}`} position={[x, TRAY_Y, z]} material={tray}><boxGeometry args={[w, 0.06, 0.02]} /></mesh>)}
       {([[w / 2, 0], [-w / 2, 0]] as const).map(([x, z], i) => <mesh key={`b${i}`} position={[x, TRAY_Y, z]} material={tray}><boxGeometry args={[0.02, 0.06, d]} /></mesh>)}
-      <mesh position={[0, 0.26, 0]} material={steel} castShadow receiveShadow><boxGeometry args={[w - 0.04, 0.025, d - 0.04]} /></mesh>
+      <mesh position={[0, 0.26, 0]} material={shelf} castShadow receiveShadow><boxGeometry args={[w - 0.04, 0.025, d - 0.04]} /></mesh>
       {legs.map(([x, z], i) => <mesh key={`l${i}`} position={[x, (TRAY_Y - 0.07) / 2 + 0.07, z]} material={steel} castShadow><cylinderGeometry args={[0.018, 0.018, TRAY_Y - 0.07, 10]} /></mesh>)}
       {legs.map(([x, z], i) => <mesh key={`c${i}`} position={[x, 0.04, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.04, 0.04, 0.03, 14]} /><meshStandardMaterial color="#111827" roughness={0.9} /></mesh>)}
       <mesh position={[-w / 2 - 0.05, TRAY_Y + 0.12, 0]} rotation={[Math.PI / 2, 0, 0]} material={steel}><cylinderGeometry args={[0.014, 0.014, d * 0.8, 10]} /></mesh>

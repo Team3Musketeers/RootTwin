@@ -2,19 +2,30 @@
 // much of it to pay for on the machine it runs on (pixel ratio, frame rate, sun shadows, floor reflections,
 // post-processing, dynamic lights) and drives the render loop itself: frames are capped, rendered faster only while the
 // camera moves, and slowed right down when the window is in the background.
-//   Auto: picks a tier from the GPU the browser reports (integrated / software -> low, entry discrete -> balanced),
-//   then steps down at run time if the frame rate stays well under the target. The choice is kept in localStorage.
+//   Eco        a cool and quiet laptop: 15 pictures a second at rest, 30 in motion, 4 when nobody touches anything
+//   Balanced   shadows and glow, for an entry-level graphics card
+//   Showcase   everything on, 60 pictures a second: for a projector and a strong machine
+//   Auto       picks a tier from the GPU the browser reports (integrated / software -> low, entry discrete -> balanced),
+//              then steps down at run time if the frame rate stays well under the target. Low is the last tier, so there
+//              the governor eases the view instead: a steady 30 fps in motion, then fewer pixels.
+// The choice is kept in localStorage. On the light tiers a resting camera only draws what changed (still.ts). A hidden tab
+// draws nothing at all: the browser stops requestAnimationFrame, and the simulation runs on it.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { advance, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { paintDetail } from "./paint";
+import { started, startUp } from "./startup";
 
-export type Tier = "low" | "balanced" | "high";
-export type GfxSetting = Tier | "auto";
+export type Tier = "eco" | "low" | "balanced" | "high";
+export type GfxSetting = "auto" | "eco" | "balanced" | "high";
 export interface Gfx {
   tier: Tier;
+  light: boolean;       // no sun shadows, no post-processing: one simple pass, and only the changes at rest
   dpr: number;          // max device pixel ratio
   fps: number;          // frame cap at rest (window focused)
   fpsActive: number;    // frame cap while the camera moves
+  idle: number;         // frame cap when nobody has touched anything for `idleAfter` seconds
+  idleAfter: number;
   shadows: boolean;     // real-time sun shadows (else the baked contact shadow only)
   shadowMap: number;    // shadow map size (texels)
   shadowEvery: number;  // shadow map refresh: every n rendered frames (robots / AGVs move)
@@ -24,11 +35,13 @@ export interface Gfx {
   lights: number;       // dynamic point lights for alarm beacons (each one costs on every lit pixel)
 }
 export const TIERS: Record<Tier, Gfx> = {
-  low: { tier: "low", dpr: 1, fps: 30, fpsActive: 30, shadows: false, shadowMap: 1024, shadowEvery: 0, reflections: false, post: false, ao: false, lights: 0 },
-  balanced: { tier: "balanced", dpr: 1.25, fps: 30, fpsActive: 60, shadows: true, shadowMap: 2048, shadowEvery: 2, reflections: false, post: true, ao: false, lights: 2 },
-  high: { tier: "high", dpr: 1.75, fps: 60, fpsActive: 60, shadows: true, shadowMap: 2048, shadowEvery: 1, reflections: true, post: true, ao: true, lights: 2 },
+  eco: { tier: "eco", light: true, dpr: 1, fps: 15, fpsActive: 30, idle: 4, idleAfter: 40, shadows: false, shadowMap: 1024, shadowEvery: 0, reflections: false, post: false, ao: false, lights: 0 },
+  low: { tier: "low", light: true, dpr: 1, fps: 30, fpsActive: 60, idle: 10, idleAfter: 240, shadows: false, shadowMap: 1024, shadowEvery: 0, reflections: false, post: false, ao: false, lights: 0 },
+  balanced: { tier: "balanced", light: false, dpr: 1.25, fps: 30, fpsActive: 60, idle: 10, idleAfter: 240, shadows: true, shadowMap: 2048, shadowEvery: 2, reflections: false, post: true, ao: false, lights: 2 },
+  high: { tier: "high", light: false, dpr: 1.75, fps: 60, fpsActive: 60, idle: 20, idleAfter: 600, shadows: true, shadowMap: 2048, shadowEvery: 1, reflections: true, post: true, ao: true, lights: 2 },
 };
-export const TIER_LABEL: Record<GfxSetting, string> = { auto: "Auto", low: "Low (laptop)", balanced: "Balanced", high: "High" };
+export const GFX_LABEL: Record<GfxSetting, string> = { auto: "Auto", eco: "Eco", balanced: "Balanced", high: "Showcase" };
+export const TIER_LABEL: Record<Tier, string> = { eco: "Eco", low: "Light", balanced: "Balanced", high: "Showcase" };
 const IDLE_FPS = 8;          // window in the background (still visible on another screen)
 const ORDER: Tier[] = ["low", "balanced", "high"];
 const KEY = "roottwin.gfx";
@@ -45,13 +58,38 @@ export function tierForGpu(renderer: string, cores = 8, memGb = 8): Tier {
 }
 
 const store = {
-  setting: ((): GfxSetting => { try { const s = localStorage.getItem(KEY); return s && s in TIER_LABEL ? (s as GfxSetting) : "auto"; } catch { return "auto"; } })(),
+  setting: ((): GfxSetting => { try { const s = localStorage.getItem(KEY); return s === "low" ? "eco" : s && s in GFX_LABEL ? (s as GfxSetting) : "auto"; } catch { return "auto"; } })(),
   auto: null as Tier | null,       // what auto picked (and stepped down to)
   gpu: "",
   listeners: new Set<() => void>(),
+  motion: 60,                      // frame cap in motion and share of the pixels, lowered by the governor on Low
+  scale: 1,
   current: TIERS.balanced,
+  canvas: 0,                       // counts the canvases: see useCanvasKey
 };
-const resolve = () => (store.current = TIERS[store.setting === "auto" ? (store.auto ?? "balanced") : store.setting]);
+/** The tier must be known before the canvas exists (antialiasing, shader programs), so the GPU's name is read once from a
+ *  throw-away context. FrameDriver asks the real one if this fails. */
+function probeGpu() {
+  if (typeof document === "undefined") return;
+  try {
+    const ctx = document.createElement("canvas").getContext("webgl2", { powerPreference: "high-performance" });
+    if (!ctx) return;
+    pickAuto(ctx);
+    ctx.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch { /* no WebGL: the canvas reports it */ }
+}
+function pickAuto(ctx: WebGLRenderingContext | WebGL2RenderingContext) {
+  const ext = ctx.getExtension("WEBGL_debug_renderer_info");
+  store.gpu = String(ext ? ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER));
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  store.auto = tierForGpu(store.gpu, nav.hardwareConcurrency ?? 8, nav.deviceMemory ?? 8);
+}
+probeGpu();
+const resolve = () => {
+  const t = TIERS[store.setting === "auto" ? (store.auto ?? "balanced") : store.setting];
+  store.current = t.light ? { ...t, fpsActive: Math.min(t.fpsActive, store.motion), dpr: t.dpr * store.scale } : t;
+  paintDetail.value = store.current.light ? 0 : 1;            // no relief texture on integrated GPUs
+};
 resolve();
 const emit = () => { resolve(); store.listeners.forEach((l) => l()); };
 const subscribe = (l: () => void) => { store.listeners.add(l); return () => store.listeners.delete(l); };
@@ -60,17 +98,51 @@ export const gfx = {
   get setting() { return store.setting; },
   get current() { return store.current; },
   get gpu() { return store.gpu; },
-  set(s: GfxSetting) { store.setting = s; try { localStorage.setItem(KEY, s); } catch { /* private mode */ } emit(); },
+  set(s: GfxSetting) {
+    const light = store.current.light;
+    store.setting = s; try { localStorage.setItem(KEY, s); } catch { /* private mode */ }
+    resolve(); if (store.current.light !== light) store.canvas++;
+    emit();
+  },
 };
+/** Key of the canvas. Antialiasing and the kept buffer are fixed when a canvas is made, so a person who changes between a
+ *  light and a full setting gets a new one. The governor stepping down by itself keeps the picture as it is. */
+export const useCanvasKey = () => useSyncExternalStore(subscribe, () => store.canvas);
 export const useGfx = () => useSyncExternalStore(subscribe, () => store.current);
+/** Pixel ratio of the canvas: at most `max` on a sharp screen, 1 on Low, less when the governor asks for it. */
+export const pixelRatio = (g: Gfx, max = g.dpr) => (g.dpr <= 1 ? g.dpr : Math.max(1, Math.min(max, window.devicePixelRatio || 1)));
 export const useGfxSetting = () => useSyncExternalStore(subscribe, () => store.setting);
 
 /** Live numbers for the stats overlay (updated twice a second). */
-export const perfStats = { fps: 0, ms: 0, calls: 0, tris: 0, tier: "balanced" as Tier, stepped: false };
+export const perfStats = { fps: 0, ms: 0, calls: 0, tris: 0, tier: "balanced" as Tier, stepped: false, still: 0 };             // still: share of the picture that did not have to be drawn (still.ts)
 
 /** Interaction boost: camera motion (drag, wheel, fly-to) renders at fpsActive until it settles. */
 let activeUntil = 0;
-export const markActive = (ms = 400) => { activeUntil = Math.max(activeUntil, performance.now() + ms); };
+let wakeUp: (() => void) | null = null;                 // the driver sleeps between two pictures: this ends the nap
+export const markActive = (ms = 400) => { activeUntil = Math.max(activeUntil, performance.now() + ms); wakeUp?.(); };
+/** The last sign of life: a hand on the mouse, or a show that runs by itself (it calls this while it runs). */
+let touched = 0;
+export const stayAwake = () => { const now = performance.now(), long = now - touched > 5000; touched = now; if (long) wakeUp?.(); };
+if (import.meta.env.DEV && typeof window !== "undefined") Object.assign(window, { __nap: () => { touched = -1e9; } });       // measurements do not wait for the idle time
+
+/** Twice a second: is the frame rate held? Returns what to give up when it is not. `ms` = work of the browser per frame:
+ *  fewer pixels only help while the GPU is the slow one. */
+export function governor(g: Gfx, auto: boolean) {
+  let slow = 0, rough = 0, dull = 0;
+  return (fps: number, ms: number, moving: boolean): "tier" | "motion" | "pixels" | null => {
+    const target = moving ? g.fpsActive : g.fps;
+    if (!g.light) {
+      slow = auto && fps < target * 0.7 ? slow + 1 : 0;
+      return slow >= 8 ? "tier" : null;                                      // 4 s well under target
+    }
+    if (moving && g.fpsActive > g.fps) {
+      rough = Math.max(0, rough + (fps < target * 0.7 ? 1 : -1));       // moves are short: counted over several of them
+      return rough >= 4 ? "motion" : null;
+    }
+    dull = fps < target * 0.9 && ms < 600 / target ? dull + 1 : 0;
+    return dull >= 6 && g.dpr > 0.75 ? "pixels" : null;                      // 3 s without holding 30 fps
+  };
+}
 
 /** Inside <Canvas frameloop="never">: detects the GPU once, then renders frames itself (cap, idle, shadow refresh). */
 export function FrameDriver() {
@@ -78,22 +150,28 @@ export function FrameDriver() {
   const g = useGfx();
   useEffect(() => {                                  // GPU detection, once per renderer
     if (store.auto) return;
-    const ctx = gl.getContext(), ext = ctx.getExtension("WEBGL_debug_renderer_info");
-    store.gpu = String(ext ? ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER));
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    store.auto = tierForGpu(store.gpu, nav.hardwareConcurrency ?? 8, nav.deviceMemory ?? 8);
+    pickAuto(gl.getContext());
     emit();
   }, [gl]);
   useEffect(() => {
     gl.shadowMap.autoUpdate = false;                  // refreshed below, every `shadowEvery` frames
     gl.shadowMap.needsUpdate = true;
     gl.info.autoReset = false;                        // count every pass of a frame (composer, reflections, shadows)
-    let raf = 0, last = 0, frames = 0, n = 0, t0 = performance.now(), slow = 0, cpu = 0;
+    let raf = 0, nap = 0, last = 0, frames = 0, n = 0, t0 = performance.now(), warm = t0 + 4000, cpu = 0;
+    const ready = startUp(gl), judge = governor(g, store.setting === "auto");
+    // A callback on every refresh of the screen costs the browser a fifth of a processor core, even if it does nothing. So
+    // the driver sleeps until shortly before the next picture is due.
+    const next = (interval: number) => {
+      const wait = interval - (performance.now() - last) - 12;
+      if (wait > 12) nap = window.setTimeout(() => { nap = 0; raf = requestAnimationFrame(loop); }, wait); else raf = requestAnimationFrame(loop);
+    };
+    wakeUp = () => { if (!nap) return; clearTimeout(nap); nap = 0; raf = requestAnimationFrame(loop); };
     const loop = (now: number) => {
-      raf = requestAnimationFrame(loop);
-      const cap = !document.hasFocus() ? IDLE_FPS : now < activeUntil ? g.fpsActive : g.fps;
+      if (!ready(now)) { raf = requestAnimationFrame(loop); t0 = now; warm = now + 4000; return; }          // files and shaders first (startup.ts)
+      const asleep = now > activeUntil && now - touched > g.idleAfter * 1000;
+      const cap = !document.hasFocus() ? Math.min(IDLE_FPS, g.fps) : now < activeUntil ? g.fpsActive : asleep ? g.idle : g.fps;
       const interval = 1000 / cap;
-      if (now - last < interval - 3) return;          // -3 ms: vsync jitter, so 30 fps on 60 Hz is every 2nd frame
+      if (now - last < interval - 3) { next(interval); return; }          // -3 ms: vsync jitter, so 30 fps on 60 Hz is every 2nd frame
       last = now;
       if (g.shadows && (g.shadowEvery <= 1 || frames % g.shadowEvery === 0)) gl.shadowMap.needsUpdate = true;
       frames++;
@@ -101,24 +179,30 @@ export function FrameDriver() {
       const c0 = performance.now();
       advance(now / 1000);                            // frameloop "never": timestamp in seconds
       cpu += performance.now() - c0;
+      started();
       n++;
       if (now - t0 >= 500) {                          // stats twice a second, and auto step-down
         const fps = (n * 1000) / (now - t0);
         Object.assign(perfStats, { fps, ms: cpu / n, calls: gl.info.render.calls, tris: gl.info.render.triangles, tier: g.tier });
-        const target = now < activeUntil ? g.fpsActive : g.fps;
-        if (store.setting === "auto" && document.hasFocus() && fps < target * 0.7) slow++; else slow = 0;
-        if (slow >= 8 && store.auto && ORDER.indexOf(store.auto) > 0) {      // 4 s well under target -> one tier down
-          store.auto = ORDER[ORDER.indexOf(store.auto) - 1]; perfStats.stepped = true; slow = 0; emit();
+        const ease = document.hasFocus() && !asleep && now > warm ? judge(fps, cpu / n, now < activeUntil) : null;
+        if (ease) {
+          if (ease === "tier") { store.auto = ORDER[ORDER.indexOf(g.tier) - 1]; perfStats.stepped = true; }
+          else if (ease === "motion") store.motion = g.fps;
+          else store.scale *= 0.85;
+          emit();                                       // new settings: this effect starts over
         }
         t0 = now; n = 0; cpu = 0;
       }
+      next(interval);
     };
     raf = requestAnimationFrame(loop);
-    const wake = () => markActive(1500);
+    const wake = () => { stayAwake(); markActive(1500); };
+    stayAwake();
+    window.addEventListener("pointermove", stayAwake, { passive: true });
     window.addEventListener("pointerdown", wake); window.addEventListener("wheel", wake, { passive: true }); window.addEventListener("keydown", wake);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("pointerdown", wake); window.removeEventListener("wheel", wake); window.removeEventListener("keydown", wake);
+      cancelAnimationFrame(raf); clearTimeout(nap); wakeUp = null;
+      window.removeEventListener("pointermove", stayAwake); window.removeEventListener("pointerdown", wake); window.removeEventListener("wheel", wake); window.removeEventListener("keydown", wake);
     };
   }, [gl, g]);
   return null;
@@ -166,6 +250,7 @@ export function DetailCull() {
     const k = size.height / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov ?? 40) / 2);
     for (const m of cullables) {
       if (!m.parent) { cullables.delete(m); seen.delete(m); m.layers.set(0); continue; }   // unmounted
+      if (!m.visible) { if (m.layers.mask !== 1) m.layers.set(0); continue; }                  // drawn by its batch, still clickable
       const g = m.geometry;
       if (!g.boundingSphere) g.computeBoundingSphere();
       const bs = g.boundingSphere!;

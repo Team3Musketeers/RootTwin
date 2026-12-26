@@ -1,0 +1,120 @@
+{
+  "$schema": "../schema/plant.schema.json",
+  "schema": "roottwin/plant@1",
+  "id": "water-station",
+  "name": "City water pumping station",
+  "sector": "Water utility",
+  "illustrative": true,
+  "about": "Nothing is assembled here. Three pumps share the work, two are enough. The customer is a city.",
+  "product": "100 m³",
+  "money": { "currency": "EUR", "marginPerUnit": 42, "labourPerHour": 52, "callOut": 200 },
+  "calendar": {
+    "startsAt": "06:00",
+    "shifts": [
+      { "name": "Morning", "from": "06:00", "to": "14:00" },
+      { "name": "Afternoon", "from": "14:00", "to": "22:00" },
+      { "name": "Night", "from": "22:00", "to": "06:00" }
+    ],
+    "stops": [
+      { "name": "Low demand", "at": "13:00", "minutes": 60 },
+      { "name": "Low demand", "at": "02:00", "minutes": 180 }
+    ]
+  },
+  "stations": [
+    {
+      "id": "INT",
+      "name": "Intake screen",
+      "does": "Keeps branches and sand out",
+      "cycleSec": 90,
+      "buffer": 6,
+      "machine": "conveyor",
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Rake motor", "kW": 2.2, "rpm": 1450 },
+        { "id": "gearbox", "type": "gearbox", "name": "Rake gearbox", "ratio": 30, "teeth": [12, 48] },
+        { "id": "bearing", "type": "bearing", "name": "Rake bearing", "bearing": "6208" }
+      ]
+    },
+    {
+      "id": "PMP",
+      "name": "Main pumps",
+      "does": "Lift the water to the works",
+      "cycleSec": 90,
+      "buffer": 8,
+      "machine": "pumpset",
+      "units": 3,
+      "need": 2,
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Pump motor", "kW": 132, "rpm": 1485 },
+        { "id": "coupling", "type": "coupling", "name": "Pump coupling" },
+        { "id": "bearing", "type": "bearing", "name": "Pump bearing", "bearing": "6314" },
+        { "id": "seal", "type": "seal", "name": "Mechanical seal" },
+        { "id": "pump", "type": "pump", "name": "Impeller and volute", "vanes": 7 }
+      ]
+    },
+    {
+      "id": "FLT",
+      "name": "Filter house",
+      "does": "Removes fine particles",
+      "cycleSec": 90,
+      "buffer": 10,
+      "machine": "tank",
+      "drive": [
+        { "id": "filter", "type": "filter", "name": "Filter cartridge" },
+        { "id": "valve", "type": "valve", "name": "Backwash valve" },
+        { "id": "cylinder", "type": "cylinder", "name": "Valve actuator", "bore": 100, "stroke": 160 }
+      ]
+    },
+    {
+      "id": "BST",
+      "name": "Booster pump",
+      "does": "Pushes the water into the network",
+      "cycleSec": 90,
+      "buffer": 0,
+      "machine": "pumpset",
+      "backup": { "name": "Neighbour network", "rate": 0.7, "costPerUnit": 18 },
+      "drive": [
+        { "id": "motor", "type": "motor", "name": "Booster motor", "kW": 90, "rpm": 1480 },
+        { "id": "belt", "type": "belt", "name": "Booster belt drive" },
+        { "id": "shaft", "type": "shaft", "name": "Booster shaft" },
+        { "id": "bearing", "type": "bearing", "name": "Booster bearing", "bearing": "6312" },
+        { "id": "pump", "type": "pump", "name": "Booster impeller", "vanes": 6 }
+      ]
+    }
+  ],
+  "signals": [
+    { "tag": "PS1/INTAKE/M1/I", "on": "INT.motor", "measures": "current", "unit": "A", "normal": 5 },
+    { "tag": "PS1/INTAKE/CYCLE_TIME", "on": "INT", "measures": "cycle", "unit": "s", "normal": 90 },
+    { "tag": "PS1/PUMP/M1/I", "on": "PMP.motor", "measures": "current", "unit": "A", "normal": 230 },
+    { "tag": "PS1/PUMP/M1/WDG_TEMP", "on": "PMP.motor", "measures": "temperature", "unit": "°C", "normal": 72 },
+    { "tag": "PS1/PUMP/BRG/VEL_RMS", "on": "PMP.bearing", "measures": "vibration", "unit": "mm/s", "normal": 2.4 },
+    { "tag": "PS1/PUMP/FLOW", "on": "PMP.pump", "measures": "flow", "unit": "m3/h", "normal": 4000 },
+    { "tag": "PS1/PUMP/SEAL/PRESS", "on": "PMP.seal", "measures": "pressure", "unit": "bar", "normal": 6.2 },
+    { "tag": "PS1/FILTER/DP", "on": "FLT.filter", "measures": "pressure", "unit": "bar", "normal": 0.35 },
+    { "tag": "PS1/FILTER/BACKWASH_TIME", "on": "FLT", "measures": "cycle", "unit": "s", "normal": 90 },
+    { "tag": "PS1/BOOST/M1/I", "on": "BST.motor", "measures": "current", "unit": "A", "normal": 160 },
+    { "tag": "PS1/BOOST/FLOW", "on": "BST.pump", "measures": "flow", "unit": "m3/h", "normal": 4000 },
+    { "tag": "PS1/BOOST/BRG/TEMP", "on": "BST.bearing", "measures": "temperature", "unit": "°C", "normal": 56 }
+  ],
+  "crew": [
+    { "id": "maya", "name": "Maya", "skills": ["mechanical", "electrical"], "shift": "Morning", "authorised": true },
+    { "id": "jo", "name": "Jo", "skills": ["mechanical", "electrical"], "shift": "Afternoon", "authorised": true }
+  ],
+  "spares": [
+    { "part": "bearing", "stock": 0, "price": 380, "leadHours": 30, "expressHours": 10, "expressFee": 380 },
+    { "part": "motor", "stock": 0, "price": 9800, "leadHours": 72, "expressHours": 30, "expressFee": 2500 },
+    { "part": "gearbox", "stock": 0, "price": 2100, "leadHours": 48, "expressHours": 20, "expressFee": 900 },
+    { "part": "coupling", "stock": 1, "price": 240, "leadHours": 24, "expressHours": 8, "expressFee": 200 },
+    { "part": "belt", "stock": 1, "price": 120, "leadHours": 16, "expressHours": 6, "expressFee": 120 },
+    { "part": "cylinder", "stock": 0, "price": 520, "leadHours": 30, "expressHours": 10, "expressFee": 300 },
+    { "part": "valve", "stock": 0, "price": 460, "leadHours": 28, "expressHours": 9, "expressFee": 260 },
+    { "part": "filter", "stock": 2, "price": 180, "leadHours": 14, "expressHours": 5, "expressFee": 110 },
+    { "part": "pump", "stock": 0, "price": 6400, "leadHours": 60, "expressHours": 26, "expressFee": 1900 },
+    { "part": "seal", "stock": 1, "price": 420, "leadHours": 26, "expressHours": 9, "expressFee": 240 },
+    { "part": "shaft", "stock": 0, "price": 900, "leadHours": 40, "expressHours": 16, "expressFee": 600 }
+  ],
+  "orders": [
+    { "id": "DAY-1", "customer": "City network", "units": 740, "dueHour": 24, "latePerHour": 1200 },
+    { "id": "DAY-2", "customer": "City network", "units": 740, "dueHour": 48, "latePerHour": 1200 },
+    { "id": "DAY-3", "customer": "City network", "units": 740, "dueHour": 72, "latePerHour": 1200 }
+  ]
+}

@@ -24,6 +24,7 @@ dependencies = [
     "matplotlib>=3.8",
     "networkx>=3.2",                   # T15 propagation graph (live detector)
     "asyncua>=1.1",                    # T26 OPC UA server / PLC connector
+    "jsonschema>=4.18",                # plant packs (roottwin/plant.py)
 ]
 
 [project.optional-dependencies]

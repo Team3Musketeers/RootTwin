@@ -54,7 +54,8 @@ export function levelOf(sim: TwinSim, machineIds: string[], partIds?: string[]):
   return "ok";
 }
 
-const fmtNum = (x: number, step: number) => x.toLocaleString("en-US", { maximumFractionDigits: step < 1 ? (step < 0.1 ? 2 : 1) : 0, minimumFractionDigits: step < 1 ? (step < 0.1 ? 2 : 1) : 0 });
+const decimals = [0, 1, 2].map((d) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }));   // made once: a new one per number is slow
+const fmtNum = (x: number, step: number) => decimals[step < 1 ? (step < 0.1 ? 2 : 1) : 0].format(x);
 
 /** Precision parameter row: label, setpoint / actual readout, 2 px slider, inline numeric entry. Amber above the safe limit. */
 export function ValueControl({ label, unit, min, max, step, value, actual, onChange, safe }: {

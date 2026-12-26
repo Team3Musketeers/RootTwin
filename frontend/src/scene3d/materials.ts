@@ -2,6 +2,8 @@
 // copper, rubber, tempered glass, sheet metal, perforated guards, wood, textured belt, LEDs.
 import * as THREE from "three";
 import type { MatName } from "../twin/types";
+import { counted } from "./startup";
+import { asset } from "../web";
 
 // ------------------------------------------------------------------ procedural canvas textures
 function canvasTex(size: number, draw: (c: CanvasRenderingContext2D, s: number) => void, repeat = 1, color = false) {
@@ -130,6 +132,7 @@ const PRESETS: Record<MatName, () => P> = {
   rubber: () => ({ color: "#17191c", metalness: 0, roughness: 0.92, normalMap: nrm("rubber"), normalScale: new THREE.Vector2(0.4, 0.4) }),
   // no transmission: that costs a second full scene render every frame; a thin pane reads as glass from its reflections
   glass: () => ({ color: "#dbeafe", metalness: 0, roughness: 0.04, ior: 1.5, specularIntensity: 1, envMapIntensity: 1.5, transparent: true, opacity: 0.22, depthWrite: false }),
+  amberGlass: () => ({ color: "#f0921c", metalness: 0, roughness: 0.06, ior: 1.5, envMapIntensity: 1.3, transparent: true, opacity: 0.46, depthWrite: false, side: THREE.DoubleSide }),   // laser-safety acrylic
   smokedGlass: () => ({ color: "#0f172a", metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.75, clearcoat: 1 }),
   sheetWhite: () => ({ color: "#e8ebee", metalness: 0.25, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
   sheetGrey: () => ({ color: "#7d8691", metalness: 0.35, roughness: 0.45, clearcoat: 0.4, ...PAINT() }),
@@ -174,11 +177,11 @@ const loader = new THREE.TextureLoader();
 const realCache = new Map<string, Promise<THREE.Texture | null>>();
 /** Load /textures/<set>/<map>.jpg once; resolves null when the asset was not downloaded. */
 export function realTexture(set: string, map: string, repeat = 1, color = false): Promise<THREE.Texture | null> {
-  const url = `/textures/${set}/${map}.jpg`;
-  if (!realCache.has(url)) realCache.set(url, fetch(url, { method: "HEAD" })
+  const url = asset(`textures/${set}/${map}.jpg`);
+  if (!realCache.has(url)) realCache.set(url, counted(fetch(url, { method: "HEAD" })
     .then((r) => (r.ok && !r.headers.get("content-type")?.includes("text/html") ? loader.loadAsync(url) : null))
     .then((t) => { if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; } return t; })
-    .catch(() => null));
+    .catch(() => null)));
   return realCache.get(url)!.then((t) => { if (t && t.repeat.x !== repeat) { t = t.clone(); t.repeat.set(repeat, repeat); t.needsUpdate = true; } return t; });
 }
 // painted sheet metal gets the scanned chipped-paint relief and roughness instead of the procedural one

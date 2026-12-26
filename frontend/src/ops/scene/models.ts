@@ -1,0 +1,223 @@
+// The twelve components as 3D assemblies, made from the generators of scene3d/parts.ts and the values of the plant pack
+// (bearing designation, teeth, vanes, bore...). One convention for all, so a drive builds itself from a list:
+//   - the shaft comes in at x = 0 on the axis and leaves at x = `len`, moved sideways by `out` (gears and belts do that)
+//   - every piece has an id, a name, a finish, where it goes in the exploded view, and what moves it
+//   - `housing` pieces turn to glass in the X-ray view; `inside` pieces are skipped in the overview (nobody sees them)
+// See docs/COMPONENT_CHECKLIST.md before adding one.
+import * as THREE from "three";
+import type { MatName, V3 } from "../../twin/types";
+import { geometryFor, involuteGear } from "../../scene3d/cad";
+import * as P from "../../scene3d/parts";
+import { BEARINGS, type PartType } from "../library";
+import type { DriveSpec } from "../pack";
+
+export interface ModelPiece {
+  id: string; name: string; mat: MatName; g: THREE.BufferGeometry; pos?: V3; rot?: V3;
+  away: V3;                                              // where it goes when the assembly is pulled apart (m)
+  spin?: number;                                         // turns with the input shaft x this ratio
+  slide?: number;                                        // moves along x by this much with every stroke
+  housing?: boolean; inside?: boolean; liquid?: boolean;
+}
+export interface Model { len: number; pieces: ModelPiece[]; out: [number, number]; ratio: number; focus: V3; span: number }     // out: [y, z] of the leaving shaft; focus, span: what the camera frames
+
+export const AXIS = 0.27;                                // height of the shaft above the base plate
+const S = 0.03;                                          // radius of the main shaft
+const TAU = Math.PI * 2, H = Math.PI / 2;
+const box = (w: number, h: number, d: number, r = 0.006) => geometryFor({ kind: "rbox", size: [w, h, d], r }).clone();
+const at = P.move, ring = P.ring;
+const shaft = (x0: number, x1: number, r = S) => ring(x0, x1, 0, r, 0.002, { seg: 40 });
+/** Block that carries a round housing: from the plate up to the shaft axis, with feet and screws. */
+const pedestal = (x: number, w: number, half: number, top: number) => P.join(
+  P.push([[-half, -AXIS], [half, -AXIS], [half, -AXIS + 0.018], [half * 0.72, -AXIS + 0.024], [top, -top * 0.55], [-top, -top * 0.55], [-half * 0.72, -AXIS + 0.024], [-half, -AXIS + 0.018]], x - w / 2, x + w / 2, 0.003),
+  ...[-1, 1].map((s) => at(P.screws(0, 1, 0.0075), x, -AXIS + 0.018, s * half * 0.86, 0, 0, H)));
+
+function bearing(spec: DriveSpec): Model {
+  const b = BEARINGS[spec.bearing ?? "6310"] ?? BEARINGS["6310"], k = (2 * S) / b.d, r: P.Rings = { d: b.d * k, D: b.D * k, B: b.B * k, balls: b.balls, ball: b.ball * k };
+  const len = 0.18, x = len / 2, R = r.D / 2, Rh = R + 0.02, w = r.B + 0.03, up = Rh + 0.13;
+  const half = (a: number, b2: number) => P.turn([[x - w / 2, R], [x - w / 2, Rh - 0.003], [x - w / 2 + 0.003, Rh], [x + w / 2 - 0.003, Rh], [x + w / 2, Rh - 0.003], [x + w / 2, R]], { from: a, sweep: b2, seg: 64 });
+  const lug = (s: number, y: number) => at(box(w * 0.8, 0.022, 0.036), x, y, s * (Rh + 0.01));
+  return { len, out: [0, 0], ratio: 1, focus: [x, 0, 0], span: 0.42, pieces: [
+    { id: "shaft", name: "Shaft", mat: "steel", g: shaft(0, len), away: [0, 0, 0], spin: 1 },
+    { id: "base", name: "Housing, lower half", mat: "paintBlue", g: P.join(half(90, 180), pedestal(x, w * 1.05, Rh + 0.05, Rh * 0.92), lug(-1, -0.011), lug(1, -0.011)), away: [0, 0, 0], housing: true },
+    { id: "cap", name: "Housing, upper half", mat: "paintBlue", g: P.join(half(-90, 180), lug(-1, 0.011), lug(1, 0.011), ...[-1, 1].map((s) => at(P.screws(0, 1, 0.007), x, 0.022, s * (Rh + 0.012), 0, 0, H)), at(ring(0, 0.022, 0, 0.007, 0.001, { seg: 16 }), x, Rh, 0, 0, 0, H)), away: [0, up + 0.2, 0], housing: true },
+    { id: "outer", name: `Outer ring (${spec.bearing ?? "6310"})`, mat: "chrome", g: at(P.outerRing(r, { from: 112, sweep: 290 }), x), away: [-0.13, up, 0] },
+    { id: "inner", name: "Inner ring", mat: "chrome", g: at(P.innerRing(r), x), away: [-0.04, up, 0], spin: 1 },
+    { id: "balls", name: `${b.balls} balls`, mat: "chrome", g: at(P.ballSet(r), x), away: [0.05, up, 0], spin: 0.4 },
+    { id: "cage", name: "Cage", mat: "brass", g: at(P.cage(r), x), away: [0.13, up, 0], spin: 0.4 },
+    { id: "shield", name: "Dust shield", mat: "graphite", g: at(ring(-0.0012, 0.0012, S * 1.22, R * 0.93, 0.0005, { seg: 56 }), x + r.B / 2 + 0.002), away: [0.2, up, 0], inside: true },
+  ] };
+}
+
+function motor(spec: DriveSpec): Model {
+  const R = 0.15, len = 0.7, a = 0.12, b = 0.52, power = spec.kW ?? 11;
+  const cup = P.turn([[0.004, R * 0.95], [0.012, R * 1.01], [a - 0.004, R * 1.03], [a - 0.004, R * 1.01], [0.014, R * 0.99], [0.007, R * 0.94]], { seg: 56 });
+  const grille = [0.3, 0.5, 0.7, 0.88].map((f) => at(new THREE.TorusGeometry(R * f, 0.0022, 6, 40), 0.008, 0, 0, 0, H)), bars = [0, 1, 2].map((i) => at(new THREE.CylinderGeometry(0.0022, 0.0022, R * 1.9, 6), 0.008, 0, 0, (i * Math.PI) / 3));
+  const shield = (x: number, s: number) => P.join(P.turn(s > 0 ? [[x, S * 1.25], [x, R * 0.97], [x + 0.012, R * 0.97], [x + 0.016, R * 0.9], [x + 0.022, R * 0.45], [x + 0.036, R * 0.38], [x + 0.036, S * 1.25]] : [[x - 0.036, S * 1.25], [x - 0.036, R * 0.38], [x - 0.022, R * 0.45], [x - 0.016, R * 0.9], [x - 0.012, R * 0.97], [x, R * 0.97], [x, S * 1.25]], { seg: 56 }), ...s > 0 ? [at(P.screws(R * 0.86, 6, 0.006), x + 0.012)] : []);
+  return { len, out: [0, 0], ratio: 1, focus: [0.32, 0, 0], span: 0.95, pieces: [
+    { id: "cowl", name: "Fan cowl", mat: "graphite", g: P.join(cup, ...grille.map((g) => P.crease(g, 60)), ...bars.map((g) => P.crease(g, 60))), away: [-0.42, 0, 0], housing: true },
+    { id: "fan", name: "Cooling fan", mat: "plasticBlack", g: P.fan(R * 0.9, 0.055), away: [-0.24, 0, 0], spin: 1, inside: true },
+    { id: "back", name: "Rear end shield", mat: "paintBlue", g: shield(a, -1), away: [-0.1, 0, 0], housing: true },
+    { id: "frame", name: "Finned frame", mat: "paintBlue", g: P.join(P.finFrame(R, a, b), ...[-1, 1].map((s) => at(box(0.26, 0.03, 0.055), (a + b) / 2, -AXIS + 0.015, s * R * 0.72)), ...[-1, 1].map((s) => at(box(0.24, AXIS - R * 0.72, 0.02), (a + b) / 2, -(AXIS + R * 0.72) / 2, s * R * 0.62))), away: [0, 0.42, 0], housing: true },
+    { id: "box", name: "Terminal box", mat: "graphite", g: P.join(at(box(0.13, 0.07, 0.12), a + 0.13, R + 0.045, 0), at(ring(0, 0.03, 0.006, 0.013, 0.001, { seg: 18 }), a + 0.13, R + 0.04, 0.06, 0, -H)), away: [0, 0.62, 0] },
+    { id: "stator", name: "Stator core", mat: "steel", g: P.statorCore(R * 0.85, R * 0.56, a + 0.075, b - 0.075), away: [0, 0, 0], inside: true },
+    { id: "coilA", name: "Winding, rear end", mat: "copper", g: P.windings(R * 0.7, R * 0.115, a + 0.075, -1), away: [0, 0, 0], inside: true },
+    { id: "coilB", name: "Winding, drive end", mat: "copper", g: P.windings(R * 0.7, R * 0.115, b - 0.075, 1), away: [0, 0, 0], inside: true },
+    { id: "rotor", name: "Rotor cage", mat: "brushedAlu", g: P.rotor(R * 0.54, a + 0.07, b - 0.07), away: [0.36, 0, 0], spin: 1, inside: true },
+    { id: "front", name: "Front end shield", mat: "paintBlue", g: shield(b, 1), away: [0.62, 0, 0], housing: true },
+    { id: "shaft", name: `Shaft, ${power} kW`, mat: "steel", g: P.join(shaft(0.03, len), at(box(0.07, 0.008, 0.012, 0.001), len - 0.05, S + 0.002, 0)), away: [0.36, 0, 0], spin: 1 },
+  ] };
+}
+
+function coupling(): Model {
+  const R = 0.076, L = 0.075, c = 0.026, len = 2 * L + c, m = len / 2;
+  return { len, out: [0, 0], ratio: 1, focus: [m, 0, 0], span: 0.42, pieces: [
+    { id: "hubA", name: "Hub, motor side", mat: "graphite", g: P.jawHub(R, S, L, c), away: [-0.13, 0, 0], spin: 1 },
+    { id: "spider", name: "Elastic spider", mat: "robotOrange", g: at(P.spider(R * 0.97, c * 0.86), m), away: [0, 0, 0], spin: 1 },
+    { id: "hubB", name: "Hub, machine side", mat: "graphite", g: at(P.jawHub(R, S, L, c).rotateX(Math.PI / 3).rotateY(Math.PI), len), away: [0.13, 0, 0], spin: 1 },
+    { id: "guard", name: "Guard", mat: "safetyYellow", away: [0, 0.2, -0.42], housing: true, g: P.join(P.turn([[0.004, R + 0.03], [0.004, R + 0.033], [len - 0.004, R + 0.033], [len - 0.004, R + 0.03]], { from: -92, sweep: 184, seg: 48 }), ...[-1, 1].map((s) => at(box(len - 0.03, AXIS - 0.004, 0.003, 0.001), m, -AXIS / 2, s * (R + 0.0315))), ...[-1, 1].map((s) => at(box(len - 0.03, 0.004, 0.03, 0.001), m, -AXIS + 0.002, s * (R + 0.045)))) },
+  ] };
+}
+
+function gearbox(spec: DriveSpec): Model {
+  const [z1, z2] = spec.teeth ?? [14, 36], a = 0.155, m = (2 * a) / (z1 + z2), r1 = (m * z1) / 2, r2 = (m * z2) / 2, w = 0.052, len = 0.32, x = len / 2, W = 0.125, c = m + 0.012, deep = 0.16;
+  const wheel = (z: number, helix: number, bore: number) => P.crease(involuteGear(m, z, w, helix, bore / ((m * z) / 2)), 34).rotateY(H), mesh = z2 % 2 ? 0 : Math.PI / z2;
+  const cover = (r: number, z: number, y = 0) => [-1, 1].map((s) => at(ring(0, 0.012, S * 1.15, r, 0.002, { seg: 36 }), x + s * (W / 2 + 0.009) - (s < 0 ? 0.012 : 0), y, z));
+  return { len, out: [0, -a], ratio: -z1 / z2, focus: [x, 0.02, -a / 2], span: 0.62, pieces: [
+    { id: "sump", name: "Housing, lower half", mat: "castIron", g: P.join(at(P.gearSump(r1 + c, r2 + c, a, W, deep), x), ...[-r1 - c + 0.035, a + r2 + c - 0.045].map((z) => at(box(W + 0.03, AXIS - deep - 0.01, 0.05), x, -(AXIS + deep + 0.012) / 2, -z))), away: [0, 0, 0], housing: true },
+    { id: "cover", name: "Housing, upper half", mat: "castIron", g: P.join(at(P.gearCover(r1 + c, r2 + c, a, W), x), at(ring(0, 0.03, 0, 0.013, 0.002, { seg: 20 }), x, r2 + c + 0.004, -a, 0, 0, H), at(P.screws(0, 1, 0.006), x + W * 0.34, 0.011, r1 + c + 0.019, 0, 0, H), at(P.screws(0, 1, 0.006), x - W * 0.34, 0.011, r1 + c + 0.019, 0, 0, H), at(P.screws(0, 1, 0.006), x + W * 0.34, 0.011, -a - r2 - c - 0.019, 0, 0, H), at(P.screws(0, 1, 0.006), x - W * 0.34, 0.011, -a - r2 - c - 0.019, 0, 0, H)), away: [0, 0.36, 0], housing: true },
+    { id: "pinion", name: `Pinion, ${z1} teeth`, mat: "steel", g: P.join(at(wheel(z1, 16, Math.min(S * 0.99, r1 * 0.6)), x), shaft(0, x + W / 2 + 0.03)), away: [0, 0.2, 0.05], spin: 1 },
+    { id: "wheel", name: `Wheel, ${z2} teeth`, mat: "steel", g: P.join(wheel(z2, -16, S).rotateX(mesh), at(shaft(-W / 2 - 0.03, len - x), 0)), pos: [x, 0, -a], away: [0, 0.2, -0.07], spin: -z1 / z2 },
+    { id: "bearings", name: "Four shaft bearings", mat: "chrome", g: P.join(...[-1, 1].flatMap((s) => [at(ring(-0.009, 0.009, S, S + 0.013, 0.001, { seg: 32 }), x + s * (W / 2 + 0.001)), at(ring(-0.009, 0.009, S, S + 0.016, 0.001, { seg: 32 }), x + s * (W / 2 + 0.001), 0, -a)])), away: [0.2, 0.2, 0], inside: true },
+    { id: "caps", name: "Bearing covers", mat: "graphite", g: P.join(...cover(0.044, 0), ...cover(0.056, -a)), away: [0.28, 0.02, 0] },
+    { id: "oil", name: "Oil", mat: "robotYellow", g: at(box(W - 0.006, 0.05, a + r1 + r2 + 2 * c - 0.03, 0.002), x, -deep + 0.036, -(a + r2 - r1) / 2), away: [0, 0, 0], inside: true, liquid: true },
+  ] };
+}
+
+function belt(spec: DriveSpec): Model {
+  const ratio = spec.ratio ?? 1.55, R1 = 0.07, R2 = Math.min(0.13, R1 * ratio), dist = 0.33, len = 0.17, x = len / 2, n = 3;
+  const post = (z: number, up: number, dn: number) => at(new THREE.CylinderGeometry(0.006, 0.006, up + dn, 10), x + 0.052, (up - dn) / 2, z);
+  return { len, out: [0, dist], ratio: R1 / R2, focus: [x, 0, dist / 2], span: 0.62, pieces: [
+    { id: "small", name: "Drive pulley", mat: "graphite", g: P.join(at(P.pulley(R1, n, S), x), shaft(0, x + 0.055)), away: [-0.16, 0, 0], spin: 1 },
+    { id: "big", name: "Driven pulley", mat: "graphite", g: P.join(P.pulley(R2, n, S), shaft(-0.055, len - x)), pos: [x, 0, dist], away: [-0.16, 0, 0], spin: R1 / R2 },
+    { id: "belts", name: "Set of three V-belts", mat: "rubber", g: P.join(...[-1, 0, 1].map((i) => P.vBelt(R1, R2, dist, x + i * P.BELT.pitch))), away: [0.13, 0, 0] },
+    { id: "slide", name: "Tension slide", mat: "castIron", g: P.join(at(pedestal(x - 0.068, 0.03, 0.07, 0.045), 0, 0, dist), at(ring(-0.016, 0.016, S, 0.05, 0.002, { seg: 32 }), x - 0.068, 0, dist), at(box(0.09, 0.02, 0.22), x - 0.05, -AXIS + 0.01, dist)), away: [0, 0, 0] },
+    { id: "guard", name: "Guard", mat: "safetyYellow", g: P.join(...[-0.052, 0.052].map((dx) => P.crease(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.beltPath(R1 + 0.035, R2 + 0.035, dist, 0, 10).map((p) => new THREE.Vector3(x + dx, p.y, p.z)), true), 60, 0.0045, 6, true), 70)), ...P.beltPath(R1 + 0.035, R2 + 0.035, dist, 0, 4).filter((_, i) => i % 3 === 0).map((p) => P.crease(at(new THREE.CylinderGeometry(0.003, 0.003, 0.104, 6), x, p.y, p.z, 0, 0, H), 70)), P.crease(post(-0.03, 0, AXIS), 70), P.crease(post(dist + 0.03, 0, AXIS), 70)), away: [0.32, 0, 0], housing: true },
+  ] };
+}
+
+function plainShaft(): Model {
+  const len = 0.46;
+  return { len, out: [0, 0], ratio: 1, focus: [len / 2, 0, 0], span: 0.6, pieces: [
+    { id: "shaft", name: "Stepped shaft", mat: "steel", spin: 1, away: [0, 0, 0], g: P.turn([[0, 0], [0, S - 0.003], [0.003, S], [0.12, S], [0.124, S + 0.004], [0.126, S + 0.012], [0.2, S + 0.012], [0.203, S + 0.009], [0.3, S + 0.009], [0.303, S + 0.003], [0.306, S], [0.375, S], [0.375, S - 0.003], [0.379, S - 0.003], [0.379, S], [len - 0.003, S], [len, S - 0.003], [len, 0]], { seg: 56 }) },
+    { id: "key", name: "Parallel key", mat: "brass", spin: 1, away: [0, 0.1, 0], g: at(box(0.075, 0.016, 0.018, 0.002), 0.06, S + 0.002, 0) },
+    { id: "clip", name: "Retaining ring", mat: "graphite", spin: 1, away: [0.12, 0, 0], g: P.turn([[0.3755, S - 0.002], [0.3755, S + 0.008], [0.3785, S + 0.008], [0.3785, S - 0.002]], { from: 20, sweep: 320, seg: 40 }) },
+    { id: "seat", name: "Bearing seat", mat: "chrome", spin: 1, away: [-0.14, 0, 0], g: at(ring(-0.016, 0.016, S, S + 0.02, 0.002, { seg: 44 }), 0.335) },
+    { id: "stand", name: "Steady", mat: "paintBlue", away: [0, 0, 0], g: P.join(pedestal(0.335, 0.04, 0.09, 0.05), at(ring(-0.02, 0.02, S + 0.02, S + 0.036, 0.002, { seg: 40 }), 0.335)), housing: true },
+  ] };
+}
+
+function pump(spec: DriveSpec): Model {
+  const R = 0.115, W = 0.034, xi = 0.25, r0 = 0.024, r1 = 0.05, Rc = R + 0.012 + r1 * 0.92, len = 0.44;
+  const flange = (r: number) => P.join(ring(0, 0.016, r * 0.72, r * 1.45, 0.002, { seg: 40 }), at(P.screws(r * 1.18, 8, 0.0055), 0.016));
+  return { len, out: [0, 0], ratio: 1, focus: [0.24, 0.03, 0], span: 0.78, pieces: [
+    { id: "bracket", name: "Bearing bracket", mat: "paintBlue", g: P.join(P.turn([[0.02, S * 1.2], [0.02, 0.062], [0.03, 0.066], [0.05, 0.06], [0.13, 0.058], [0.15, 0.066], [0.185, 0.115], [0.2, 0.125], [0.2, 0.1], [0.17, 0.05], [0.17, S * 1.2]], { seg: 52 }), pedestal(0.085, 0.05, 0.095, 0.05)), away: [-0.12, 0, 0] },
+    { id: "shaft", name: "Pump shaft", mat: "steel", g: shaft(0, xi + 0.02, S * 0.9), away: [-0.02, 0, 0], spin: 1 },
+    { id: "cover", name: "Rear cover", mat: "castIron", g: P.turn([[0.203, 0.034], [0.203, R + 0.03], [0.212, R + 0.03], [0.216, R + 0.016], [0.216, 0.034]], { seg: 56 }), away: [0, 0, 0] },
+    { id: "seal", name: "Shaft seal", mat: "brass", g: at(ring(0, 0.018, S * 0.9, 0.044, 0.002, { seg: 36 }), 0.186), away: [0.03, 0, 0], inside: true },
+    { id: "impeller", name: `Impeller, ${spec.vanes ?? 7} vanes`, mat: "brass", g: at(P.impeller(R, W, spec.vanes ?? 7, 0.02), xi - W / 2), away: [0.17, 0, 0], spin: 1 },
+    { id: "volute", name: "Spiral casing", mat: "paintBlue", g: P.join(at(P.volute(R + 0.012, r0, r1, false), xi, 0, 0, -H), at(P.turn([[-0.022, r1 - 0.004], [-0.022, r1 + 0.006], [0.17, r1 + 0.006], [0.17, r1 - 0.004]], { seg: 36 }), xi, 0.0, -Rc, 0, 0, H), at(flange(r1 * 1.1), xi, 0.165, -Rc, 0, 0, H), at(pedestal(xi, 0.05, 0.1, 0.06), 0, 0, 0)), away: [0.36, 0, 0], housing: true },
+    { id: "inlet", name: "Suction cover", mat: "paintBlue", g: P.join(P.turn([[0.284, 0.054], [0.284, R + 0.022], [0.294, R + 0.022], [0.3, R + 0.01], [0.306, 0.07], [0.33, 0.056], [len - 0.012, 0.052], [len - 0.012, 0.044], [0.32, 0.045]], { seg: 52 }), at(flange(0.056), len - 0.016), at(P.screws(R + 0.012, 8, 0.006), 0.294)), away: [0.56, 0, 0], housing: true },
+  ] };
+}
+
+function seal(): Model {
+  const len = 0.2, spring = P.crease(geometryFor({ kind: "helix", r: 0.0042, pitch: 0.0035, turns: 6, wire: 0.0009 }).clone(), 70), R = 0.062;
+  return { len, out: [0, 0], ratio: 1, focus: [0.11, 0, 0], span: 0.42, pieces: [
+    { id: "shaft", name: "Shaft", mat: "steel", g: shaft(0, len), away: [0, 0, 0], spin: 1 },
+    { id: "gland", name: "Gland plate", mat: "castIron", g: P.join(ring(0.03, 0.05, S * 1.3, 0.095, 0.002, { seg: 52 }), at(P.screws(0.082, 4, 0.0065, 0, 45).rotateY(Math.PI), 0.03), pedestal(0.04, 0.03, 0.09, 0.07)), away: [-0.1, 0, 0] },
+    { id: "still", name: "Stationary ring (carbon)", mat: "plasticBlack", g: P.turn([[0.052, S * 1.18], [0.052, R * 0.92], [0.062, R * 0.92], [0.064, R * 0.8], [0.072, R * 0.8], [0.072, S * 1.18]], { seg: 52 }), away: [-0.045, 0, 0] },
+    { id: "turning", name: "Rotating ring (carbide)", mat: "chrome", g: P.turn([[0.0725, S * 1.06], [0.0725, R * 0.84], [0.082, R * 0.88], [0.094, R * 0.88], [0.094, S * 1.06]], { seg: 52 }), away: [0.02, 0, 0], spin: 1 },
+    { id: "oring", name: "O-ring", mat: "rubber", g: P.crease(at(new THREE.TorusGeometry(S + 0.004, 0.0038, 10, 44), 0.1, 0, 0, 0, H), 70), away: [0.055, 0, 0], spin: 1 },
+    { id: "springs", name: "Eight springs", mat: "steel", g: P.join(...Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU; return at(spring.clone(), 0.107, R * 0.74 * Math.cos(a), R * 0.74 * Math.sin(a), 0, 0, H); })), away: [0.085, 0, 0], spin: 1 },
+    { id: "holder", name: "Spring holder", mat: "brushedAlu", g: P.join(P.turn([[0.118, S], [0.118, R * 0.92], [0.121, R * 0.95], [0.142, R * 0.95], [0.145, R * 0.92], [0.145, S]], { seg: 52 }), ...[0, 1, 2].map((i) => at(P.screws(0, 1, 0.004), 0.131, R * 0.95 * Math.cos((i * TAU) / 3), R * 0.95 * Math.sin((i * TAU) / 3), (i * TAU) / 3, 0, H))), away: [0.13, 0, 0], spin: 1 },
+  ] };
+}
+
+function cylinder(spec: DriveSpec): Model {
+  const r = Math.max(0.034, Math.min(0.062, (spec.bore ?? 80) / 2000)), stroke = 0.2, len = 0.62, b = r * 1.3, x0 = 0.07, x1 = 0.4, y = -0.06;
+  const head = (x: number, w: number) => at(box(w, b * 2, b * 2, 0.005), x, 0, 0), tie = (sy: number, sz: number) => P.join(at(ring(x0 - 0.02, x1 + 0.02, 0, 0.0055, 0.001, { seg: 12 }), 0, sy * b * 0.78, sz * b * 0.78), at(P.screws(0, 1, 0.007), x1 + 0.018, sy * b * 0.78, sz * b * 0.78));
+  const pieces: ModelPiece[] = [
+    { id: "tube", name: `Cylinder tube, ${spec.bore ?? 80} mm bore`, mat: "brushedAlu", g: P.turn([[x0, r], [x0, r + 0.005], [x1, r + 0.005], [x1, r]], { from: 112, sweep: 282, seg: 56 }), away: [0, 0, 0] },
+    { id: "rear", name: "Rear head", mat: "graphite", g: P.join(head(x0 - 0.018, 0.036), at(ring(0, 0.02, 0.005, 0.011, 0.001, { seg: 18 }), x0 - 0.018, b, 0, 0, 0, H)), away: [-0.13, 0, 0] },
+    { id: "front", name: "Front head with wiper", mat: "graphite", g: P.join(P.turn([[x1, r * 0.46], [x1, b * 0.98], [x1 + 0.036, b * 0.98], [x1 + 0.036, r * 0.46]], { seg: 40 }), head(x1 + 0.018, 0.03), at(ring(0, 0.02, 0.005, 0.011, 0.001, { seg: 18 }), x1 + 0.018, b, 0, 0, 0, H)), away: [0.17, 0, 0] },
+    { id: "rods", name: "Tie rods", mat: "steel", g: P.join(...[-1, 1].flatMap((a) => [-1, 1].map((c) => tie(a, c)))), away: [0, 0.16, 0] },
+    { id: "piston", name: "Piston", mat: "brushedAlu", g: at(P.turn([[-0.02, 0], [-0.02, r - 0.003], [-0.012, r - 0.001], [-0.011, r - 0.006], [-0.002, r - 0.006], [-0.001, r - 0.001], [0.001, r - 0.001], [0.002, r - 0.006], [0.011, r - 0.006], [0.012, r - 0.001], [0.02, r - 0.003], [0.02, 0]], { seg: 44 }), x0 + 0.035), away: [0.02, 0.2, 0], slide: stroke },
+    { id: "seals", name: "Piston seals", mat: "robotOrange", g: P.join(at(ring(-0.0108, -0.0022, r - 0.0062, r - 0.0002, 0.001, { seg: 44 }), x0 + 0.035), at(ring(0.0022, 0.0108, r - 0.0062, r - 0.0002, 0.001, { seg: 44 }), x0 + 0.035)), away: [0.02, 0.29, 0], slide: stroke },
+    { id: "rod", name: "Piston rod", mat: "chrome", g: P.join(ring(x0 + 0.055, x1 + 0.075, 0, r * 0.45, 0.002, { seg: 32 }), at(box(0.04, r * 1.2, r * 0.9, 0.004), x1 + 0.09, 0, 0), at(ring(-r * 0.62, r * 0.62, 0, 0.012, 0.002, { seg: 20 }), x1 + 0.092, 0, 0, 0, H)), away: [0.2, 0.2, 0], slide: stroke },
+    { id: "feet", name: "Mounting feet", mat: "castIron", g: P.join(...[x0 - 0.018, x1 + 0.018].map((x) => at(box(0.03, AXIS + y - b + 0.002, b * 2.1, 0.003), x, -(AXIS + y + b) / 2, 0))), away: [0, 0, 0] },
+  ];
+  for (const p of pieces) if (p.id !== "feet") p.pos = [0, y, 0];
+  pieces[pieces.length - 1].pos = [0, 0, 0];
+  return { len, out: [0, 0], ratio: 1, focus: [0.28, y + 0.03, 0], span: 0.8, pieces };
+}
+
+function valve(): Model {
+  const len = 0.36, x = len / 2, y = -0.1;
+  const coil = (s: number) => P.join(at(box(0.07, 0.056, 0.05, 0.006), x + s * 0.105, 0, 0), at(ring(0, 0.012, 0, 0.016, 0.002, { seg: 24 }), x + s * 0.14 - (s < 0 ? 0.012 : 0), 0, 0)), plug = (s: number) => P.join(at(box(0.034, 0.03, 0.03, 0.004), x + s * 0.105, 0.043, 0), at(ring(0, 0.018, 0.004, 0.009, 0.001, { seg: 16 }), x + s * 0.105, 0.045, 0.014, 0, -H));
+  const P5 = [-0.036, -0.018, 0, 0.018, 0.036], pieces: ModelPiece[] = [
+    { id: "body", name: "Valve body", mat: "brushedAlu", g: P.push([[-0.028, -0.03], [0.028, -0.03], [0.028, 0.03], [-0.028, 0.03]], x - 0.068, x + 0.068, 0.002, [P.circle(0.0125, 28)]), away: [0, 0, 0], housing: true },
+    { id: "spool", name: "Spool", mat: "chrome", g: P.turn([[x - 0.066, 0], [x - 0.066, 0.0118], [x - 0.046, 0.0118], [x - 0.044, 0.006], [x - 0.02, 0.006], [x - 0.018, 0.0118], [x + 0.018, 0.0118], [x + 0.02, 0.006], [x + 0.044, 0.006], [x + 0.046, 0.0118], [x + 0.066, 0.0118], [x + 0.066, 0]], { seg: 32 }), away: [0, 0.11, 0], slide: 0.012, inside: true },
+    { id: "coilA", name: "Solenoid A", mat: "plasticBlack", g: coil(-1), away: [-0.1, 0, 0] }, { id: "coilB", name: "Solenoid B", mat: "plasticBlack", g: coil(1), away: [0.1, 0, 0] },
+    { id: "plugA", name: "Connector A", mat: "ledGreen", g: at(box(0.012, 0.003, 0.012, 0.001), x - 0.105, 0.0595, 0), away: [0, 0.06, 0] },
+    { id: "plugs", name: "Connectors", mat: "graphite", g: P.join(plug(-1), plug(1)), away: [0, 0.06, 0] },
+    { id: "plate", name: "Base plate with ports", mat: "steel", g: P.join(at(box(0.2, 0.028, 0.08, 0.004), x, -0.045, 0), ...P5.map((dx, i) => at(ring(0, 0.022, 0.0045, 0.009, 0.001, { seg: 16 }), x + dx * 1.7, -0.045, i % 2 ? -0.04 : 0.04, 0, i % 2 ? H : -H))), away: [0, -0.07, 0] },
+    { id: "stand", name: "Bracket", mat: "castIron", g: at(box(0.12, AXIS + y - 0.059, 0.05, 0.004), x, -(AXIS + 0.159) / 2, 0), away: [0, 0, 0] },
+  ];
+  for (const p of pieces) if (p.id !== "stand") p.pos = [0, y, 0];
+  return { len, out: [0, 0], ratio: 1, focus: [x, y, 0], span: 0.46, pieces };
+}
+
+function filter(): Model {
+  const len = 0.26, x = len / 2, R = 0.058, top = 0.11, up = (g: THREE.BufferGeometry, y: number) => at(g, x, y, 0, 0, 0, H);       // built along the shaft, then stood up
+  return { len, out: [0, 0], ratio: 1, focus: [x, -0.02, 0], span: 0.6, pieces: [
+    { id: "head", name: "Filter head", mat: "castIron", g: P.join(up(P.turn([[0, 0], [0, R + 0.012], [0.004, R + 0.016], [0.028, R + 0.016], [0.045, R * 0.8], [0.05, R * 0.7], [0.05, 0]], { seg: 44 }), top), ...[-1, 1].map((s) => at(P.join(ring(0, 0.055, 0.014, 0.026, 0.002, { seg: 28 }), at(ring(0.045, 0.058, 0.014, 0.034, 0.002, { seg: 6 }), 0)), x + s * 0.055, top + 0.018, 0, 0, s < 0 ? Math.PI : 0))), away: [0, 0.16, 0] },
+    { id: "bowl", name: "Bowl", mat: "smokedGlass", g: up(P.turn([[-0.235, 0], [-0.235, R * 0.6], [-0.228, R * 0.86], [-0.205, R + 0.004], [0, R + 0.004], [0, R], [-0.2, R], [-0.222, R * 0.8], [-0.228, R * 0.55], [-0.229, 0]], { seg: 48 }), top), away: [0, -0.02, 0.2], housing: true },
+    { id: "paper", name: "Pleated cartridge", mat: "sheetWhite", g: up(P.pleats(R * 0.86, R * 0.6, -0.19, -0.02), top), away: [0, 0, 0] },
+    { id: "ends", name: "End caps", mat: "robotOrange", g: P.join(up(ring(-0.198, -0.189, 0, R * 0.9, 0.002, { seg: 40 }), top), up(ring(-0.021, -0.012, 0.012, R * 0.9, 0.002, { seg: 40 }), top)), away: [0, 0, 0] },
+    { id: "gauge", name: "Clogging gauge", mat: "ledGreen", g: at(ring(0, 0.004, 0, 0.013, 0.001, { seg: 28 }), x, top + 0.024, R + 0.03, 0, -H), away: [0, 0.16, 0.05] },
+    { id: "dial", name: "Gauge body", mat: "brass", g: at(ring(-0.016, -0.0005, 0, 0.018, 0.002, { seg: 28 }), x, top + 0.024, R + 0.03, 0, -H), away: [0, 0.16, 0.05] },
+    { id: "stand", name: "Bracket", mat: "paintBlue", g: P.join(at(box(0.07, AXIS + top + 0.02, 0.012, 0.003), x, (top + 0.02 - AXIS) / 2, -R - 0.03), at(box(0.07, 0.014, 0.03, 0.003), x, top + 0.02, -R - 0.02), at(box(0.12, 0.014, 0.1, 0.003), x, -AXIS + 0.007, -R - 0.01)), away: [0, 0, 0] },
+  ] };
+}
+
+function screw(): Model {
+  const len = 0.78, r = 0.02, block = (x: number) => P.join(at(ring(-0.018, 0.018, S * 0.8, 0.05, 0.002, { seg: 40 }), x), pedestal(x, 0.036, 0.085, 0.05)), n = 0.3;
+  return { len, out: [0, 0], ratio: 1, focus: [0.36, 0, 0], span: 0.86, pieces: [
+    { id: "thread", name: "Ball screw, 10 mm pitch", mat: "chrome", g: P.join(P.thread(r, 0.012, 0.07, 0.71, 0.0036), shaft(0, 0.07, r * 0.86), shaft(0.71, len, r * 0.86)), away: [0, 0, 0], spin: 1 },
+    { id: "nut", name: "Ball nut", mat: "graphite", g: P.join(P.turn([[n - 0.05, r + 0.0015], [n - 0.05, 0.037], [n - 0.047, 0.04], [n + 0.026, 0.04], [n + 0.026, 0.066], [n + 0.03, 0.068], [n + 0.042, 0.068], [n + 0.045, 0.066], [n + 0.045, r + 0.0015]], { seg: 52 }), at(P.screws(0.054, 6, 0.005), n + 0.045)), away: [0, 0.14, 0], slide: 0.26, housing: true },
+    { id: "tube", name: "Return tube with balls", mat: "steel", g: P.crease(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[n - 0.035, 0.03, 0.012], [n - 0.035, 0.05, 0.004], [n - 0.012, 0.055, 0], [n + 0.01, 0.05, -0.004], [n + 0.01, 0.03, -0.012]].map((p) => new THREE.Vector3(...(p as V3)))), 28, 0.0055, 10), 70), away: [0, 0.22, 0], slide: 0.26 },
+    { id: "table", name: "Slide", mat: "brushedAlu", g: P.join(at(box(0.15, 0.02, 0.2, 0.004), n, 0.088, 0), at(box(0.05, 0.03, 0.1, 0.004), n + 0.036, 0.066, 0)), away: [0, 0.32, 0], slide: 0.26, housing: true },
+    { id: "blockA", name: "Fixed bearing", mat: "paintBlue", g: block(0.045), away: [-0.1, 0, 0] }, { id: "blockB", name: "Floating bearing", mat: "paintBlue", g: block(0.735), away: [0.1, 0, 0] },
+  ] };
+}
+
+const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw };
+const known = new Map<string, Model>();
+/** The model of a component; the same specification is built once. */
+const keyOf = (s: DriveSpec) => JSON.stringify([s.type, s.kW, s.ratio, s.teeth, s.bearing, s.vanes, s.bore]);
+export function modelOf(s: DriveSpec): Model {
+  const key = keyOf(s);
+  let m = known.get(key);
+  if (!m) known.set(key, (m = MAKE[s.type](s)));
+  return m;
+}
+/** From where to where a component reaches along its shaft when it is taken apart (m). */
+export function reachOf(m: Model): [number, number] {
+  let a = Infinity, b = -Infinity;
+  for (const p of m.pieces) { if (!p.g.boundingBox) p.g.computeBoundingBox(); const x = (p.pos?.[0] ?? 0) + p.away[0]; a = Math.min(a, p.g.boundingBox!.min.x + x); b = Math.max(b, p.g.boundingBox!.max.x + x); }
+  return [a, b];
+}
+/** Takes a size that nobody shows any more out of the memory. */
+export function drop(s: DriveSpec) { for (const [k, m] of known) if (k === keyOf(s)) { known.delete(k); return m; } return null; }
+/** Components that sit beside the drive line instead of on it. */
+export const BESIDE: PartType[] = ["cylinder", "valve", "filter", "screw"];

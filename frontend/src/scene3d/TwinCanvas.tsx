@@ -3,14 +3,18 @@
 // the 3D tree (scene components animate in useFrame and subscribe to what they show).
 import { Component, memo, Suspense, useRef, type ReactNode } from "react";
 import { advance, Canvas, useFrame, useThree } from "@react-three/fiber";
-import { CameraControls, Environment, Lightformer } from "@react-three/drei";
+import { CameraControls, Environment } from "@react-three/drei";
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import { MACHINES } from "../twin/registry";
+import { asset } from "../web";
 import { objects, ViewContext, type ViewState } from "./context";
 import { partBox } from "./fx";
-import { DetailCull, FrameDriver, gfx, markActive, perfStats, useGfx } from "./perf";
+import { freeShift } from "./hud";
+import { ENVIRONMENT, SoftLight } from "./light";
+import { DetailCull, FrameDriver, gfx, markActive, perfStats, pixelRatio, useCanvasKey, useGfx } from "./perf";
+import { DrawChanges } from "./still";
 import { AlarmLights } from "./MachineView";
 import { Flow } from "./Flow";
 import { Hall } from "./Hall";
@@ -20,6 +24,10 @@ import { Probes } from "./Probes";
 import { Props } from "./Props";
 import { RepairBench } from "./RepairBench";
 import { Workers } from "./Worker";
+
+// One NaN or infinite pixel (a degenerate triangle in an imported model) is enough for the bloom pass to black out the
+// whole picture: every material clamps what it writes. Constant first: max(0, NaN) is 0.
+THREE.ShaderChunk.opaque_fragment = `outgoingLight = min(vec3(200.0), max(vec3(0.0), outgoingLight));\n${THREE.ShaderChunk.opaque_fragment}`;
 
 export type CameraPreset = "overview" | "logistics" | "machining" | "assembly" | "packaging" | "control";
 export const CAMERA_PRESETS: Record<CameraPreset, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
@@ -56,6 +64,22 @@ export const cameraApi = {
     const dist = Math.max(size.x, size.y, size.z) * 1.6 * padding + 1.2;
     this.controls.setLookAt(center.x + dist * 0.75, center.y + dist * 0.55, center.z + dist * 0.9, center.x, center.y, center.z, true);
   },
+  /** A faulty part together with what it runs with (`kin`: the other parts of its unit): aimed between the two, close
+   *  enough to read both. */
+  focus(id: string, kin: string[]) {
+    const o = objects.get(id);
+    if (!o || !this.controls) return;
+    const box = partBox(o), unit = new THREE.Box3(), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    if (box.isEmpty()) return;
+    for (const k of kin) { const p = objects.get(k); if (p) unit.union(partBox(p)); }
+    let dist = Math.max(size.x, size.y, size.z) * 4.8 + 1.2;
+    if (!unit.isEmpty()) {
+      const toUnit = unit.getCenter(new THREE.Vector3()).sub(c);
+      c.addScaledVector(toUnit.clampLength(0, dist), 0.3);
+      dist = THREE.MathUtils.clamp(unit.getSize(size).length() * 0.8, dist, dist + 0.7);
+    }
+    this.controls.setLookAt(c.x + dist * 0.75, c.y + dist * 0.55, c.z + dist * 0.9, c.x, c.y, c.z, true);
+  },
   /** Frame a box from a direction (world), far enough for the whole box to fit the 40 deg view. */
   frameBox(box: THREE.Box3, dir: THREE.Vector3 = DIRS["34"], pad = 1.1) {
     if (!this.controls || box.isEmpty()) return;
@@ -89,6 +113,20 @@ function Spinner() {
   return null;
 }
 
+/** Child of TwinCanvas: centres the picture in what the side panels leave free. On a laptop screen they cover up to half of
+ *  the canvas, and whatever the camera aims at would sit against one of them. */
+export function FreeCentre() {
+  const shift = useRef(0);
+  useFrame(({ camera, gl, size }, dt) => {
+    const cam = camera as THREE.PerspectiveCamera, to = freeShift(gl.domElement), was = shift.current;
+    shift.current = Math.abs(to - was) < 1 ? to : was + (to - was) * Math.min(1, dt * 7);
+    if (shift.current !== was) markActive(200);
+    else if (!cam.view || (cam.view.fullWidth === size.width && cam.view.fullHeight === size.height)) return;
+    cam.setViewOffset(size.width, size.height, shift.current, 0, size.width, size.height);
+  });
+  return null;
+}
+
 if (import.meta.env.DEV) Object.assign(window, { __advance: advance, __objects: objects, __camera: cameraApi, __gfx: gfx, __perf: perfStats });   // dev-only: render frames / drive the camera from the console
 
 /** Dev-only `__exportStatic()`: downloads the static hall as scene.glb for the AO bake (scripts/bake_ao.py). Run it
@@ -115,23 +153,22 @@ function Ticker({ v }: { v: ViewState }) {
   return null;
 }
 
-const SUN_DIR = new THREE.Vector3(18, 30, 14).normalize();
+const SUN_DIR = new THREE.Vector3(12, 23, 12).normalize(), HAZE = "#5b6d79";
 const tmpT = new THREE.Vector3(), tmpR = new THREE.Vector3(), tmpU = new THREE.Vector3();
 /** Hall lights. Intensities follow the hall dimmer every frame (no React render). The sun's shadow frustum follows the
  *  camera target and shrinks with zoom (10-45 m half-size), snapped to whole shadow texels so edges do not shimmer:
  *  close-ups get ~1 cm shadow texels instead of 5 cm for a fixed hall-wide frustum. */
 function Lights({ v, shadows, mapSize }: { v: ViewState; shadows: boolean; mapSize: number }) {
-  const hemi = useRef<THREE.HemisphereLight>(null), fill = useRef<THREE.DirectionalLight>(null), sun = useRef<THREE.DirectionalLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null), sun = useRef<THREE.DirectionalLight>(null);
   const scene = useThree((s) => s.scene);
   const ext = useRef(0);
   useFrame(({ camera }) => {
     const k = v.sim.line.lighting;
-    if (hemi.current) hemi.current.intensity = 0.9 * k;
-    if (fill.current) fill.current.intensity = 0.55 * k;
-    scene.environmentIntensity = 0.8 * k;
+    if (hemi.current) hemi.current.intensity = 0.84 * k;
+    scene.environmentIntensity = ENVIRONMENT * k;
     const s = sun.current;
     if (!s) return;
-    s.intensity = 2.2 * k;
+    s.intensity = 2.05 * k;
     if (!shadows) return;
     const c = cameraApi.controls;
     if (c) c.getTarget(tmpT); else tmpT.set(-4, 0, 0);
@@ -151,34 +188,28 @@ function Lights({ v, shadows, mapSize }: { v: ViewState; shadows: boolean; mapSi
   });
   return (
     <>
-      <hemisphereLight ref={hemi} args={["#dfe9f5", "#3b3a36", 0.9]} />
-      <directionalLight ref={fill} position={[-20, 18, -16]} intensity={0.55} color="#c7dcff" />
-      <directionalLight ref={sun} position={[18, 30, 14]} intensity={2.2} color="#fff1dc" castShadow={shadows} key={mapSize}
+      <hemisphereLight ref={hemi} args={["#edf6ff", "#69707a", 0.84]} />
+      <SoftLight dim={() => v.sim.line.lighting} />
+      <directionalLight ref={sun} position={[12, 23, 12]} intensity={2.05} color="#fff0d9" castShadow={shadows} key={mapSize}
                         shadow-mapSize={[mapSize, mapSize]} shadow-bias={-0.0003} shadow-normalBias={0.02} />
     </>
   );
 }
 
 export const TwinCanvas = memo(function TwinCanvas({ view, children }: { view: ViewState; children?: ReactNode }) {
-  const g = useGfx();
+  const g = useGfx(), key = useCanvasKey();
   const structures = view.mode === "factory";
   return (
-    <Canvas shadows frameloop="never" dpr={[1, Math.min(g.dpr, window.devicePixelRatio || 1)]} camera={{ position: CAMERA_PRESETS.overview.pos, fov: 40, near: 0.1, far: 400 }}
-            gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, powerPreference: "high-performance" }} onPointerMissed={() => view.hover(null)}>
+    <Canvas key={key} shadows frameloop="never" dpr={pixelRatio(g)} camera={{ position: CAMERA_PRESETS.overview.pos, fov: 40, near: 0.1, far: 400 }}
+            gl={{ antialias: !g.post, preserveDrawingBuffer: g.light, toneMapping: THREE.NeutralToneMapping, powerPreference: "high-performance" }} onPointerMissed={() => view.hover(null)}>
       <ViewContext.Provider value={view}>
-        {/* industrial atmosphere: light haze instead of a black void, warm key + cool fill + bounce from the floor */}
-        <color attach="background" args={["#1a1f27"]} />
-        <fog attach="fog" args={["#1a1f27", 55, 150]} />
+        {/* daylight shop floor, same light as the Last Warning page: warm key, cool fill, bounce from the floor, light haze */}
+        <color attach="background" args={[HAZE]} />
+        <fog attach="fog" args={[HAZE, 60, 190]} />
         <Lights v={view} shadows={g.shadows} mapSize={g.shadowMap} />
         <Suspense fallback={null}>
           {/* CC0 HDRI (Poly Haven "Industrial Pipe and Valve 01"), shipped locally: reflections on metal and floor */}
-          <Environment files="/hdri/industrial_pipe_and_valve_01_1k.hdr" environmentIntensity={0.8}>
-            {/* studio softboxes baked into the env map: crisp highlight streaks on paint, chrome and glass */}
-            <Lightformer form="rect" intensity={3} position={[0, 12, 0]} rotation-x={Math.PI / 2} scale={[40, 4, 1]} />
-            <Lightformer form="rect" intensity={1.6} position={[-20, 6, 10]} rotation-y={Math.PI / 3} scale={[12, 3, 1]} />
-            <Lightformer form="rect" intensity={1.6} position={[20, 6, -10]} rotation-y={-Math.PI / 3} scale={[12, 3, 1]} />
-            <Lightformer form="ring" color="#bae6fd" intensity={2} position={[0, 4, 20]} scale={4} />
-          </Environment>
+          <Environment files={asset("hdri/industrial_pipe_and_valve_01_1k.hdr")} environmentIntensity={ENVIRONMENT} />
         </Suspense>
         <Hall quality={g.reflections} structures={structures} />{/* + baked floor AO (or contact shadows without it) */}
         {MACHINES.filter((m) => m.type !== "agv").map((m) => (
@@ -196,6 +227,7 @@ export const TwinCanvas = memo(function TwinCanvas({ view, children }: { view: V
         {children}
         <FrameDriver />
         <DetailCull />
+        {g.light && <DrawChanges />}
         {import.meta.env.DEV && <DevHandles />}
         <CameraControls ref={bindControls} maxPolarAngle={Math.PI / 2.05} minDistance={1.5} maxDistance={120} smoothTime={0.45} />
         {g.post && (<Optional key={g.tier}>

@@ -115,6 +115,13 @@ function LineControls({ sim, reset, act }: { sim: TwinSim; reset: () => void; ac
       <GuardedEstop latched={st === "ESTOP"} onPress={() => act({ m: "estop" })} onReset={() => act({ m: "reset", id: "PLC" })} label="LINE E-STOP" />
       {sim.interlock() && <p className="rounded-[4px] border border-alarm/40 px-2 py-1.5 text-meta text-alarm">Line interlock: an operator mistake damaged a part. Repair the red component, then Start.</p>}
       <div>
+        <H>Scenarios</H>
+        <div className="grid grid-cols-2 gap-1">
+          {([["normal", "Normal shift"], ["peak", "Peak throughput"], ["changeover", "Changeover"], ["lockout", "Maintenance lockout"], ["fault", "Simulated line fault"]] as const).map(([k, l]) => (
+            <Btn key={k} c={k === "fault" ? "red" : "slate"} onClick={() => sim.scenario(k)}>{l}</Btn>))}
+        </div>
+      </div>
+      <div>
         <H>Line parameters</H>
         <ValueControl label="Master line speed" unit="%" min={0} max={150} step={1} value={sim.line.speedPct} onChange={(v) => { sim.line.speedPct = v; }} />
         <ValueControl label="Conveyor belt speed" unit="m/s" min={0} max={1.2} step={0.01} value={sim.rt.CNV.set.speed} actual={sim.rt.CNV.act.speed} safe={1.08} onChange={(v) => act({ m: "set", id: "CNV", key: "speed", v })} />
@@ -122,13 +129,6 @@ function LineControls({ sim, reset, act }: { sim: TwinSim; reset: () => void; ac
         <ValueControl label="Workpiece spawn interval" unit="s" min={2} max={30} step={0.5} value={sim.line.spawnInterval} onChange={(v) => { sim.line.spawnInterval = v; }} />
         <ValueControl label="Hall lighting" unit="×" min={0.2} max={2} step={0.05} value={sim.line.lighting} onChange={(v) => { sim.line.lighting = v; }} />
         <ValueControl label="Ghost opacity (isolate)" unit="" min={0} max={0.6} step={0.01} value={sim.line.ghost} onChange={(v) => { sim.line.ghost = v; }} />
-      </div>
-      <div>
-        <H>Scenarios</H>
-        <div className="grid grid-cols-2 gap-1">
-          {([["normal", "Normal shift"], ["peak", "Peak throughput"], ["changeover", "Changeover"], ["lockout", "Maintenance lockout"], ["fault", "Simulated line fault"]] as const).map(([k, l]) => (
-            <Btn key={k} c={k === "fault" ? "red" : "slate"} onClick={() => sim.scenario(k)}>{l}</Btn>))}
-        </div>
       </div>
       <div className="text-meta"><Row k="Dispenser stock" v={`${sim.stock} carriers`} /><Row k="Pallet" v={`${sim.pallet.filter((x) => x !== null && x >= 0).length} / 9`} /></div>
     </div>

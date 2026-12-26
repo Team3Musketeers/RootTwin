@@ -53,7 +53,7 @@ export function Annunciator({ sim, machine, onLocate, onSelect }: {
           <button key={tag} onClick={click} title={`${names}: ${what}${flashing ? " (click to acknowledge)" : ""}`}
                   aria-label={`${names}: ${level === "critical" ? "alarm" : level === "advice" ? "AI early warning" : level === "ok" ? "normal" : level}${flashing ? ", not acknowledged" : ""}`}
                   style={LIT[level] ? ({ "--ann-on": LIT[level], background: LIT[level], color: "var(--color-hmi-bg)" } as React.CSSProperties) : undefined}
-                  className={`cond relative flex h-7 min-w-[42px] items-center justify-center gap-1 rounded-[3px] border px-1.5 text-meta font-semibold tracking-[0.04em] transition-colors ${look}
+                  className={`cond relative flex h-7 min-w-[35px] items-center justify-center gap-1 rounded-[3px] border px-1 text-meta min-[1440px]:min-w-[42px] min-[1440px]:px-1.5 font-semibold tracking-[0.04em] transition-colors ${look}
                               ${ids.includes(machine ?? "") ? "shadow-[inset_0_-2px_0_var(--color-sel)]" : ""}`}>
             {level === "advice" && <Dot level="advice" size={8} />}
             {tag}{flashing && <span aria-hidden>!</span>}

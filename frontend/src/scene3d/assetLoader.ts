@@ -4,19 +4,22 @@
 import { useEffect, useState } from "react";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import { counted } from "./startup";
 
 const exists = new Map<string, Promise<boolean>>();
-/** HEAD-check once per url so a missing optional asset never breaks the scene. */
-export function useAssetAvailable(url: string) {
-  const [ok, setOk] = useState(false);
+/** HEAD-check once per url so a missing optional asset never breaks the scene: undefined until the answer is there. */
+export function useAsset(url: string | null) {
+  const [ok, setOk] = useState<boolean | undefined>(url ? undefined : false);
   useEffect(() => {
-    if (!exists.has(url)) exists.set(url, fetch(url, { method: "HEAD" }).then((r) => r.ok && !r.headers.get("content-type")?.includes("text/html")).catch(() => false));
+    if (!url) { setOk(false); return; }
+    if (!exists.has(url)) exists.set(url, counted(fetch(url, { method: "HEAD" }).then((r) => r.ok && !r.headers.get("content-type")?.includes("text/html")).catch(() => false)));
     let live = true;
     exists.get(url)!.then((v) => live && setOk(v));
     return () => { live = false; };
   }, [url]);
   return ok;
 }
+export const useAssetAvailable = (url: string) => useAsset(url) ?? false;
 
 /** Load a glTF and return a normalised clone: height `height` m (or uniform `scale`), centred in x/z, base at y = 0. */
 export function useNormalizedModel(url: string, opts: { height?: number; scale?: number }) {

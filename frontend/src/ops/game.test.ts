@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { Game } from "./game";
+import { complete, PACKS } from "./pack";
+import { SCENARIOS } from "./scenarios";
+
+const plants = Object.fromEntries(PACKS.map((p) => [p.id, complete(p)])), scenario = (id: string) => SCENARIOS.find((s) => s.id === id)!;
+const start = (id: string, o = {}) => new Game(plants[scenario(id).plant], scenario(id), o);
+describe("a shift can be played", () => {
+  it("the quiet bearing, step by step", () => {
+    const g = start("quiet-bearing");
+    expect(g.jump().map((a) => a.kind)).toEqual(["case"]);
+    expect(g.jump()[0]).toMatchObject({ kind: "ask", role: "technician" });
+    const c = g.agents.cases[0];
+    expect(g.hands().map((p) => p.name)).toContain("Amal");
+    g.check("amal", c.ask!.comp, c.ask!.tool, c.id);
+    expect(g.jump()[0]).toMatchObject({ kind: "plan", role: "lead" });
+    g.approve(c, c.options[0]);
+    const a = g.jump(); expect(a[a.length - 1].kind).toBe("job"); expect(g.work?.stage).toBe("lock");
+    expect(g.lock(3)).toBe(false);                          // the lock before the switch: refused
+    for (let i = 0; i < 6; i++) g.lock(i);
+    expect(g.work?.stage).toBe("swap"); g.swapped(); expect(g.bench()).toBe(true); g.report(true);
+    g.jump(); expect(g.agents.ledger.right).toBe(1);
+    while (!g.over) g.jump();
+    expect(g.session.world.failures).toBe(0);
+    expect(g.score(48_900).safety).toBe(13);
+  });
+  it("time stands still during hands-on work and stops when a decision is due", () => {
+    const g = start("quiet-bearing");
+    g.pace = 60; let n = 0;
+    while (g.running && n++ < 5000) g.advance(1 / 30, 1e3);
+    expect(g.alerts[0].kind).toBe("case"); expect(g.pace).toBe(0); expect(g.advance(1)).toBe(false);
+  });
+  it("the autopilot needs no player", () => { const g = start("lying-sensor", { autopilot: true }); while (!g.over) g.jump(); expect(g.work).toBeNull(); expect(g.session.world.failures).toBe(0); });
+  it("a false report costs points and teaches the agents something wrong", () => {
+    const g = start("quiet-bearing"); const c = () => g.agents.cases[0];
+    g.jump(); g.jump(); g.check("amal", c().ask!.comp, c().ask!.tool, c().id); g.jump(); g.approve(c(), c().options[0]);
+    while (!g.work) g.jump();
+    for (let i = 0; i < 6; i++) g.lock(i);
+    g.swapped(); g.report(false); g.jump(200);
+    expect(g.session.safety.length).toBe(1); expect(g.agents.ledger.rows[0].right).toBe(false);
+  });
+});

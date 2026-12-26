@@ -2,8 +2,10 @@
 // (filleted castings, lathe-turned parts, involute helical gears, finned motors, tapered roller bearings,
 // bolt circles, hoses/cables, springs/augers, T-slot extrusions) merged into one BufferGeometry per part.
 import * as THREE from "three";
-import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { ball } from "./merge";
+import { weld } from "./weld";
 import type { Shape, V3 } from "../twin/types";
 
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -22,7 +24,7 @@ function normalize(g: THREE.BufferGeometry) {
   if (!x.attributes.uv) x.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((x.attributes.position.count) * 2), 2));
   for (const k of Object.keys(x.attributes)) if (!["position", "normal", "uv"].includes(k)) x.deleteAttribute(k);
   if (!x.attributes.normal) x.computeVertexNormals();
-  if (!x.index) x = mergeVertices(x, 1e-5);
+  if (!x.index) x = weld(x);
   return x;
 }
 /** Round-part tessellation by size: a 1 cm pin does not need the 36 sides of a 40 cm drum. */
@@ -217,6 +219,6 @@ function build(s: Shape): THREE.BufferGeometry {
 export function geometryFor(s: Shape): THREE.BufferGeometry {
   const key = JSON.stringify(s);
   let g = cache.get(key);
-  if (!g) { g = normalize(build(s)); g.computeBoundingSphere(); cache.set(key, g); }
+  if (!g) { g = normalize(build(s)); ball(g); cache.set(key, g); }
   return g;
 }

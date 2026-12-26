@@ -20,7 +20,12 @@ sources:
     #   map:
     #     - {node: "ns=3;s=\"DB_Press\".\"MotorCurrent\"", machine: M3, sensor: current}
     #     - {node: "ns=3;s=\"DB_Press\".\"BearingTemp\"",  machine: M3, sensor: temperature, scale: 1.0, offset: 0.0}
+    # - endpoint: opc.tcp://192.168.0.10:4840          # a whole plant pack: every tag of it is a node called <prefix><tag>
+    #   pack: config/plants/bottling-plant.json        # published as factory/bottling-plant/<STATION>/telemetry
+    #   prefix: "ns=2;s="
   mqtt: []
     # - topic: plant/press/vibration_rms                # payload: a number, or JSON {"value": 2.3}
     #   machine: M3
     #   sensor: vibration
+    # - pack: config/plants/water-station.json         # a whole plant pack: topics <prefix><tag>
+    #   prefix: "plant/"

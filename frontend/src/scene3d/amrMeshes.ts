@@ -9,11 +9,14 @@ import { useMemo } from "react";
 import { useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import { mergeGeometries, mergeVertices, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { ball } from "./merge";
+import { weld } from "./weld";
 import { AGV_IDS, MACHINE } from "../twin/registry";
 import { glbKey } from "./models";
+import { asset } from "../web";
 
-export const AMR_DIR = "/models/amr/mir";
+export const AMR_DIR = asset("models/amr/mir");
 const S = 1.3;                                                    // MiR 250 -> pallet-carrying AMR
 const files = ["mir_250_base", "wheel", "caster_wheel_base", "sick_lms-100"] as const;
 const ZUP = new THREE.Matrix4().makeRotationX(-Math.PI / 2);      // MiR (x fwd, y left, z up) -> ours (x fwd, y up, z = -y_mir)
@@ -29,7 +32,7 @@ function place(g: THREE.BufferGeometry, m: THREE.Matrix4) {
 }
 
 /** STL facets -> smooth shading on curved surfaces with sharp edges kept (creased normals), then welded and indexed. */
-const weld = (g: THREE.BufferGeometry) => mergeVertices(toCreasedNormals(g, Math.PI / 6), 1e-5);
+const smooth = (g: THREE.BufferGeometry) => weld(toCreasedNormals(g, Math.PI / 6));
 
 /** Absolute (AGV-frame) geometry -> the frame of a part at rest (pos, rot). */
 function toPart(g: THREE.BufferGeometry, partId: string) {
@@ -38,7 +41,7 @@ function toPart(g: THREE.BufferGeometry, partId: string) {
   return g.applyMatrix4(m.invert());
 }
 
-let built: Map<string, THREE.BufferGeometry | null> | null = null;   // every AGV id at once, built once for all AGVs
+let built: Map<string, THREE.BufferGeometry | null> | null = null;   // every AGV id at once
 export function useAmrMeshes(): Map<string, THREE.BufferGeometry | null> {
   const stl = useLoader(STLLoader, files.map((f) => `${AMR_DIR}/${f}.stl`)) as THREE.BufferGeometry[];
   return useMemo(() => {
@@ -52,16 +55,19 @@ export function useAmrMeshes(): Map<string, THREE.BufferGeometry | null> {
     const drive = wheel.clone().applyMatrix4(new THREE.Matrix4().makeScale((0.1 / 0.062) * S, (0.038 / 0.032) * S, (0.1 / 0.062) * S));
     drive.computeVertexNormals();
     const out = new Map<string, THREE.BufferGeometry | null>();
-    for (const id of AGV_IDS) {
-      const set = (part: string, raw: THREE.BufferGeometry | null) => { const g = raw && weld(raw); if (g) g.computeBoundingSphere(); out.set(glbKey(`${id}.${part}`), g); };
-      set("chassis", toPart(place(base, new THREE.Matrix4()), `${id}.chassis`));
-      set("wheelL", drive.clone()); set("wheelR", drive.clone());
-      set("casterF", toPart(mergeGeometries([caster(0.3037, 0.188), caster(0.3037, -0.188)])!, `${id}.casterF`));
-      set("casterB", toPart(mergeGeometries([caster(-0.296, 0.188), caster(-0.296, -0.188)])!, `${id}.casterB`));
-      set("lidarF", toPart(place(sick, tf([0.315, -0.205, 0.1914], [0, 0, -Math.PI / 4])), `${id}.lidarF`));
-      set("lidarR", toPart(place(sick, tf([-0.315, 0.205, 0.1914], [0, 0, (3 * Math.PI) / 4])), `${id}.lidarR`));
-      set("skirt", null); set("lidarWin", null);
-    }
+    const [id] = AGV_IDS;                                                    // the AGVs are all alike: one set of meshes for the fleet
+    const set = (part: string, raw: THREE.BufferGeometry | null) => {
+      const g = raw && smooth(raw);
+      if (g) ball(g);
+      for (const agv of AGV_IDS) out.set(glbKey(`${agv}.${part}`), g);
+    };
+    set("chassis", toPart(place(base, new THREE.Matrix4()), `${id}.chassis`));
+    set("wheelL", drive); set("wheelR", drive);
+    set("casterF", toPart(mergeGeometries([caster(0.3037, 0.188), caster(0.3037, -0.188)])!, `${id}.casterF`));
+    set("casterB", toPart(mergeGeometries([caster(-0.296, 0.188), caster(-0.296, -0.188)])!, `${id}.casterB`));
+    set("lidarF", toPart(place(sick, tf([0.315, -0.205, 0.1914], [0, 0, -Math.PI / 4])), `${id}.lidarF`));
+    set("lidarR", toPart(place(sick, tf([-0.315, 0.205, 0.1914], [0, 0, (3 * Math.PI) / 4])), `${id}.lidarR`));
+    set("skirt", null); set("lidarWin", null);
     return (built = out);
   }, [stl]);
 }

@@ -5,6 +5,8 @@ WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+# the plant packs, read by the browser and by Python (frontend/src/ops/pack.ts imports ../../../config)
+COPY config/ /config/
 RUN npx vite build
 
 FROM python:3.12-slim

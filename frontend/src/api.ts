@@ -1,7 +1,9 @@
 // Client for the RootTwin backend (same origin in production, proxied by Vite in dev).
 import { useEffect, useRef, useState } from "react";
+import { NEEDS_SERVER, WEB } from "./web";
 
 export async function api<T = any>(path: string, body?: unknown): Promise<T> {
+  if (WEB) throw new Error(NEEDS_SERVER);
   const res = await fetch(path, body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -40,6 +42,7 @@ export function useLive() {
   const [connected, setConnected] = useState(false);
   const retry = useRef(0);
   useEffect(() => {
+    if (WEB) return;                                      // online version: nobody to call
     let ws: WebSocket | undefined, timer: ReturnType<typeof setTimeout> | undefined, closed = false;
     const open = () => {
       ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);

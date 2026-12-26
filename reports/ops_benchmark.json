@@ -1,0 +1,93 @@
+{
+  "note": "Simulation with invented prices. Shows the method, not savings in a real plant.",
+  "first": 101,
+  "plants": {
+    "roottwin-line": {
+      "shifts": 40,
+      "hours": 72,
+      "faults": 75,
+      "rounds": {
+        "breakdowns": 56,
+        "stopMinPerShift": 309,
+        "costPerShift": 96689,
+        "wastedJobs": 0,
+        "lateMinPerShift": 364.4,
+        "checks": 0
+      },
+      "limits": {
+        "breakdowns": 48,
+        "stopMinPerShift": 226.6,
+        "costPerShift": 69672,
+        "wastedJobs": 0,
+        "lateMinPerShift": 252,
+        "checks": 150
+      },
+      "agents": {
+        "breakdowns": 4,
+        "stopMinPerShift": 21.1,
+        "costPerShift": 9514,
+        "wastedJobs": 0,
+        "lateMinPerShift": 3.9,
+        "checks": 139
+      }
+    },
+    "water-station": {
+      "shifts": 40,
+      "hours": 72,
+      "faults": 65,
+      "rounds": {
+        "breakdowns": 51,
+        "stopMinPerShift": 347.6,
+        "costPerShift": 19062,
+        "wastedJobs": 0,
+        "lateMinPerShift": 159.2,
+        "checks": 0
+      },
+      "limits": {
+        "breakdowns": 52,
+        "stopMinPerShift": 303.9,
+        "costPerShift": 17545,
+        "wastedJobs": 0,
+        "lateMinPerShift": 127.3,
+        "checks": 99
+      },
+      "agents": {
+        "breakdowns": 13,
+        "stopMinPerShift": 65.6,
+        "costPerShift": 12891,
+        "wastedJobs": 4,
+        "lateMinPerShift": 62,
+        "checks": 165
+      }
+    },
+    "bottling-plant": {
+      "shifts": 40,
+      "hours": 72,
+      "faults": 71,
+      "rounds": {
+        "breakdowns": 40,
+        "stopMinPerShift": 375.1,
+        "costPerShift": 28286,
+        "wastedJobs": 0,
+        "lateMinPerShift": 389.7,
+        "checks": 0
+      },
+      "limits": {
+        "breakdowns": 37,
+        "stopMinPerShift": 324.4,
+        "costPerShift": 24523,
+        "wastedJobs": 0,
+        "lateMinPerShift": 318.4,
+        "checks": 79
+      },
+      "agents": {
+        "breakdowns": 11,
+        "stopMinPerShift": 148.9,
+        "costPerShift": 13150,
+        "wastedJobs": 2,
+        "lateMinPerShift": 168.6,
+        "checks": 199
+      }
+    }
+  }
+}

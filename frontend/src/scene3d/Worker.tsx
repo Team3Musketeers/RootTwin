@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
-import { MACHINE, MACHINES } from "../twin/registry";
+import { MACHINE, MACHINES, stationAt } from "../twin/registry";
 import { useView } from "./context";
 import { footprintTexture } from "./Hall";
 import { labelVisible } from "./hud";
@@ -16,8 +16,8 @@ const tmpW = new THREE.Vector3(), NO_KEYS = new Set<string>();
 const blobMat = new THREE.MeshBasicMaterial({ map: footprintTexture(), transparent: true, depthWrite: false, opacity: 0.7 });   // soft contact shadow
 /** Where an operator stands at a machine's control station, and the panel itself. */
 export const panelSpot = (id: string) => {
-  const m = MACHINE[id];
-  return { x: m.position[0] + m.size[0] / 2 + 0.55, z: m.position[2] + m.size[2] / 2 + 0.1 };
+  const m = MACHINE[id], at = stationAt(m);
+  return { x: m.position[0] + at[0], z: m.position[2] + at[2] };
 };
 const turnTo = (yaw: number, target: number, k: number) => yaw + Math.atan2(Math.sin(target - yaw), Math.cos(target - yaw)) * k;
 export const HAT: Record<string, string> = { operator: "#facc15", technician: "#2563eb", maintenance: "#f97316", supervisor: "#f8fafc" };

@@ -1,0 +1,12 @@
+{
+  // GitHub Codespaces: the full version with its server in the cloud. Code > Codespaces > Create codespace.
+  // Free for personal accounts: 120 core hours a month, that is 60 hours on the smallest machine (2 cores). It stops by itself.
+  "name": "RootTwin",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
+  "hostRequirements": { "cpus": 2 },
+  "onCreateCommand": "pip install -e '.[dev]' && cd frontend && npm ci && npm run build",
+  "postAttachCommand": "ROOTTWIN_NO_MQTT=1 python -m uvicorn roottwin.api:app --port 8000",
+  "forwardPorts": [8000],
+  "portsAttributes": { "8000": { "label": "RootTwin", "onAutoForward": "openBrowser" } }
+}

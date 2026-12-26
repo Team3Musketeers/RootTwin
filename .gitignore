@@ -14,6 +14,8 @@ venv/
 data/raw/
 data/processed/
 data/scenarios/
+# journals and people of live plants
+data/live/
 *.egg-info/
 *.parquet
 *.h5

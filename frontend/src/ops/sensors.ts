@@ -23,13 +23,30 @@ export const reach = (plant: Plant, signal: number, comp: number) => {
   return s.station !== c.station ? 0 : s.component === comp ? 1 : MEASURE[s.measure].near;
 };
 
+/** What "normal" means for one signal, learned from readings of normal work (NaN: no reading).
+ *  phi: how much one reading says about the next, 0 for pure chance. Real readings remember each other, and then ten of them
+ *  prove less than ten. Corrected for the bias of a short series, 0 unless it is clearly there (two standard errors). */
+export function normalOf(a: readonly number[]): { mean: number; sd: number; phi: number } {
+  const ok = a.filter((v) => !Number.isNaN(v)), mean = ok.reduce((s, v) => s + v, 0) / Math.max(1, ok.length), sd = Math.sqrt(ok.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(1, ok.length - 1));
+  let xy = 0, xx = 0, n = 0;
+  for (let i = 1; i < a.length; i++) { const p = a[i - 1] - mean, q = a[i] - mean; if (Number.isNaN(p + q)) continue; xy += p * q; xx += p * p; n++; }
+  const f = n > 10 && xx > 0 ? (n * (xy / xx) + 1) / (n - 4) : 0, se = Math.sqrt(Math.max(0.02, 1 - f * f) / Math.max(1, n)), phi = f > 2 * se ? Math.min(0.97, f + se) : 0;
+  if (!phi) return { mean, sd: Math.max(1e-3, sd), phi };
+  let e = 0;                                             // a short series that wanders looks calmer than it is: the scatter comes from its steps
+  for (let i = 1; i < a.length; i++) { const x = a[i] - mean - phi * (a[i - 1] - mean); if (!Number.isNaN(x)) e += x * x; }
+  return { mean, sd: Math.max(1e-3, sd, Math.sqrt(e / Math.max(1, n - 1) / (1 - phi * phi))), phi };
+}
+
 /** A fault somebody believes in: it can be tried in a copy of the plant. */
 export interface Belief { comp: number; mode: string; d: number; k: number }
 export interface Observation {
   readonly t: number; readonly plant: Plant; readonly cal: Calendar;
   /** Per signal: ln(reading / healthy value at that speed), NaN while the station stands still; with its normal mean and scatter. */
   readonly r: readonly number[][]; readonly times: readonly number[]; readonly mean: readonly number[]; readonly sd: readonly number[];
+  readonly phi: readonly number[];                       // memory of the noise, see normalOf()
   readonly ran: readonly number[][];                     // per station: speed at each reading, 0 = stood still
+  /** What some plants tell besides: air temperature in the hall (°C), the product that runs. `normal`: while the agents learned. */
+  readonly hall?: { readonly now: readonly number[]; readonly normal: number }; readonly product?: { readonly now: readonly (string | number)[]; readonly normal: string | number };
   readonly speed: readonly number[]; readonly jobs: readonly Job[]; readonly deliveries: readonly Delivery[]; readonly supplierDelay: number; readonly rate: number;
   stock(part: PartType): number;
   partAt(part: PartType): number;
@@ -38,10 +55,36 @@ export interface Observation {
   fork(beliefs: Belief[], seed: number): World;
 }
 
-export class Sensors {
+/** Where readings come from: the simulated sensors below, a rough plant (truth.ts), a real one (live/). */
+export interface Readings {
+  readonly times: number[]; readonly r: number[][]; readonly x: number[][]; readonly ran: number[][];          // x: in units of the signal
+  readonly mean: number[]; readonly sd: number[]; readonly phi: number[]; creep: number[];
+  update(): boolean; replace(signal: number): void; probe(comp: number, tool: Tool): boolean; observe(): Observation;
+}
+/** The door for the agents. */
+export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" | "sd" | "phi">, more: Pick<Observation, "hall" | "product"> = {}): Observation => ({
+  t: w.t, plant: w.plant, cal: w.cal, r: s.r, times: s.times, mean: s.mean, sd: s.sd, phi: s.phi, ran: s.ran, ...more,
+  speed: w.speed, jobs: w.jobs, deliveries: w.deliveries, supplierDelay: w.supplierDelay, rate: w.rate,
+  stock: (part) => w.stock[part] ?? 0,
+  partAt: (part) => w.partAt(part),
+  people: (skill, t) => w.people(skill, t).map((x) => ({ id: x.p.id, name: x.p.name, duty: x.duty })),
+  fork: (beliefs, seed) => {
+    const c = w.copy(seed);
+    c.wear.fill(null);                                    // the copy knows what the agents believe, not what is true
+    for (const b of beliefs) c.wear[b.comp] = { mode: b.mode, d: Math.min(0.999, b.d), k: b.k, jitter: 0.1 * Math.sqrt(b.k * 3.2) };
+    return c;
+  },
+});
+/** A person holds a tool on a component of the running machine. The right tool finds a real fault nearly always. */
+export const holds = (w: World, comp: number, tool: Tool, rng: Rng) => {
+  const x = w.wear[comp], right = !!x && MODES[x.mode].tool === tool;
+  return rng.next() < (right ? (x!.d > 0.06 ? 0.95 : 0.5) : x && x.d > 0.1 ? 0.3 : 0.04);
+};
+
+export class Sensors implements Readings {
   readonly times: number[] = [];
   readonly r: number[][]; readonly x: number[][]; readonly ran: number[][];
-  readonly mean: number[]; readonly sd: number[];
+  readonly mean: number[]; readonly sd: number[]; readonly phi: number[];
   creep: number[];                                       // sensor faults: relative error that grows per hour, per signal
   private wrong: number[];
   private vary: number[];                                // real machines do not follow the library exactly
@@ -55,8 +98,8 @@ export class Sensors {
     this.creep = Array(n).fill(0); this.wrong = Array(n).fill(0);
     this.r = plant.signals.map(() => []); this.x = plant.signals.map(() => []); this.ran = plant.stations.map(() => []);
     for (let i = -LEARN; i < 0; i++) this.take(i * SAMPLE, true);
-    this.mean = this.r.map((a) => a.reduce((s, v) => s + v, 0) / a.length);
-    this.sd = this.r.map((a, j) => Math.max(1e-3, Math.sqrt(a.reduce((s, v) => s + (v - this.mean[j]) ** 2, 0) / (a.length - 1))));
+    const normal = this.r.map(normalOf);
+    this.mean = normal.map((x) => x.mean); this.sd = normal.map((x) => x.sd); this.phi = normal.map((x) => x.phi);
   }
   /** Call every step: takes a reading when one is due. True when it did. */
   update() {
@@ -85,26 +128,6 @@ export class Sensors {
       this.r[j].push(Math.log(factor)); this.x[j].push(expected(s.measure, s.normal, speed) * factor);
     });
   }
-  /** The door for the agents. */
-  observe(): Observation {
-    const w = this.world, s = this;
-    return {
-      t: w.t, plant: w.plant, cal: w.cal, r: s.r, times: s.times, mean: s.mean, sd: s.sd, ran: s.ran,
-      speed: w.speed, jobs: w.jobs, deliveries: w.deliveries, supplierDelay: w.supplierDelay, rate: w.rate,
-      stock: (part) => w.stock[part] ?? 0,
-      partAt: (part) => w.partAt(part),
-      people: (skill, t) => w.people(skill, t).map((x) => ({ id: x.p.id, name: x.p.name, duty: x.duty })),
-      fork: (beliefs, seed) => {
-        const c = w.copy(seed);
-        c.wear.fill(null);                                // the copy knows what the agents believe, not what is true
-        for (const b of beliefs) c.wear[b.comp] = { mode: b.mode, d: Math.min(0.999, b.d), k: b.k, jitter: 0.1 * Math.sqrt(b.k * 3.2) };
-        return c;
-      },
-    };
-  }
-  /** A person holds a tool on a component of the running machine. The right tool finds a real fault nearly always. */
-  probe(comp: number, tool: Tool): boolean {
-    const w = this.world.wear[comp], right = !!w && MODES[w.mode].tool === tool;
-    return this.rng.next() < (right ? (w!.d > 0.06 ? 0.95 : 0.5) : w && w.d > 0.1 ? 0.3 : 0.04);
-  }
+  observe() { return door(this.world, this); }
+  probe(comp: number, tool: Tool) { return holds(this.world, comp, tool, this.rng); }
 }

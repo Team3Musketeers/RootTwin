@@ -3,7 +3,9 @@
 import { Agents, type Case, type Option, type Wish } from "./agents";
 import { LIBRARY, MODES, TOOL, type PartType, type Tool, low } from "./library";
 import type { Order, Plant } from "./pack";
-import { Sensors, type Observation } from "./sensors";
+import { Sensors, type Observation, type Readings } from "./sensors";
+import { isStranger } from "./strangers";
+import { RoughSensors, RoughWorld, type Rough } from "./truth";
 import { D0, World, type Job } from "./world";
 
 export type Happening =
@@ -14,22 +16,28 @@ export type Happening =
   | { at: number; do: "rush"; order: Order }
   | { at: number; do: "away"; who: string; hours: number }
   | { at: number; do: "shelf"; part: PartType; stock: number };
-export interface Scenario { id: string; title: string; story: string; lesson: string; plant: string; hours: number; seed: number; happenings: Happening[] }
+/** `rough`: the plant does not keep to the library of the agents, see truth.ts. */
+export interface Scenario { id: string; title: string; story: string; lesson: string; plant: string; hours: number; seed: number; happenings: Happening[]; rough?: Rough }
 export interface Task { id: number; who: string; comp: number; tool: Tool; left: number; caseId: number | null }
 
+/** How far gone a part is, as a person says it: begun, half, nearly through. */
+export const byEye = (d: number) => (d < 0.25 ? 0.15 : d < 0.6 ? 0.4 : 0.8);
+
 export class Session {
-  readonly world: World; readonly sensors: Sensors; readonly agents: Agents | null;
+  readonly world: World; readonly sensors: Readings; readonly agents: Agents | null;
   tasks: Task[] = [];                                    // checks people are doing right now
   safety: { t: number; text: string; points: number }[] = [];      // rules that were broken
   checks = 0;
-  /** What a player wrote in the report of a job, when it is not left to the simulation. */
-  readonly reports = new Map<number, boolean>();
+  /** What a player wrote in the report of a job, when it is not left to the simulation. `other`: another cause than expected. */
+  readonly reports = new Map<number, { worn: boolean; other: string }>();
+  private bench = new Map<number, { mode: string; worn: number }>();              // what really was wrong with the parts that are out now
   private slowed = new Map<number, Case>();              // stations that run slower because a plan asks for it
   readonly end: number;
   private queue: Happening[]; private known = new Set<number>(); private broken = 0; private seq = 1;
 
   constructor(readonly plant: Plant, readonly scenario: Scenario, withAgents = true) {
-    this.world = new World(plant, scenario.seed); this.sensors = new Sensors(this.world, scenario.seed);
+    this.world = scenario.rough ? new RoughWorld(plant, scenario.seed, scenario.rough) : new World(plant, scenario.seed);
+    this.sensors = scenario.rough ? new RoughSensors(this.world, scenario.seed, scenario.rough) : new Sensors(this.world, scenario.seed);
     this.agents = withAgents ? new Agents(this.observe()) : null;
     this.queue = [...scenario.happenings].sort((a, b) => a.at - b.at);
     this.end = scenario.hours * 60;
@@ -48,6 +56,7 @@ export class Session {
     if (this.over || this.agents?.busy) return;
     const w = this.world;
     while (this.queue.length && this.queue[0].at <= w.t) this.happen(this.queue.shift()!);
+    for (const j of w.jobs) if (j.state === "working" && w.wear[j.comp]) this.bench.set(j.id, { mode: w.wear[j.comp]!.mode, worn: byEye(w.wear[j.comp]!.d) });
     w.step(1);
     for (const k of [...this.tasks]) if (--k.left <= 0) this.finish(k);
     for (const j of w.jobs) if (j.state === "done" && !this.known.has(j.id)) { this.known.add(j.id); this.finished(j); }
@@ -106,9 +115,20 @@ export class Session {
   }
   private finish(k: Task) {
     this.tasks = this.tasks.filter((x) => x !== k); this.checks++;
+    if (this.looks(k)) return;
     const positive = this.sensors.probe(k.comp, k.tool), c = this.agents?.open().find((x) => x.id === k.caseId);
     if (c) this.agents!.answered(this.observe(), c, { comp: k.comp, tool: k.tool, positive, t: this.t }, this.name(k.who));
     this.result = { t: this.t, comp: k.comp, tool: k.tool, positive };
+  }
+  /** An open question: a person looks at the whole station without a hint, and says what it is. */
+  private looks(k: Task): boolean {
+    const c = this.agents?.open().find((x) => x.id === k.caseId && x.ask?.open), w = this.world;
+    if (!c) return false;
+    const at = this.plant.stations[c.station].comps.filter((x) => w.wear[x]).sort((a, b) => w.wear[b]!.d - w.wear[a]!.d)[0], wear = at === undefined ? null : w.wear[at]!, who = this.name(k.who), found = !!wear && wear.d > 0.05;
+    this.result = { t: this.t, comp: at ?? k.comp, tool: k.tool, positive: found };
+    if (found && isStranger(wear.mode)) this.agents!.explained(this.observe(), c, at, MODES[wear.mode].name, byEye(wear.d), who);
+    else this.agents!.answered(this.observe(), c, { comp: at ?? k.comp, tool: found ? MODES[wear.mode].tool : "look", positive: found, t: this.t }, who);
+    return true;
   }
   result: { t: number; comp: number; tool: Tool; positive: boolean } | null = null;
   /** A new sensor: fifteen minutes, the machine keeps running. */
@@ -119,6 +139,8 @@ export class Session {
   }
   private finished(j: Job) {
     if (this.plant.stations[this.plant.comps[j.comp].station].backup) this.world.setBackup(this.plant.comps[j.comp].station, false);
-    if (j.kind === "planned") this.agents?.found(this.observe(), j.comp, this.reports.get(j.id) ?? j.finding === "confirmed", this.name(j.who ?? ""));
+    if (j.kind !== "planned") return;
+    const r = this.reports.get(j.id), real = this.bench.get(j.id), who = this.name(j.who ?? "");
+    this.agents?.found(this.observe(), j.comp, r ? r.worn : j.finding === "confirmed", who, r ? r.other : isStranger(real?.mode) && !j.mode.startsWith("OWN") ? MODES[real!.mode].name : "", real?.worn);
   }
 }

@@ -1,0 +1,60 @@
+# The long calculations behind the numbers in the documents, on GitHub's computers instead of a laptop (free for a public
+# repository). Runs after every change of the agents, the engine or the scripts. The result is the artifact "numbers":
+#   gh run download -n numbers -D reports/new
+name: Numbers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/live-plant]
+    paths: ["frontend/src/ops/agents/**", "frontend/src/ops/*.ts", "!frontend/src/ops/*.test.ts", "config/plants/**", "frontend/scripts/ops_*.ts", ".github/workflows/numbers.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: numbers-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  run:
+    name: ${{ matrix.kind }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [usual, real, noise, hall, products, gaps, effects, rests, crack, fast, load]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Three plants and the lead times side by side
+        run: |
+          mkdir -p ../out
+          for p in roottwin-line bottling-plant water-station; do OUT=../out/benchmark-${{ matrix.kind }}-$p.json npx vite-node scripts/ops_benchmark.ts 40 2001 $p ${{ matrix.kind }} & done
+          OUT=../out/lead-${{ matrix.kind }}.json npx vite-node scripts/ops_leadtimes.ts 2001 3 ${{ matrix.kind }} &
+          wait
+          ls -la ../out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-${{ matrix.kind }}
+          path: out
+  together:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - run: node frontend/scripts/ops_together.mjs parts out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: numbers
+          path: out

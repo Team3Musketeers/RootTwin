@@ -36,9 +36,11 @@ export class Rng {
 export class Calendar {
   readonly stop = new Uint8Array(DAY);                  // 1 + index of the planned stop
   readonly shift = new Uint8Array(DAY);                 // index of the shift
+  readonly free = new Uint16Array(DAY);                 // minutes until the next planned stop begins, 0 while one lasts
   constructor(readonly plant: Plant) {
     const { shifts, stops } = plant.pack.calendar;
     stops.forEach((s, i) => { for (let m = 0; m < s.minutes; m++) this.stop[(clock(s.at) + m) % DAY] = i + 1; });
+    for (let k = 0, left = DAY; k < 2 * DAY; k++) { const m = DAY - 1 - (k % DAY); left = this.stop[m] ? 0 : Math.min(DAY, left + 1); this.free[m] = left; }
     for (let m = 0; m < DAY; m++) this.shift[m] = Math.max(0, shifts.findIndex((s) => { const a = clock(s.from), b = clock(s.to); return a < b ? m >= a && m < b : m >= a || m < b; }));
   }
   minute(t: number) { return (((Math.floor(t) + this.plant.start) % DAY) + DAY) % DAY; }
@@ -174,7 +176,17 @@ export class World {
     this.ship(dt);
     this.t += dt;
   }
-  run(until: number, dt = 5) { while (this.t < until) this.step(Math.min(dt, until - this.t)); return this; }
+  run(until: number, dt = 5) { while (this.t < until) this.step(Math.min(this.calm(dt), until - this.t)); return this; }
+  /** A step that is as long as nothing can happen in it: the line runs evenly, nothing wears, nothing arrives, no stop and no
+   *  due date comes. Most of a trial run is like that, and the agents try hundreds of runs for one plan. */
+  private calm(dt: number): number {
+    if (!this.even || this.raw !== Infinity) return dt;
+    let far = this.cal.free[this.cal.minute(this.t)] - (this.t % 1);
+    if (far <= dt || this.wear.some(Boolean) || this.jobs.some((j) => j.state !== "done" && j.state !== "cancelled") || this.away.size) return dt;
+    for (const o of this.orders) if (o.done === null) { if (this.t < o.due) far = Math.min(far, o.due - this.t); far = Math.min(far, Math.max(dt, (o.until - this.good) / this.rate)); }
+    for (const d of this.deliveries) far = Math.min(far, d.at - this.t);
+    return Math.max(dt, Math.floor(far));
+  }
 
   /** Units that leave the line in `dt` minutes. Last station first: a unit leaves before the next one comes in. */
   private flow(dt: number, n: number) {
@@ -202,7 +214,7 @@ export class World {
     for (const j of this.jobs) if ((j.state === "locking" || j.state === "working" || j.state === "clearing") && this.plant.comps[j.comp].station === i && this.down[i] !== j.comp) off++;
     return Math.max(0, Math.min(1, (s.units - off) / s.need));
   }
-  private grow(dt: number) {
+  protected grow(dt: number) {
     for (let c = 0; c < this.wear.length; c++) {
       const w = this.wear[c];
       if (!w) continue;
@@ -218,7 +230,7 @@ export class World {
       if (this.partAt(part, j) > this.t + this.plant.spares[part]!.expressHours * 60) this.buy(part, true);
     }
   }
-  private work(dt: number, stopped: boolean) {
+  protected work(dt: number, stopped: boolean) {
     const { money } = this.plant.pack;
     for (const j of this.jobs) {
       if (j.state === "done" || j.state === "cancelled") continue;

@@ -9,6 +9,7 @@ import { MODES, TOOL, type PartType, type Tool, low } from "./library";
 import type { Plant } from "./pack";
 import { agents, rounds, type Policy } from "./policies";
 import { Session, type Scenario } from "./session";
+import { isStranger, type Stranger } from "./strangers";
 import { Rng, type Job } from "./world";
 
 export type Role = "manager" | "lead" | "technician";
@@ -28,7 +29,7 @@ export type Act =
   | { do: "pace"; value: number } | { do: "next" }                                    // pause, slow, normal, fast; run until something happens
   | { do: "approve"; case: number; option: string } | { do: "decline"; case: number; why: string }
   | { do: "check"; who: string; comp: number; tool: Tool; case: number | null } | { do: "sensor"; case: number; who: string }
-  | { do: "lock"; step: number } | { do: "skip" } | { do: "swapped" } | { do: "report"; worn: boolean }
+  | { do: "lock"; step: number } | { do: "skip" } | { do: "swapped" } | { do: "report"; worn: boolean; other?: string }
   | { do: "risk"; value: number } | { do: "ceiling"; value: Level }
   | { do: "speed"; station: number; value: number } | { do: "backup"; station: number; on: boolean } | { do: "buy"; part: PartType };
 
@@ -119,7 +120,7 @@ export class Game {
       case "lock": return this.lock(a.step);
       case "skip": if (this.work?.stage !== "lock") return false; this.skipLock(); return true;
       case "swapped": this.swapped(); return true;
-      case "report": if (this.work?.stage !== "report") return false; this.report(a.worn); return true;
+      case "report": if (this.work?.stage !== "report") return false; this.report(a.worn, a.other); return true;
       case "risk": this.agents.settings.risk = a.value; for (const x of this.agents.open()) x.plannedAt = -1e9; return true;
       case "ceiling": this.agents.settings.ceiling = a.value; return true;
       case "speed": w.setSpeed(a.station, a.value); return true;
@@ -207,11 +208,13 @@ export class Game {
   swapped() { if (this.work?.stage === "swap") { this.work.stage = "report"; this.version++; } }
   /** What really was on the bench: the worn part or a good one. */
   bench(): boolean { return !!this.work && this.session.world.wear[this.work.job.comp] !== null; }
-  report(confirmed: boolean) {
+  /** The real cause, when it is one that no library knows: what a person sees who holds the part in the hand. */
+  strange() { const x = this.work && this.session.world.wear[this.work.job.comp]; return x && isStranger(x.mode) ? (MODES[x.mode] as Stranger) : null; }
+  report(confirmed: boolean, other = "") {
     const w = this.work;
     if (!w) return;
     if (confirmed !== this.bench()) this.breach("The report does not match the part on the bench: the agents learn something wrong", 5);
-    this.session.reports.set(w.job.id, confirmed);
+    this.session.reports.set(w.job.id, { worn: confirmed, other: confirmed ? other.slice(0, 60) : "" });
     this.work = null; this.version++;
   }
 

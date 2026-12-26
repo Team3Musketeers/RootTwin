@@ -5,7 +5,7 @@ import { MODES } from "../library";
 import type { Belief, Observation } from "../sensors";
 import type { World } from "../world";
 import { stakes } from "./diagnostician";
-import type { Forecast } from "./forecaster";
+import { riskUntil, type Forecast } from "./forecaster";
 
 export interface Option {
   id: string; label: string; none: boolean;              // none: run to failure
@@ -49,20 +49,20 @@ export type Bites<T> = Generator<void, T, void>;
 export function finish<T>(g: Bites<T>): T { let r = g.next(); while (!r.done) r = g.next(); return r.value; }
 
 function* price(o: Observation, f: Forecast, others: Belief[], base: Omit<Option, "cost" | "high" | "risk" | "late" | "runs">, healthy: Healthy, runs = RUNS): Bites<Option> {
-  const c = o.plant.comps[f.comp], { until } = healthy, costs: number[] = [];
-  let broken = 0, late = 0;
+  const c = o.plant.comps[f.comp], { until } = healthy, costs: number[] = [], went: { cost: number; late: number }[][] = [[], []];          // went: runs that held, runs that broke
   for (let i = 0; i < runs; i++) {
     const { w, broke } = play(o, f, others, (x) => {
       if (base.buy === "normal" || base.buy === "express") x.buy(c.type, base.buy === "express");
       if (!base.none) x.schedule(f.comp, f.mode, base.start, base.who?.id ?? null);
       x.setSpeed(c.station, base.speed); x.setBackup(c.station, base.backup);
     }, base.none ? until : base.start, until, i);
-    costs.push(w.spent() - healthy.cost(i)); if (broke) broken++;
-    late += w.orders.reduce((a, x) => a + x.late, 0) / runs;
+    costs.push(w.spent() - healthy.cost(i)); went[broke ? 1 : 0].push({ cost: costs[i], late: w.orders.reduce((a, x) => a + x.late, 0) });
     if (i % 6 === 5) yield;
   }
+  // the runs say what each end costs, all versions of the truth say how likely it is: finer than one run in 24
+  const seen = went[1].length / runs, risk = base.none ? seen : riskUntil(o, f, base.start, base.speed), share = went[0].length && went[1].length ? risk : seen, mean = (k: "cost" | "late") => went.reduce((a, x, i) => (x.length ? a + ((i ? share : 1 - share) * x.reduce((s, y) => s + y[k], 0)) / x.length : a), 0);
   costs.sort((a, b) => a - b);
-  return { ...base, cost: costs.reduce((a, x) => a + x, 0) / runs, high: costs[Math.floor(0.9 * (runs - 1))], risk: broken / runs, late, runs };
+  return { ...base, cost: mean("cost"), high: costs[Math.floor(0.9 * (runs - 1))], risk, late: mean("late"), runs };
 }
 
 export const plan = (o: Observation, f: Forecast, others: Belief[], limit: number) => finish(planning(o, f, others, limit));

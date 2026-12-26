@@ -1,19 +1,22 @@
 // Compares the three ways to run a plant (src/ops/policies.ts) on the same random shifts.
-//   npx vite-node scripts/ops_benchmark.ts [shifts per plant] [first seed] [plant id]      -> reports/ops_benchmark.json
-// With a plant id only that plant is run and its rows are added to the file, so three plants can run side by side.
+//   npx vite-node scripts/ops_benchmark.ts [shifts per plant] [first seed] [plant id | all] [usual | real | noise | ...]
+// "usual": the plant keeps to the library of the agents -> reports/ops_benchmark.json. Any other name: a rough plant that goes its
+// own way (ROUGH in src/ops/truth.ts) -> reports/ops_rough.json. Rows are added to the file, so several runs can go side by side
+// (each with its own file: set OUT). GitHub does all of it after every change of the agents, see .github/workflows/numbers.yml.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { complete, PACKS } from "../src/ops/pack";
 import { agents, limits, rounds, type Policy } from "../src/ops/policies";
 import { anything } from "../src/ops/scenarios";
 import { Session } from "../src/ops/session";
+import { ROUGH } from "../src/ops/truth";
 
-const n = Number(process.argv[2] ?? 40), first = Number(process.argv[3] ?? 1), only = process.argv[4], out: Record<string, unknown> = {};
+const n = Number(process.argv[2] ?? 40), first = Number(process.argv[3] ?? 1), only = process.argv[4] === "all" ? undefined : process.argv[4], kind = process.argv[5] ?? "usual", rough = ROUGH[kind]?.how, out: Record<string, unknown> = {};
 const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length), t0 = Date.now();
 for (const pack of PACKS.filter((p) => !only || p.id === only)) {
   const plant = complete(pack), rows: Record<string, { cost: number; failures: number; stop: number; wasted: number; late: number; checks: number }[]> = { rounds: [], limits: [], agents: [] };
   let faults = 0;
   for (let i = 0; i < n; i++) {
-    const seed = first + i, sc = anything(plant, seed), calm = new Session(plant, { ...sc, happenings: sc.happenings.filter((h) => h.do === "rush") }, false).run(1e6).world.spent();
+    const seed = first + i, sc = { ...anything(plant, seed), rough }, calm = new Session(plant, { ...sc, happenings: sc.happenings.filter((h) => h.do === "rush") }, false).run(1e6).world.spent();
     faults += sc.happenings.filter((h) => h.do === "wear").length;
     for (const [name, make] of Object.entries({ rounds: () => rounds(seed), limits: () => limits(seed), agents: () => agents() }) as [string, () => Policy][]) {
       const s = new Session(plant, sc, name === "agents"), p = make();
@@ -30,5 +33,5 @@ for (const pack of PACKS.filter((p) => !only || p.id === only)) {
   for (const k of ["rounds", "limits", "agents"]) console.log(k.padEnd(7), Object.entries(res[k]).map(([a, b]) => `${a} ${b}`).join(" | "));
 }
 console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s`);
-const file = "../reports/ops_benchmark.json", old = only && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).plants : {};
-writeFileSync(file, JSON.stringify({ note: "Simulation with invented prices. Shows the method, not savings in a real plant.", first, plants: { ...old, ...out } }, null, 2) + "\n");
+const file = process.env.OUT ?? (rough ? "../reports/ops_rough.json" : "../reports/ops_benchmark.json"), old = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null, note = "Simulation with invented prices. Shows the method, not savings in a real plant.";
+writeFileSync(file, JSON.stringify(rough ? { note, first, kinds: { ...old?.kinds, [kind]: { name: ROUGH[kind].name, plants: { ...old?.kinds?.[kind]?.plants, ...out } } } } : { note, first, plants: { ...(only ? old?.plants : {}), ...out } }, null, 2) + "\n");

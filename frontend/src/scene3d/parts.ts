@@ -198,6 +198,114 @@ export function vBelt(R1: number, R2: number, dist: number, x: number, sag = 0) 
 }
 export const BELT = V;
 
+// ------------------------------------------------------------------ roller chain
+/** ISO 606, type 16B (m): pitch, diameter of the rollers, room between the inner plates, height of the plates, pin. */
+export const CHAIN = { pitch: 0.0254, roller: 0.01588, wide: 0.01702, plate: 0.021, pin: 0.00828 };
+const STEP = 0.02548;                                                                               // the same pitch measured along the curve on which the rollers lie
+export const pitchRadius = (z: number) => CHAIN.pitch / (2 * Math.sin(Math.PI / z));
+/** Toothed wheel for that chain: the rollers lie in round seats. `gap`: where the first seat is, 0 towards -z, PI towards +z. */
+export function sprocket(z: number, bore: number, gap = 0) {
+  const R = pitchRadius(z), e = 0.001, rs = CHAIN.roller * 0.505 + e, half = Math.PI / z, w = CHAIN.wide * 0.475, hub = bore * 1.6, foot = R - CHAIN.roller * 0.72, pts: P2[] = [];       // e: push() makes everything that much bigger
+  const flank: P2[] = [[R + 0.0005, 0.00435 - e], [R + 0.0032, 0.0033 - e], [R + 0.0058 - e, 0.0017 - e]], on = (q: number, a: number) => pts.push([q * Math.cos(a), q * Math.sin(a)]);       // radius, half the width of the tooth there
+  for (let k = 0; k < z; k++) {
+    const g = gap + k * 2 * half, c = Math.cos(g), s = Math.sin(g);
+    for (let i = 0; i <= 8; i++) { const b = (15.5 * i - 62) * D, u = R - rs * Math.cos(b), v = rs * Math.sin(b); pts.push([u * c - v * s, u * s + v * c]); }
+    for (const [q, t] of flank) on(q, g + half - t / q);
+    for (const [q, t] of [...flank].reverse()) on(q, g + half + t / q);
+  }
+  const mid = (hub + foot) / 2, r = (foot - hub) * 0.34, light = r > 0.009 ? Array.from({ length: 5 }, (_, i) => circle(r, 22, mid * Math.cos((i / 5) * TAU + 0.3), mid * Math.sin((i / 5) * TAU + 0.3))) : [];       // big wheels are made lighter
+  return join(push(pts, -w, w, e, [circle(bore, 40), ...light]), ring(-0.023, 0.023, bore, hub, 0.002, { seg: 44 }));
+}
+/** How many links it takes for wheels about `near` metres apart, and how far apart they then stand exactly. */
+export function chainDrive(z1: number, z2: number, near = 0.34) {
+  const R1 = pitchRadius(z1), R2 = pitchRadius(z2), long = (d: number) => { const b = Math.asin((R2 - R1) / d); return 2 * d * Math.cos(b) + Math.PI * (R1 + R2) + 2 * b * (R2 - R1); }, links = 2 * Math.round(long(near) / STEP / 2);
+  let lo = near - 0.06, hi = near + 0.06;
+  for (let i = 0; i < 40; i++) { const d = (lo + hi) / 2; if (long(d) < links * STEP) lo = d; else hi = d; }
+  return { links, dist: lo };
+}
+/** The way of the rollers, 8 points (y, z) per link: from the far side of the small wheel over its top to the big one and back below.
+ *  A worn chain is `longer` (0.03 = 3 %): it rides that much higher on the teeth, and its slack side hangs through in a parabola.
+ *  `lag`: by how many teeth the big wheel then stays behind. */
+export function chainWay(z1: number, z2: number, longer = 0) {
+  const { links, dist } = chainDrive(z1, z2), R1 = pitchRadius(z1) * (1 + longer), R2 = pitchRadius(z2) * (1 + longer), step = STEP * (1 + longer), b = Math.asin((R2 - R1) / dist), low = dist * Math.cos(b), F = (m: number) => (m * Math.hypot(1, m) + Math.asinh(m)) / 2;
+  // it leaves the small wheel t1 behind its top and meets the big one t2 before its top; the slope of a parabola changes evenly
+  const slack = (t1: number) => {
+    let lo = -1.2, hi = 1.4; const y1 = R1 * Math.cos(t1), z = R1 * Math.sin(t1), m1 = -Math.tan(t1);
+    for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if ((m1 + Math.tan(t)) / 2 < (R2 * Math.cos(t) - y1) / (dist - R2 * Math.sin(t) - z)) lo = t; else hi = t; }
+    const m2 = Math.tan(lo), wide = dist - R2 * Math.sin(lo) - z, bend = m2 - m1;
+    return { t2: lo, y1, z, m1, m2, wide, long: Math.abs(bend) < 1e-6 ? wide * Math.hypot(1, m1) : (wide / bend) * (F(m2) - F(m1)) };
+  };
+  let lo = -b, hi = 1.2;
+  if (longer > 1e-6) for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2, s = slack(t); if (R1 * (t + Math.PI - b) + s.long + R2 * (Math.PI + b + s.t2) + low < links * step) lo = t; else hi = t; }
+  const s = slack(lo), dense: P2[] = [], round = (cz: number, R: number, a0: number, a1: number) => { for (let i = 0; i <= 60; i++) { const a = a0 + ((a1 - a0) * i) / 60; dense.push([R * Math.cos(a), cz + R * Math.sin(a)]); } };
+  round(0, R1, -Math.PI / 2, lo);
+  for (let i = 1; i < 60; i++) { const f = i / 60; dense.push([s.y1 + s.wide * (s.m1 * f + ((s.m2 - s.m1) * f * f) / 2), s.z + s.wide * f]); }
+  round(dist, R2, -s.t2, Math.PI + b); round(0, R1, Math.PI + b, 1.5 * Math.PI);
+  const far = [0]; for (let i = 1; i < dense.length; i++) far.push(far[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const n = links * 8, way = new Float32Array(n * 2);
+  for (let i = 0, k = 0; i < n; i++) { const at = (far[far.length - 1] * i) / n; while (far[k + 1] < at) k++; const f = (at - far[k]) / (far[k + 1] - far[k]); way[i * 2] = dense[k][0] + (dense[k + 1][0] - dense[k][0]) * f; way[i * 2 + 1] = dense[k][1] + (dense[k + 1][1] - dense[k][1]) * f; }
+  return { way, links, dist, lag: links / 2 - (R1 * (Math.PI / 2 - b) + low + R2 * (Math.PI / 2 + b)) / step };
+}
+/** A roller chain on two wheels. `lay` puts every link where it is when the small wheel has turned by `turn` (radians). */
+export function rollerChain(z1: number, z2: number) {
+  const p = STEP, h = CHAIN.plate / 2 - 0.0005, half = CHAIN.wide / 2, tube = (r: number, w: number, seg: number, open: boolean) => new THREE.CylinderGeometry(r, r, w, seg, 1, open).rotateZ(-Math.PI / 2);
+  const plate = (x: number, t: number) => push([...arc(p / 2, 0, h, -58 * D, 58 * D, 6), [0, h * 0.72], ...arc(-p / 2, 0, h, 122 * D, 238 * D, 6), [0, -h * 0.72]], x, x + t, 0.0005), plates = (x: number, t: number) => [plate(x, t), plate(-x - t, t)];
+  const roll = [-1, 1].map((s) => tube(CHAIN.roller / 2, CHAIN.wide, 14, true).translate(0, 0, (s * p) / 2)), pins = [-1, 1].map((s) => tube(CHAIN.pin / 2, 0.0355, 10, false).translate(0, 0, (s * p) / 2));
+  const kinds = [join(...plates(half, 0.0038), ...roll), join(...plates(half + 0.0041, 0.0031), ...pins)].map((g) => { g.translate(0, 0, p / 2); return { p: g.attributes.position.array as Float32Array, n: g.attributes.normal.array as Float32Array, i: g.index!.array, count: g.attributes.position.count }; });       // inner link with its rollers, outer link with its pins
+  const { links } = chainDrive(z1, z2), pair = kinds[0].count + kinds[1].count, pos = new Float32Array((links / 2) * pair * 3), nor = new Float32Array(pos.length), idx: number[] = [];
+  for (let l = 0, v = 0; l < links; l++) { const k = kinds[l % 2]; for (let i = 0; i < k.i.length; i++) idx.push(v + k.i[i]); v += k.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
+  let way = chainWay(z1, z2).way, was = [NaN, 0]; const n = links * 8, a = [0, 0], b = [0, 0];
+  const at = (i: number, to: number[]) => { const u = (((i * 8) % n) + n) % n, k = Math.floor(u), f = u - k, m = (k + 1) % n; to[0] = way[k * 2] + (way[m * 2] - way[k * 2]) * f; to[1] = way[k * 2 + 1] + (way[m * 2 + 1] - way[k * 2 + 1]) * f; };
+  const lay = (turn: number, longer = 0) => {
+    if (turn === was[0] && longer === was[1]) return;
+    if (longer !== was[1]) way = chainWay(z1, z2, longer).way;
+    was = [turn, longer];
+    for (let l = 0, o = 0; l < links; l++) {
+      const k = kinds[l % 2]; at(l + (turn * z1) / TAU, a); at(l + 1 + (turn * z1) / TAU, b);
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), ey = (b[0] - a[0]) / d, ez = (b[1] - a[1]) / d;
+      for (let i = 0; i < k.count * 3; i += 3, o += 3) {                                           // a turn around the shaft's direction that lays z along the way
+        const y = k.p[i + 1], z = k.p[i + 2], v = k.n[i + 1], w = k.n[i + 2];
+        pos[o] = k.p[i]; pos[o + 1] = a[0] + y * ez + z * ey; pos[o + 2] = a[1] - y * ey + z * ez; nor[o] = k.n[i]; nor[o + 1] = v * ez + w * ey; nor[o + 2] = w * ez - v * ey;
+      }
+    }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  };
+  lay(0);
+  return { g, lay };
+}
+
+// ------------------------------------------------------------------ tubes and hoses
+export type P3 = [number, number, number];
+/** Straight pieces from corner to corner, every corner rounded with radius r: how a tube is bent. */
+export function bent(corners: P3[], r: number, n = 8): P3[] {
+  const v = corners.map((c) => new THREE.Vector3(...c)), out: P3[] = [corners[0]];
+  for (let i = 1; i < v.length - 1; i++) {
+    const a = v[i - 1].clone().sub(v[i]).normalize(), b = v[i + 1].clone().sub(v[i]).normalize(), half = a.angleTo(b) / 2, c = a.clone().add(b).normalize().multiplyScalar(r / Math.sin(half)), d = r / Math.tan(half), s = a.multiplyScalar(d).sub(c), e = b.multiplyScalar(d).sub(c), w = Math.PI - 2 * half;
+    for (let k = 0; k <= n; k++) { const f = Math.sin((1 - k / n) * w) / Math.sin(w), g = Math.sin((k / n) * w) / Math.sin(w); out.push([v[i].x + c.x + s.x * f + e.x * g, v[i].y + c.y + s.y * f + e.y * g, v[i].z + c.z + s.z * f + e.z * g]); }
+  }
+  out.push(corners[corners.length - 1]);
+  return out;
+}
+/** A tube along a way, its wall from ri to ro, both ends closed. Its round is counted in degrees from the side `up`: with `from` and
+ *  `sweep` only a part of it is made, and one sees what lies inside. */
+export function pipe(way: P3[], ri: number, ro: number, o: { around?: number; up?: P3; from?: number; sweep?: number; soft?: number } = {}) {
+  const n = way.length, sweep = (o.sweep ?? 360) * D, from = (o.from ?? 0) * D, m = Math.max(3, Math.round(((o.around ?? 20) * sweep) / TAU)), row = 2 * (m + 1), p = way.map((q) => new THREE.Vector3(...q)), up = new THREE.Vector3(...(o.up ?? [0, 0, 1])), t = new THREE.Vector3(), b = new THREE.Vector3(), pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    t.copy(p[Math.min(n - 1, i + 1)]).sub(p[Math.max(0, i - 1)]).normalize(); up.addScaledVector(t, -up.dot(t)).normalize(); b.crossVectors(t, up);       // the frame goes along without a twist
+    for (const r of [ro, ri]) for (let j = 0; j <= m; j++) { const a = from + (sweep * j) / m, c = r * Math.cos(a), s = r * Math.sin(a); pos.push(p[i].x + up.x * c + b.x * s, p[i].y + up.y * c + b.y * s, p[i].z + up.z * c + b.z * s); }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * row, q = a + m + 1;
+    for (let j = 0; j < m; j++) { idx.push(a + j, a + j + 1, a + j + row, a + j + 1, a + j + row + 1, a + j + row); if (ri > 1e-6) idx.push(q + j, q + j + row, q + j + 1, q + j + 1, q + j + row, q + j + row + 1); }
+    if (sweep < TAU - 1e-6) idx.push(a, a + row, q, q, a + row, q + row, a + m, q + m, a + m + row, q + m, q + m + row, a + m + row);       // the two cut faces
+  }
+  for (const [i, s] of [[0, 1], [n - 1, 0]]) for (let j = 0; j < m; j++) { const a = i * row + j, q = a + m + 1; if (s) idx.push(a, q, a + 1, a + 1, q, q + 1); else idx.push(a, a + 1, q, a + 1, q + 1, q); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return crease(g, o.soft ?? 40);
+}
+
 // ------------------------------------------------------------------ pump
 /** One bent blade that stands on a plate at x = 0, from radius r0 to R, leaning back by `wrap` against the turn. `wide`: its width
  *  at a share f of the way out. The curve is a logarithmic spiral: the flow meets every bit of it at the same angle. */

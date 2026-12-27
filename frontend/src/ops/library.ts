@@ -10,7 +10,7 @@ export type Measure = "vibration" | "temperature" | "current" | "cycle" | "press
 export type Skill = "mechanical" | "electrical";
 export type Tool = "pen" | "camera" | "meter" | "watch" | "oil" | "look";
 export type PartType = "motor" | "coupling" | "gearbox" | "belt" | "shaft" | "bearing" | "pump" | "seal" | "cylinder" | "valve" | "filter" | "screw"
-  | "fan" | "brake";
+  | "fan" | "chain" | "brake" | "hose";
 
 export interface Mode {
   code: string;
@@ -119,6 +119,13 @@ export const LIBRARY: Record<PartType, Component> = {
     { code: "FAN-BLADE", name: "Cracked blade", cause: "Rust and vibration start a crack at the root of a blade.", share: 0.25, hours: [14, 24], stress: 3,
       gain: { vibration: 3, flow: -0.08 }, notice: 0.65, sense: "a tick with every turn", minutes: 90, skill: "mechanical", tool: "look", finding: "a dark line at the root of one blade",
       steps: ["Open the inspection door", "Block the wheel", "Draw the wheel off the shaft", "Fit the new wheel and its key", "Check the gap to the inlet all around", "Balance it and close the door"] }] },
+  chain: { type: "chain", name: "Chain drive", does: "Carries force without slip, also when it is hot or dirty.", rate: 2, modes: [
+    { code: "CHN-WEAR", name: "Worn chain", cause: "Pins and bushes wear, the chain gets longer and climbs up the teeth.", share: 0.75, hours: [30, 46], stress: 1.5,
+      gain: { vibration: 1.2, cycle: 0.14, current: 0.1 }, notice: 0.6, sense: "a rattle and a slack side that whips", scrap: 0.03, minutes: 50, skill: "mechanical", tool: "look", finding: "links that lift off the sprocket",
+      steps: ["Slack the tensioner", "Open the connecting link", "Swap the chain, and the sprockets if their teeth are hooked", "Close the link, its clip against the running direction", "Set the slack", "Oil it between the plates"] },
+    { code: "CHN-DRY", name: "Dry chain", cause: "The drip oiler is empty and the joints seize.", share: 0.25, hours: [16, 28], stress: 2,
+      gain: { vibration: 0.5, temperature: 0.45, current: 0.28, cycle: 0.04 }, notice: 0.5, sense: "a squeak and red dust", minutes: 40, skill: "mechanical", tool: "camera", finding: "a chain that is warmer than its sprockets",
+      steps: ["Slack the tensioner", "Brush off the red dust", "Swap the stiff links or the chain", "Set the slack", "Fill the oiler and count the drops"] }] },
   brake: { type: "brake", name: "Disc brake", does: "Stops the shaft and holds the load, also without current.", rate: 1.5, modes: [
     { code: "BRK-WEAR", name: "Worn pads", cause: "Every stop takes some lining off the pads. The gap grows until the magnet can hardly pull them open.", share: 0.7, hours: [28, 42], stress: 1,
       gain: { temperature: 0.4, current: 0.22, cycle: 0.2 }, notice: 0.6, sense: "a late start and a burnt smell", minutes: 60, skill: "mechanical", tool: "watch", finding: "starts and stops that come late",
@@ -126,6 +133,10 @@ export const LIBRARY: Record<PartType, Component> = {
     { code: "BRK-DRAG", name: "Dragging brake", cause: "The rectifier gives the magnet too little voltage, the calliper stays half closed and the pads rub all the time.", share: 0.3, hours: [12, 20], stress: 2,
       gain: { temperature: 0.8, current: 0.35, cycle: 0.05 }, notice: 0.5, sense: "a hot disc", minutes: 35, skill: "electrical", tool: "meter", finding: "a coil voltage that is too low",
       steps: ["Prove that the terminals are dead", "Support the load", "Swap the rectifier", "Measure the coil", "Test release and stop"] }] },
+  hose: { type: "hose", name: "Hose", does: "Carries oil, air or water to a part that moves.", rate: 3, modes: [
+    { code: "HSE-CHAFE", name: "Chafed hose", cause: "It rubs on an edge until the cover and the wire below are through.", share: 1, hours: [22, 36], stress: 1,
+      gain: { pressure: -0.32, cycle: 0.12, flow: 0.18 }, notice: 0.45, sense: "a wet film under the machine", minutes: 35, skill: "mechanical", tool: "look", finding: "bare wire or a blister on the hose",
+      steps: ["Lower the load, empty the accumulator, check for zero pressure", "Undo both ends and plug the ports", "Fit the new hose without a twist", "Clamp it clear of the edge", "Fill, vent, and look for leaks with a card, never with the hand"] }] },
 };
 export const MODES: Record<string, Mode & { type: PartType }> = Object.fromEntries(Object.values(LIBRARY).flatMap((c) => c.modes.map((m) => [m.code, { ...m, type: c.type }])));
 
@@ -154,6 +165,7 @@ export function tones(s: { type: PartType; bearing?: string; teeth?: number[]; v
     case "gearbox": { const [z1, z2] = s.teeth ?? [14, 36]; return [["Input shaft", fr], ["Output shaft", (fr * z1) / z2], ["Tooth mesh", meshTone(z1, rpm)]]; }
     case "pump": return [["Shaft", fr], ["Vanes", fr * (s.vanes ?? 7)]];
     case "fan": return [["Once per turn", fr], ["Blades", fr * (s.vanes ?? 11)]];
+    case "chain": return [["Input shaft", fr], ["Chain links", meshTone(s.teeth?.[0] ?? 17, rpm)]];
     case "coupling": case "shaft": return [["Once per turn", fr], ["Twice per turn", 2 * fr]];
     default: return [];
   }

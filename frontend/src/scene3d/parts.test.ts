@@ -24,6 +24,8 @@ const all: Record<string, () => THREE.BufferGeometry> = {
   outerRing: () => P.outerRing(b6310), "outerRing open": () => P.outerRing(b6310, { from: 50, sweep: 260 }), innerRing: () => P.innerRing(b6310), balls: () => P.ballSet(b6310), cage: () => P.cage(b6310),
   jawHub: () => P.jawHub(0.08, 0.035, 0.05, 0.022), spider: () => P.spider(0.08, 0.02), pulley: () => P.pulley(0.12, 3, 0.03), belt: () => P.vBelt(0.07, 0.12, 0.4, 0), "belt slack": () => P.vBelt(0.07, 0.12, 0.4, 0, 0.03),
   blower: () => P.blower(0.138, 0.09, 11, 0.03), scroll: () => P.scrollSheet(0.149, 0.092, 0.262, 0.14, 0.26), "scroll wall": () => P.push(P.scroll(0.149, 0.092, 0.262, 0.013), 0, 0.004, 0.001, [P.circle(0.09, 48)]),
+  sprocket: () => P.sprocket(17, 0.03), "big sprocket": () => P.sprocket(25, 0.03, Math.PI), "roller chain": () => P.rollerChain(17, 25).g,
+  pipe: () => P.pipe(P.bent([[0, 0, 0], [0, 0.2, 0], [0.3, 0.2, 0], [0.3, 0.2, 0.2]], 0.06), 0.012, 0.02), rod: () => P.pipe(P.bent([[0, 0, 0], [0, 0.2, 0], [0.3, 0.2, 0]], 0.06), 0, 0.02), "pipe with a window": () => P.pipe([[0, 0, 0], [0.1, 0.02, 0], [0.2, 0, 0]], 0.012, 0.02, { from: 80, sweep: 190 }),
   impeller: () => P.impeller(0.12, 0.03, 7, 0.02), volute: () => P.volute(0.13, 0.03, 0.055, false), "volute open": () => P.volute(0.13, 0.03, 0.055, true),
   frame: () => P.finFrame(0.17, -0.2, 0.2), stator: () => P.statorCore(0.14, 0.09, -0.12, 0.12), windings: () => P.windings(0.115, 0.018, 0.12, 1), "windings back": () => P.windings(0.115, 0.018, -0.12, -1), rotor: () => P.rotor(0.088, -0.12, 0.12), fan: () => P.fan(0.13, 0),
   pleats: () => P.pleats(0.06, 0.04, 0, 0.2), thread: () => P.thread(0.025, 0.012, 0, 0.4, 0.004), cover: () => P.gearCover(0.055, 0.125, 0.16, 0.12), sump: () => P.gearSump(0.055, 0.125, 0.16, 0.12, 0.16),
@@ -36,6 +38,14 @@ describe("standard parts", () => {
   it("a bearing has the volume of steel that its size suggests", () => {
     const rings = look(P.outerRing(b6310)).volume + look(P.innerRing(b6310)).volume + look(P.ballSet(b6310)).volume, box = Math.PI * (0.055 ** 2 - 0.025 ** 2) * 0.027;
     expect(rings / box).toBeGreaterThan(0.6); expect(rings / box).toBeLessThan(0.95);
+  });
+  it("a chain is as long as its links, new and worn, and a worn one rides higher and hangs through", () => {
+    for (const longer of [0, 0.02, 0.05]) {
+      const { way, links, dist, lag } = P.chainWay(17, 25, longer), n = way.length / 2, at = (i: number) => [way[(i % n) * 2], way[(i % n) * 2 + 1]], gap = Array.from({ length: links }, (_, i) => { const a = at(i * 8), b = at(i * 8 + 8); return Math.hypot(a[0] - b[0], a[1] - b[1]); });
+      expect(Math.min(...gap)).toBeGreaterThan(P.CHAIN.pitch * (1 + longer) * 0.99); expect(Math.max(...gap)).toBeLessThan(P.CHAIN.pitch * (1 + longer) * 1.01);
+      expect(at(0)[1]).toBeCloseTo(-P.pitchRadius(17) * (1 + longer), 4); expect(lag).toBeCloseTo((longer * dist) / P.CHAIN.pitch, 1);
+      const middle = Math.min(...Array.from({ length: n / 2 }, (_, i) => at(i)).filter(([, z]) => Math.abs(z - dist / 2) < 0.03).map(([y]) => y)); if (longer) expect(middle).toBeLessThan(P.pitchRadius(17)); else expect(middle).toBeGreaterThan(P.pitchRadius(17));
+    }
   });
   it("the belt has the length of the textbook formula", () => {
     const p = P.beltPath(0.07, 0.12, 0.4), l = p.reduce((a, x, i) => a + Math.hypot(x.y - p[(i + 1) % p.length].y, x.z - p[(i + 1) % p.length].z), 0);

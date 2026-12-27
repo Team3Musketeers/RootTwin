@@ -16,6 +16,7 @@ export interface ModelPiece {
   away: V3;                                              // where it goes when the assembly is pulled apart (m)
   spin?: number;                                         // turns with the input shaft x this ratio
   slide?: number;                                        // moves along x by this much with every stroke
+  run?: (turn: number, longer: number) => void;          // moves its own points along a way (a chain): turn of the input shaft in radians, how much longer than new it is
   housing?: boolean; inside?: boolean; liquid?: boolean;
 }
 export interface Model { len: number; pieces: ModelPiece[]; out: [number, number]; ratio: number; focus: V3; span: number; dir?: V3 }     // out: [y, z] of the leaving shaft; focus, span: what the camera frames; dir: from where, for a part whose face looks along the shaft
@@ -242,7 +243,49 @@ function brake(): Model {
   ] };
 }
 
-const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw, fan, brake };
+/** Chain drive after ISO 606, chain 16B. The small wheel pulls the lower strand, the upper one hangs loose and gets the oil. */
+function chain(spec: DriveSpec): Model {
+  const [z1, z2] = spec.teeth ?? [17, 25], c = P.rollerChain(z1, z2), { dist } = P.chainDrive(z1, z2), R1 = P.pitchRadius(z1), R2 = P.pitchRadius(z2), len = 0.17, x = len / 2, deg = Math.PI / 180;
+  const hull = (o: number): P.P2[] => P.beltPath(R1 + o, R2 + o, dist, 0, 20).map((p) => [-p.z, p.y]), zo = dist * 0.36, yo = R1 + (R2 - R1) * 0.36 + 0.052, leg = (z: number, y: number) => at(P.push([[-0.016, 0], [0.016, 0], [0.016, AXIS + y], [-0.016, AXIS + y]], -0.002, 0.002, 0.0006), x - 0.034, -AXIS, z);
+  return { len, out: [0, dist], ratio: z1 / z2, focus: [x, 0.01, dist / 2], span: 0.7, dir: [1, 0.36, 0.42], pieces: [
+    { id: "small", name: `Drive sprocket, ${z1} teeth`, mat: "castIron", g: P.join(at(P.sprocket(z1, S), x), shaft(0, x + 0.045)), away: [0.05, 0, 0], spin: 1 },
+    { id: "big", name: `Driven sprocket, ${z2} teeth`, mat: "castIron", g: P.join(P.sprocket(z2, S, Math.PI), shaft(-0.075, len - x)), pos: [x, 0, dist], away: [0.05, 0, 0], spin: z1 / z2 },
+    { id: "chain", name: "Roller chain 16B", mat: "brushedAlu", g: c.g, pos: [x, 0, 0], away: [0.2, 0, 0], run: c.lay },
+    { id: "stand", name: "Tension slide", mat: "paintBlue", g: P.join(at(pedestal(x - 0.068, 0.03, 0.07, 0.045), 0, 0, dist), at(ring(-0.016, 0.016, S, 0.05, 0.002, { seg: 32 }), x - 0.068, 0, dist), at(box(0.09, 0.02, 0.22), x - 0.05, -AXIS + 0.01, dist)), away: [-0.22, 0, 0] },
+    { id: "guard", name: "Chain guard", mat: "safetyYellow", g: P.join(P.push(hull(0.0385), x - 0.036, x + 0.014, 0, [hull(0.036).reverse()]), ...[-0.036, 0.0125].map((d) => P.push(hull(0.0405), x + d, x + d + 0.0015, 0, [hull(0.0355).reverse()])), leg(-0.02, -R1 - 0.036), leg(dist + 0.03, -R2 - 0.034), ...[-0.02, dist + 0.03].map((z) => at(box(0.05, 0.008, 0.05, 0.002), x - 0.03, -AXIS + 0.004, z))), away: [-0.1, 0, 0], housing: true },
+    { id: "oiler", name: "Drip oiler", mat: "steel", g: at(P.join(...[0, 0.053].map((y) => at(ring(0, 0.007, 0, 0.0235, 0.0012, { seg: 32 }), 0, y, 0, 0, 0, H)), at(P.screws(0, 1, 0.007), 0, 0.06, 0, 0, 0, H), at(P.push(P.circle(0.0105, 6), -0.0135, 0, 0.001), 0, 0, 0, 0, 0, H), ...[40, 160, 280].map((a) => at(new THREE.CylinderGeometry(0.0016, 0.0016, 0.05, 8), 0.0205 * Math.cos(a * deg), 0.03, 0.0205 * Math.sin(a * deg))), P.pipe(P.bent([[0, -0.01, 0], [0, -0.026, 0], [0, -0.042, -0.009]], 0.012), 0.0022, 0.0038, { around: 12 })), x - 0.01, yo, zo), away: [-0.1, 0.12, 0] },
+    { id: "oil", name: "Oil in the drip oiler", mat: "robotYellow", g: at(ring(0, 0.043, 0, 0.0188, 0.001, { seg: 32 }), 0, 0, 0, 0, 0, H), pos: [x - 0.01, yo + 0.0075, zo], away: [-0.1, 0.12, 0], liquid: true },
+  ] };
+}
+
+/** High-pressure hose in an arch from one block to the other. In the middle it is cut open step by step: rubber cover, two layers of
+ *  wire, inner tube, oil. The walls are thicker than in reality, so that the layers can be told apart. */
+function hose(spec: DriveSpec): Model {
+  const ri = Math.max(0.008, Math.min(0.016, (spec.bore ?? 25) / 2000)), [rt, rw, ro] = [ri + 0.0045, ri + 0.0068, ri + 0.0135], R = 0.17, cx = 0.25, cy = -0.03, foot = -0.105, len = 0.56, deg = Math.PI / 180;
+  const on = (a: number): V3 => [cx + R * Math.cos(a * deg), cy + R * Math.sin(a * deg), 0], part = (a: number, b: number): V3[] => { const n = Math.max(1, Math.round((a - b) / 5)); return Array.from({ length: n + 1 }, (_, i) => on(a - ((a - b) * i) / n)); }, left: V3 = [cx - R, foot, 0], right: V3 = [cx + R, foot, 0], open = { from: 72, sweep: 186 };       // open: the half that stays behind the window
+  const layer = (r0: number, r1: number, a: number, around = 24) => P.join(P.pipe([left, ...part(180, 90 + a)], r0, r1, { around }), P.pipe(part(90 + a, 90 - a), r0, r1, { around, ...open }), P.pipe([...part(90 - a, 0), right], r0, r1, { around }));
+  // the wire lies at 54.7 degrees to the hose, the angle at which pressure makes it neither longer nor thicker; it is only made where one sees it
+  const wires = [[42, 24], [-24, -42]].flatMap(([a, b]) => [-1, 1].flatMap((s) => Array.from({ length: 18 }, (_, k) => {
+    const r = rw + (s > 0 ? 0.0011 : -0.0006), turn = (s * Math.tan(54.7 * deg)) / r, long = R * (a - b) * deg, way: V3[] = [], n = 13;
+    for (let i = 0; i <= n; i++) { const w = (k / 18) * TAU + (turn * long * i) / n, rel = ((w * 180) / Math.PI + 720) % 360; if (rel > 88 && rel < 246) { if (way.length > 1) break; way.length = 0; continue; } const f = (90 + a - ((a - b) * i) / n) * deg, q = R - r * Math.sin(w); way.push([cx + q * Math.cos(f), cy + q * Math.sin(f), r * Math.cos(w)]); }
+    return way.length > 1 ? [P.pipe(way, 0, 0.00125, { around: 4, soft: 80 })] : [];
+  }).flat()));
+  const up = (x: number, ...g: THREE.BufferGeometry[]) => at(P.join(...g), x, 0, 0, 0, 0, H), hex = (r: number, x0: number, x1: number) => P.push(P.circle(r, 6), x0, x1, 0.0018), crimp = Array.from({ length: 48 }, (_, i): P.P2 => { const a = (i / 48) * TAU, q = ro + 0.0052 - 0.0021 * Math.abs(Math.cos(a * 4)) ** 6; return [q * Math.cos(a), q * Math.sin(a)]; });       // eight marks of the press
+  const block = (x0: number, x1: number, half: number) => P.join(P.push([[-half, -AXIS + 0.006], [-half + 0.006, -AXIS], [half - 0.006, -AXIS], [half, -AXIS + 0.006], [half, -0.172], [half - 0.006, -0.166], [-half + 0.006, -0.166], [-half, -0.172]], x0, x1, 0.002, [P.circle(0.011, 24, 0.022, -0.236), P.circle(0.011, 24, -0.022, -0.236)]), ...[-1, 1].flatMap((s) => [x0 + 0.012, x1 - 0.012].map((x) => at(P.screws(0, 1, 0.0058), x, -0.166, s * (half - 0.012), 0, 0, H))), ...[0.35, 0.65].map((f) => at(P.screws(0, 1, 0.0085), x0 + (x1 - x0) * f, -0.206, half, 0, -H)));
+  return { len, out: [0, 0], ratio: 1, focus: [cx + 0.02, -0.055, 0], span: 0.7, pieces: [
+    { id: "cover", name: "Rubber cover", mat: "rubber", g: layer(rw + 0.0022, ro, 42, 28), away: [0, 0.21, 0] },
+    { id: "wire", name: "Wire in two layers", mat: "chrome", g: P.join(layer(rt, rw - 0.0008, 24, 20), ...wires), away: [0, 0.135, 0] },
+    { id: "tube", name: `Inner tube, ${Math.round(ri * 2000)} mm bore`, mat: "sheetGrey", g: layer(ri, rt, 11, 20), away: [0, 0.065, 0] },
+    { id: "oil", name: "Oil", mat: "robotYellow", g: P.pipe(part(104, 76), 0, ri * 0.97, { around: 20 }), away: [0, 0.065, 0], liquid: true },
+    { id: "ends", name: "Crimped ends", mat: "brushedAlu", g: P.join(...[left[0], right[0]].map((x) => up(x, ring(-0.121, -0.114, 0, ro + 0.0045, 0.0015, { seg: 40 }), P.push(crimp, -0.114, -0.066, 0.0012), ring(-0.066, -0.0595, ro - 0.001, ro + 0.0045, 0.0018, { seg: 40 })))), away: [0, 0.03, 0] },
+    { id: "nuts", name: "Union nuts", mat: "steel", g: P.join(...[left[0], right[0]].map((x) => up(x, hex(ro + 0.0065, -0.149, -0.1235), ring(-0.1235, -0.121, 0, ro + 0.001, 0.001, { seg: 32 }), ring(-0.156, -0.149, 0, ro * 0.8, 0.001, { seg: 32 }), hex(ro + 0.002, -0.166, -0.156)))), away: [0, 0, 0] },
+    { id: "valve", name: "Valve block", mat: "paintBlue", g: block(0.02, 0.14, 0.052), away: [0, 0, 0] },
+    { id: "port", name: "Port of the cylinder", mat: "castIron", g: block(0.374, 0.466, 0.046), away: [0, 0, 0] },
+    { id: "edge", name: "Edge of the machine", mat: "sheetGrey", g: P.join(at(P.push([[-0.496, -AXIS], [-0.546, -AXIS], [-0.546, -0.002], [-0.541, 0.003], [-0.421 - ro, 0.003], [-0.421 - ro, -0.052], [-0.496, -0.1]], -0.003, 0.003, 0.0008, [P.circle(0.014, 24, -0.518, -0.034), P.circle(0.0075, 20, -0.521, -0.23)]), 0, 0, 0, 0, H), at(box(0.006, AXIS, 0.036, 0.002), 0.546, -AXIS / 2, -0.015), at(box(0.07, 0.008, 0.076, 0.002), 0.522, -AXIS + 0.004, 0), ...[-0.026, 0.026].map((z) => at(P.screws(0, 1, 0.0055), 0.522, -AXIS + 0.008, z, 0, 0, H))), away: [0.1, 0, 0] },
+  ] };
+}
+
+const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw, fan, chain, brake, hose };
 const known = new Map<string, Model>();
 /** The model of a component; the same specification is built once. */
 const keyOf = (s: DriveSpec) => JSON.stringify([s.type, s.kW, s.ratio, s.teeth, s.bearing, s.vanes, s.bore]);
@@ -261,4 +304,4 @@ export function reachOf(m: Model): [number, number] {
 /** Takes a size that nobody shows any more out of the memory. */
 export function drop(s: DriveSpec) { for (const [k, m] of known) if (k === keyOf(s)) { known.delete(k); return m; } return null; }
 /** Components that sit beside the drive line instead of on it. */
-export const BESIDE: PartType[] = ["cylinder", "valve", "filter", "screw"];
+export const BESIDE: PartType[] = ["cylinder", "valve", "filter", "screw", "hose"];

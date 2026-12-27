@@ -18,7 +18,7 @@ import { D0 } from "./world";
 const TYPES = Object.keys(LIBRARY) as PartType[];
 type Lead = { runs: number; saw: number; named: number; limit: number; could: number; person: number };
 const LEAD = lead.modes as Record<string, Lead | undefined>;
-export const SAMPLE_SPEC: Record<PartType, DriveSpec> = Object.fromEntries(TYPES.map((type) => [type, { id: type, type, ...(type === "bearing" ? { bearing: "6310" } : type === "gearbox" ? { teeth: [14, 36] } : type === "motor" ? { kW: 30 } : type === "cylinder" ? { bore: 100 } : type === "pump" ? { vanes: 7 } : type === "belt" ? { ratio: 1.55 } : type === "fan" ? { vanes: 11 } : {}) }])) as Record<PartType, DriveSpec>;
+export const SAMPLE_SPEC: Record<PartType, DriveSpec> = Object.fromEntries(TYPES.map((type) => [type, { id: type, type, ...(type === "bearing" ? { bearing: "6310" } : type === "gearbox" ? { teeth: [14, 36] } : type === "motor" ? { kW: 30 } : type === "cylinder" ? { bore: 100 } : type === "pump" ? { vanes: 7 } : type === "belt" ? { ratio: 1.55 } : type === "fan" ? { vanes: 11 } : type === "chain" ? { teeth: [17, 25] } : type === "hose" ? { bore: 25 } : {}) }])) as Record<PartType, DriveSpec>;
 /** Damage at a share of the way from the first mark (0) to the stop (1): it grows by the same factor in the same time. */
 const worn = (share: number) => D0 ** (1 - share), CURVE = Array.from({ length: 73 }, (_, i) => ({ t: i / 72, d: worn(i / 72) }));
 
@@ -105,7 +105,8 @@ function Size({ type, spec, set, rpm, setRpm }: { type: PartType; spec: DriveSpe
     <label key={name} className="grid grid-cols-[112px_1fr_70px] items-center gap-2 text-body text-hmi-muted">{name}<input type="range" className="hmi w-full" min={min} max={max} step={step} value={value} onChange={(e) => on(+e.target.value)} /><span className="num text-right text-hmi-text">{value.toLocaleString("en-US")}{unit}</span></label>);
   const fields = type === "bearing" ? [<label key="b" className="grid grid-cols-[112px_1fr] items-center gap-2 text-body text-hmi-muted">Designation<select className="rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1 text-hmi-text" value={spec.bearing} onChange={(e) => set({ bearing: e.target.value })}>{Object.entries(BEARINGS).map(([n, b]) => <option key={n} value={n}>{n}: {b.d} × {b.D} × {b.B} mm, {b.balls} balls</option>)}</select></label>]
     : type === "gearbox" ? [slider("Pinion teeth", spec.teeth![0], 11, 30, 1, (v) => set({ teeth: [v, spec.teeth![1]] })), slider("Wheel teeth", spec.teeth![1], 24, 80, 1, (v) => set({ teeth: [spec.teeth![0], v] }))]
-    : type === "pump" ? [slider("Vanes", spec.vanes!, 4, 9, 1, (v) => set({ vanes: v }))] : type === "fan" ? [slider("Blades", spec.vanes!, 6, 12, 1, (v) => set({ vanes: v }))] : type === "cylinder" ? [slider("Bore", spec.bore!, 63, 125, 1, (v) => set({ bore: v }), " mm")] : type === "belt" ? [slider("Ratio", spec.ratio!, 1, 1.85, 0.05, (v) => set({ ratio: v }))] : [];
+    : type === "pump" ? [slider("Vanes", spec.vanes!, 4, 9, 1, (v) => set({ vanes: v }))] : type === "fan" ? [slider("Blades", spec.vanes!, 6, 12, 1, (v) => set({ vanes: v }))] : type === "hose" ? [slider("Bore", spec.bore!, 16, 32, 1, (v) => set({ bore: v }), " mm")]
+    : type === "chain" ? [slider("Drive teeth", spec.teeth![0], 13, 21, 1, (v) => set({ teeth: [v, spec.teeth![1]] })), slider("Driven teeth", spec.teeth![1], 21, 31, 1, (v) => set({ teeth: [spec.teeth![0], v] }))] : type === "cylinder" ? [slider("Bore", spec.bore!, 63, 125, 1, (v) => set({ bore: v }), " mm")] : type === "belt" ? [slider("Ratio", spec.ratio!, 1, 1.85, 0.05, (v) => set({ ratio: v }))] : [];
   if (!fields.length && !list.length) return null;
   return (
     <Section title="The size of yours">

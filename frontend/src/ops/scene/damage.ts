@@ -2,7 +2,7 @@
 // effects: flakes and cracks that appear one after the other, heat colours, drops with a puddle, a belt that sags, a hub
 // that wobbles. Everything hangs on a piece of the rig and moves with it. Schematic on purpose: bigger than in reality.
 import * as THREE from "three";
-import { beltPath, BLOWER, pitchOf, vBelt, BELT, type Rings } from "../../scene3d/parts";
+import { beltPath, BLOWER, chainWay, pitchOf, pitchRadius, vBelt, BELT, type Rings } from "../../scene3d/parts";
 import { BEARINGS } from "../library";
 import { Rng } from "../world";
 import { AXIS } from "./models";
@@ -27,6 +27,8 @@ export const SPOT: Record<string, Spot> = {
   "CYL-LEAK": { at: [0.32, -0.12, 0], span: 0.7, look: "whole" }, "VLV-STICK": { at: [0.18, -0.1, 0], span: 0.38, look: "xray" },
   "FLT-CLOG": { at: [0.13, 0.02, 0], span: 0.5, look: "xray" }, "SCR-WEAR": { at: [0.32, 0, 0], span: 0.42, look: "xray", close: { at: [0.3, 0, 0], span: 0.17 } },
   "FAN-DUST": { at: [0.2, 0.01, 0], span: 0.56, look: "xray", dir: [1, 0.4, 0.95], close: { at: [0.2, 0.02, 0.02], span: 0.38, dir: [0.22, 0.42, 1] } }, "FAN-BLADE": { at: [0.42, 0.02, 0], span: 0.5, look: "apart", dir: [0.62, 0.55, 1], close: { at: [0.4, 0.09, 0.05], span: 0.2, dir: [0.3, 0.75, 0.9] } },
+  "CHN-WEAR": { at: [0.085, 0.01, 0.17], span: 0.56, look: "whole", dir: [1, 0.3, 0.4] }, "CHN-DRY": { at: [0.085, -0.045, 0.17], span: 0.66, look: "whole", dir: [1, 0.42, 0.5] },
+  "HSE-CHAFE": { at: [0.4, -0.07, 0], span: 0.5, look: "whole", dir: [0.55, 0.4, 1], close: { at: [0.44, -0.06, 0.01], span: 0.24, dir: [0.75, 0.32, 1] } },
   "BRK-WEAR": { at: [0.12, 0.16, 0], span: 0.5, look: "apart", dir: [0.7, 0.4, 1], close: { at: [0.13, 0.19, 0.01], span: 0.4, dir: [0.75, 0.42, 1] } }, "BRK-DRAG": { at: [0.14, 0.01, 0], span: 0.5, look: "whole", dir: [1, 0.4, 0.95] },
 };
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1);
@@ -106,7 +108,7 @@ export function heatTint(d: number) {
   return heat.copy(HEAT[HEAT.length - 1][1]);
 }
 const rgb = (hex: string) => new THREE.Color(hex);
-const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008"), DUST = rgb("#6b6250"), GLOW = rgb("#d8330a");
+const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008"), DUST = rgb("#6b6250"), GLOW = rgb("#d8330a"), RUST = rgb("#7d3412");
 /** Puts a piece back where it was, in its full size, when the damage goes. */
 const back = (p: RigPiece | undefined) => { const home = p?.home.clone(); return { dispose: () => { if (p && home) { p.home.copy(home); p.mesh.scale.set(1, 1, 1); } } }; };
 
@@ -174,6 +176,24 @@ export function damageFor(mode: string, rig: PartRig): Damage {
       const e = new THREE.Euler(); rig.bend.set("wheel", e);
       const lumps = keep(new Bits(rig, "wheel", Array.from({ length: 170 }, (_, i) => ({ ...on(i % n === 4 ? 5 : i % n, 0.25 + r.next() * 0.74, 0.007 + r.next() * 0.05, 0.0008), size: 0.006 + r.next() * 0.01, at: 0.02 + i * 0.0045 })), new THREE.MeshStandardMaterial({ color: "#857a64", roughness: 1 })));       // one blade stays clean: its lump broke off
       return done((d, t, speed) => { lumps.set(d); e.set(0, 0.045 * d * Math.cos(t * 6 * speed), 0.045 * d * Math.sin(t * 6 * speed)); rig.tint("wheel", DUST, d * 0.8); });
+    }
+    case "CHN-WEAR": {
+      const [z1, z2] = rig.spec.teeth ?? [17, 25], R = pitchRadius(z1), e = new THREE.Euler(); rig.bend.set("big", e);
+      const marks = keep(new Pits(rig.get("small"), Array.from({ length: Math.min(SPOTS, z1 * 2) }, (_, i) => { const a = ((Math.floor(i / 2) + 0.5) / z1) * Math.PI * 2 + (i % 2 ? 0.0034 : 0.0046) / R, q = R + (i % 2 ? 0.0036 : 0.0004); return { p: [0.0928, q * Math.sin(a), -q * Math.cos(a)], size: 0.0036 + r.next() * 0.0014, at: 0.05 + r.next() * 0.55 }; }), 620));       // the side of each tooth that pulls
+      let last = -1;
+      return done((d) => { marks.set(d); if (Math.abs(d - last) > 0.002) { last = d; rig.longer = 0.05 * d; e.x = (-chainWay(z1, z2, rig.longer).lag * Math.PI * 2) / z2; } });       // 5 %, twice what a chain may have: to be seen from the last row
+    }
+    case "CHN-DRY": {
+      const oilLeft = rig.get("oil"); keep(back(oilLeft));
+      const dust = keep(new Bits(rig, "", Array.from({ length: 170 }, (_, i) => { const under = i % 3 ? 0.34 : 0; return { p: [0.105 + (r.next() - 0.5) * 0.08, -AXIS + 0.003, under + (r.next() + r.next() - 1) * 0.13] as [number, number, number], n: [0, 1, 0.1] as [number, number, number], size: 0.0022 + r.next() * 0.005, at: 0.06 + i * 0.0045 }; }), new THREE.MeshStandardMaterial({ color: "#7a3416", roughness: 1 })));
+      return done((d) => { dust.set(d); if (oilLeft) oilLeft.mesh.scale.y = Math.max(0.03, 1 - d * 1.1); rig.tint("chain", RUST, clamp(d * 1.1) * 0.8); for (const id of ["small", "big"]) rig.tint(id, RUST, d * 0.3); });
+    }
+    case "HSE-CHAFE": {
+      const out = Math.max(0.008, Math.min(0.016, (rig.spec.bore ?? 25) / 2000)) + 0.0135, at = (along: number, a: number, lift = 0): [number, number, number] => { const w = Math.max(0, along) / 0.17, q = 0.17 + (out + lift) * Math.cos(a); return [0.25 + q * Math.cos(w), -0.03 + Math.min(0, along) + q * Math.sin(w), (out + lift) * Math.sin(a)]; };       // along: up the hose from where its arch begins; a: from the edge towards the viewer
+      const marks = keep(new Pits(rig.get("cover"), Array.from({ length: 46 }, (_, i) => { const f = i / 45, s = Math.sqrt(f); return { p: at(-0.01 + (r.next() - 0.5) * 0.056 * s, 0.42 + (r.next() - 0.5) * 1.3 * s), size: 0.0052 + r.next() * 0.0036, at: 0.02 + f * 0.6 }; }), 420));
+      const wire = keep(new Bits(rig, "cover", Array.from({ length: 16 }, (_, i) => { const a = 0.42 + (r.next() - 0.5) * 0.7; return { p: at(-0.01 + (r.next() - 0.5) * 0.034, a, 0.0014), n: [Math.cos(a), i % 2 ? 0.5 : -0.5, Math.sin(a)] as [number, number, number], size: 0.0085, at: 0.35 + i * 0.025, long: 0.13 }; }), new THREE.MeshStandardMaterial({ color: "#d7dde4", roughness: 0.25, metalness: 0.7, side: THREE.DoubleSide })));
+      const leak = keep(new Leak(rig, [0.479, -0.086, 0.006]));
+      return done((d, t) => { marks.set(d); wire.set(d); leak.set(d, t); });
     }
     case "BRK-WEAR": {
       const sides = [["padA", 1], ["backA", 1], ["padB", -1], ["backB", -1]] as const, home = sides.map(([id]) => { const p = rig.get(id); keep(back(p)); return p?.home.x ?? 0; });

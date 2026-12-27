@@ -52,7 +52,7 @@ describe("library", () => {
       expect(c.modes.reduce((a, m) => a + m.share, 0), c.type).toBeCloseTo(1, 5);
       for (const m of c.modes) { expect(m.code).toMatch(/^[A-Z]{3}-[A-Z]+$/); expect(m.steps.length).toBeGreaterThanOrEqual(4); expect(m.hours[0]).toBeLessThan(m.hours[1]); expect(m.notice).toBeGreaterThan(0.3); expect(Math.max(...Object.values(m.gain).map(Math.abs))).toBeGreaterThan(0.2); }
     }
-    expect(Object.keys(MODES).length).toBe(20);
+    expect(Object.keys(MODES).length).toBe(23);
   });
   it("the schema of the plant pack knows the same component types", () => {
     const drive = schema.properties.stations.items.properties.drive.items.properties.type.enum, spare = schema.properties.spares.items.properties.part.enum;

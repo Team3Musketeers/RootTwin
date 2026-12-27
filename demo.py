@@ -15,6 +15,7 @@ PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 WEB = ROOT / "frontend"
 DIST = WEB / "dist"
 REQUIREMENTS = ROOT / "requirements-demo.txt"
+LIVE = ROOT / "requirements-live.txt"
 
 
 def run(*args, cwd=ROOT):
@@ -33,7 +34,7 @@ def matches(file, value):
     return file.is_file() and file.read_text().strip() == value
 
 
-def prepare():
+def prepare(live=False):
     stamp = ENV / "installed.txt"
     key = digest([REQUIREMENTS])
     if not PYTHON.is_file() or not matches(stamp, key):
@@ -44,6 +45,12 @@ def prepare():
         run(PYTHON, "-m", "pip", "install", "--disable-pip-version-check",
             "--only-binary=:all:", "-r", REQUIREMENTS)
         stamp.write_text(key)
+    stamp = ENV / "live.txt"
+    if live and not matches(stamp, digest([REQUIREMENTS, LIVE])):
+        print("Installing what the live plant needs (OPC UA)...", flush=True)
+        run(PYTHON, "-m", "pip", "install", "--disable-pip-version-check",
+            "--only-binary=:all:", "-r", REQUIREMENTS, "-r", LIVE)
+        stamp.write_text(digest([REQUIREMENTS, LIVE]))
     manifests = [WEB / "package-lock.json", WEB / "package.json"]
     files = [p for folder in (WEB / "src", WEB / "public", ROOT / "config") for p in folder.rglob("*") if p.is_file()]       # config: the plant packs
     key = digest(files + manifests + [WEB / "index.html", WEB / "vite.config.ts", WEB / "tsconfig.json"])
@@ -106,6 +113,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="prepare, verify and exit")
     parser.add_argument("--futures", action="store_true", help="open One Fault, Two Futures first")
     parser.add_argument("--room", action="store_true", help="open the Control room first")
+    parser.add_argument("--live", action="store_true", help="the live plant: a simulated controller speaks OPC UA, the agents listen")
     parser.add_argument("--phones", action="store_true", help="let phones in the same network join a shift")
     parser.add_argument("--port", type=int)
     parser.add_argument("--no-browser", action="store_true")
@@ -115,11 +123,17 @@ def main():
     if not (ROOT / "roottwin/sim_v1_demo.npz").is_file():
         raise RuntimeError("Incomplete checkout. Restore roottwin/sim_v1_demo.npz from Git.")
     if Path(sys.prefix).resolve() != ENV.resolve():
-        prepare()
+        prepare(args.live)
         run(PYTHON, ROOT / "demo.py", *sys.argv[1:])
         return
     if args.check:
         check()
+        return
+    if args.live:
+        from roottwin.live import main as serve
+        sys.argv = ["roottwin.live", "--simulate", "--port", str(args.port or 8040)]
+        sys.argv += (["--network"] if args.phones else []) + ([] if args.no_browser else ["--open"])
+        serve()
         return
     from roottwin.futures import main as serve
     sys.argv = ["roottwin.futures", "--port", str(args.port or (8016 if args.futures else 8026))]

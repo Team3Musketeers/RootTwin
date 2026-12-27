@@ -1,4 +1,4 @@
-// For the tests of live data, not part of the app: a plant that only talks. The hidden truth is a World with wear, outside it is
+// A plant that only talks: for the tests of live data, and for the live page when there is no server (source.ts). The hidden truth is a World with wear, outside it is
 // nothing but the messages the connector sends. And its people, who answer, say yes and do the work with their hands.
 import { passes } from "../agents";
 import { MEASURE, MODES, TOOL, type Tool } from "../library";
@@ -50,8 +50,10 @@ export class Pretend {
     else if (h.do === "creep") this.creep[this.plant.signals.findIndex((s) => s.tag === h.tag)] = h.perHour;
   }
   // ---- hands
-  lock(comp: number) { this.world.jobs.push({ id: -1, comp, mode: "", kind: "planned", state: "working", at: 0, who: null, left: 1e9, minutes: 0, from: 0, locked: true }); }
-  swap(comp: number) { const w = this.world, x = w.wear[comp], st = this.plant.comps[comp].station; w.wear[comp] = null; w.jobs = w.jobs.filter((j) => j.comp !== comp); if (w.down[st] === comp) w.down[st] = -1; w.setSpeed(st, w.speed[st]); return x; }
+  lock(comp: number) { this.world.jobs.push({ id: -1, comp, mode: "", kind: "planned", state: "working", at: 0, who: null, left: 1e9, minutes: 0, from: 0, locked: true }); this.again(this.plant.comps[comp].station); }
+  /** The flow of the line has to be worked out anew. */
+  private again(st: number) { this.world.setSpeed(st, this.world.speed[st]); }
+  swap(comp: number) { const w = this.world, x = w.wear[comp], st = this.plant.comps[comp].station; w.wear[comp] = null; w.jobs = w.jobs.filter((j) => j.comp !== comp); if (w.down[st] === comp) w.down[st] = -1; this.again(st); return x; }
   probe(comp: number, tool: Tool) { const x = this.world.wear[comp], right = !!x && MODES[x.mode].tool === tool; return this.rng.next() < (right ? (x.d > 0.06 ? 0.95 : 0.5) : x && x.d > 0.1 ? 0.3 : 0.04); }
   sensor(j: number) { const bad = this.creep[j] !== 0; this.creep[j] = this.wrong[j] = 0; return bad; }
 }

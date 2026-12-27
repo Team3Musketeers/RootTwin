@@ -1,6 +1,6 @@
 // The control room while a shift runs: the plant in 3D, the desk of the role on the right, the shift strip below.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Alert, type Game, type Role, ROLE } from "./game";
+import { type Alert, Game, type Role, ROLE, type Shift } from "./game";
 import { MODES, low } from "./library";
 import { SPOT, type Look } from "./scene/damage";
 import { LineView, viewOf } from "./scene/LineView";
@@ -8,6 +8,8 @@ import { frame, Scene, Window } from "./scene/Stage";
 import { stayAwake } from "../scene3d/perf";
 import { hurry, plain } from "./ui/bits";
 import { Lead } from "./ui/Lead";
+import { LivePlay } from "./live/play";
+import { LiveTools } from "./ui/Live";
 import { Manager } from "./ui/Manager";
 import { Report } from "./ui/Report";
 import { Talk } from "./ui/Talk";
@@ -17,14 +19,16 @@ import { TimeMachine, useFuture } from "./ui/TimeMachine";
 import { useNarrow } from "./ui/Together";
 import type { Shared } from "./shared";
 
-export interface Desk { role: Role; setRole: (r: Role) => void; waiting: Record<Role, number>; pace: number; setPace: (p: number) => void; next: () => void; hint: string | null; end: () => void; clock: string; stop: string | null }
+export interface Desk { role: Role; setRole: (r: Role) => void; waiting: Record<Role, number>; pace: number; setPace: (p: number) => void; next: () => void; hint: string | null; end: () => void; clock: string; stop: string | null; state: NonNullable<Shift["live"]>["state"] | null }
 const HOLD: Partial<Record<Alert["kind"], number>> = { case: 5200, ask: 5200, plan: 11000, faster: 6000, job: 600, found: 4500, stop: 5000, late: 2500 };       // seconds of the one-minute show, in ms
 
+/** Somebody who has logged in to a live plant stays at the own desk. */
+const own = (g: Shift) => (g.live?.me.role && g.live.me.role in ROLE ? (g.live.me.role as Role) : null);
 /** Does this device give the clock? Alone always, in a room the one that opened it. */
-const leads = (g: Game) => g.link?.clock ?? true;
+const leads = (g: Shift) => g.link?.clock ?? true;
 
-export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g: Game; demo: boolean; shared: Shared | null; onLoop?: () => void; onDesk: (d: Desk | null) => void; onAgain: () => void; onLeave: () => void }) {
-  const [tick, setTick] = useState(0), [role, setDesk] = useState<Role>(shared && !g.link?.clock ? "technician" : "lead"), [caseId, setCase] = useState<number | null>(null), [focus, setFocus] = useState<number | null>(null), [look, setLook] = useState<Look>("whole"), [future, setFuture] = useState<number | null>(null), [swap, setSwap] = useState(-1), [note, setNote] = useState<Alert | null>(null), [done, setDone] = useState(false);
+export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g: Shift; demo: boolean; shared: Shared | null; onLoop?: () => void; onDesk: (d: Desk | null) => void; onAgain: () => void; onLeave: () => void }) {
+  const [tick, setTick] = useState(0), [role, setDesk] = useState<Role>(own(g) ?? (shared && !g.link?.clock ? "technician" : "lead")), [caseId, setCase] = useState<number | null>(null), [focus, setFocus] = useState<number | null>(null), [look, setLook] = useState<Look>("whole"), [future, setFuture] = useState<number | null>(null), [swap, setSwap] = useState(-1), [note, setNote] = useState<Alert | null>(null), [done, setDone] = useState(false);
   const redraw = useCallback(() => setTick((x) => x + 1), []), seen = useRef(0), held = useRef(false), chosen = g.agents.cases.find((c) => c.id === caseId) ?? g.agents.open()[0];
   const go = useCallback((comp: number | null) => { setFocus(comp); setFuture(null); setSwap(-1); }, []), narrow = useNarrow();
   const setRole = useCallback((r: Role) => { setDesk(r); shared?.sit(r); }, [shared]), at_desk = useRef(role); at_desk.current = role;
@@ -33,7 +37,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
   /** Something happened that somebody should see. */
   const attend = useCallback((a: Alert) => {
     // with others in the room everybody stays at the own desk, and the phone of the one who is needed buzzes
-    const others = (shared?.people.length ?? 0) > 1, calls = !others || a.role === at_desk.current;
+    const others = (shared?.people.length ?? 0) > 1 || !!own(g), calls = !others || a.role === at_desk.current;
     if (calls || a.kind === "stop" || a.kind === "found") setNote(a);
     if (a.kind === "end") { setDone(true); return; }
     if (!calls) return;
@@ -41,18 +45,19 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
     if (a.caseId !== null) setCase(a.caseId);
     if (a.kind === "found") { go(null); setRole("lead"); return; }
     if (a.kind === "ask" || a.kind === "plan" || a.kind === "faster" || a.kind === "job" || a.kind === "stop") { setRole(a.role); go(a.comp); }
-  }, [go, setRole, shared]);
+  }, [g, go, setRole, shared]);
 
   useEffect(() => {
-    let raf = 0, timer = 0, last = performance.now(), drawn = 0, hold = 0;
+    let raf = 0, timer = 0, last = performance.now(), drawn = 0, hold = 0, state = g.live?.state;
     if (demo) g.autopilot = g.show = true;
     if (demo) hold = last + 2200; else if (!g.link && !g.t) g.act({ do: "pace", value: g.tempo });
     // twenty times a second is enough for a plant clock; as fast as the screen only while it runs to the next event
-    const again = (loop: () => void) => { if (g.skipping || g.behind > 2) raf = requestAnimationFrame(loop); else timer = window.setTimeout(loop, g.running || hold ? 48 : 130); };
+    const again = (loop: () => void) => { if (g.skipping || g.behind > 2) raf = requestAnimationFrame(loop); else timer = window.setTimeout(loop, g.live ? 200 : g.running || hold ? 48 : 130); };
     const loop = () => {
       const now = performance.now();
       const dt = Math.min(0.25, (now - last) / 1000); last = now;
-      if (demo || g.running) stayAwake();                                            // a running shift is no empty room
+      if (demo || (g.running && !g.live)) stayAwake();                               // a running shift is no empty room; a live plant may run for days without anybody
+      if (g.live && g.live.state !== state) { state = g.live.state; setTick((x) => x + 1); }
       if (demo && hold && now > hold) { hold = 0; setFuture(null); g.skipping = true; }
       const stepping = g.skipping, worked = g.advance(dt, g.behind > 2 ? 28 : stepping ? 8 : 14);
       if (g.alerts.length > seen.current) {
@@ -63,7 +68,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
       again(loop);
     };
     loop();
-    if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = g;
+    if (import.meta.env.DEV) (window as unknown as { __game: Shift }).__game = g;
     return () => { cancelAnimationFrame(raf); clearTimeout(timer); };
   }, [g, demo, attend]);
   useEffect(() => { if (!done || !onLoop) return; const t = setTimeout(onLoop, 16000); return () => clearTimeout(t); }, [done, onLoop]);
@@ -71,7 +76,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
 
   // ------------------------------------------------------------ what the picture shows
   const mine = focus !== null ? g.agents.cases.find((c) => c.state !== "closed" && c.forecast?.comp === focus) : undefined, bench = g.work && g.work.job.comp === focus ? g.work : null;
-  const broken = focus !== null && g.session.world.down[g.plant.comps[focus].station] === focus, real = bench || broken ? g.session.world.wear[focus!] : null, mode = bench ? (bench.stage !== "lock" ? real?.mode ?? null : null) : broken ? real?.mode ?? null : mine?.forecast?.mode ?? null, data = useFuture(g, mine), at = useRef(0);
+  const broken = focus !== null && g.session.world.down[g.plant.comps[focus].station] === focus, real = bench || broken ? g.inside(focus!) : null, mode = bench ? (bench.stage !== "lock" ? real?.mode ?? null : null) : broken ? real?.mode ?? null : mine?.forecast?.mode ?? null, data = useFuture(g, mine), at = useRef(0);
   const swapping = !!bench && bench.stage !== "lock", steps = bench ? MODES[bench.job.mode].steps.length : 0, half = Math.ceil(steps / 2);
   at.current = bench ? (real && swapping && !(swap >= half && bench.stage === "swap") ? Math.max(0.55, real.d) : 0) : broken ? 1 : data ? data.at(future ?? data.now) : 0;
   const wear = useCallback(() => at.current, []), running = useCallback(() => g.running || demo, [g, demo]), spot = mode ? SPOT[mode] : null;
@@ -98,11 +103,11 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
   step.current = () => { if (wait.lead + wait.technician > 0 && !hint) { setHint(g.work ? "The machine is locked out. Finish the work first." : "The agents wait for an answer. Press again to go on without one."); return; } if (g.work) return; setHint(null); held.current = false; g.act({ do: "next" }); redraw(); };
   const before = useRef(g.version);
   useEffect(() => { if (g.version !== before.current && !g.running && !g.work && !held.current) { const waiting = g.agents.open().some((c) => (c.ask && !g.session.tasks.some((k) => k.caseId === c.id) && g.hands().length > 0) || (c.state === "proposed" && c.options.length > 0)); if (!waiting && !done) resume(); } before.current = g.version; });
-  const wait: Record<Role, number> = { manager: 0, lead: g.agents.open().filter((c) => c.state === "proposed" && c.options.length > 0).length, technician: g.agents.open().filter((c) => c.ask && !g.session.tasks.some((k) => k.caseId === c.id)).length + (g.work ? 1 : 0) }, cal = g.session.world.cal, stopNow = cal.stop[cal.minute(g.t)], inStop = stopNow ? g.plant.pack.calendar.stops[stopNow - 1].name : null, key = `${role}|${wait.lead}|${wait.technician}|${g.pace}|${g.skipping}|${cal.label(g.t)}|${inStop}|${hint}`;
+  const wait: Record<Role, number> = { manager: 0, lead: g.agents.open().filter((c) => c.state === "proposed" && c.options.length > 0).length, technician: g.agents.open().filter((c) => c.ask && !g.session.tasks.some((k) => k.caseId === c.id)).length + (g.work ? 1 : 0) }, cal = g.session.world.cal, stopNow = cal.stop[cal.minute(g.t)], inStop = stopNow ? g.plant.pack.calendar.stops[stopNow - 1].name : null, key = `${role}|${wait.lead}|${wait.technician}|${g.pace}|${g.skipping}|${cal.label(g.t)}|${inStop}|${hint}|${g.live?.state}`;
   const due = `${wait.lead}|${wait.technician}`;
   useEffect(() => setHint(null), [due]);                        // answered: the reminder has done its work
   useEffect(() => {
-    onDesk({ role, setRole, waiting: wait, pace: g.pace, setPace: (p) => { held.current = false; g.act({ do: "pace", value: p }); redraw(); }, next: () => step.current(), hint, end: () => setDone(true), clock: cal.label(g.t), stop: inStop });
+    onDesk({ role, setRole, waiting: wait, pace: g.pace, setPace: (p) => { held.current = false; g.act({ do: "pace", value: p }); redraw(); }, next: () => step.current(), hint, end: () => setDone(true), clock: cal.label(g.t), stop: inStop, state: g.live?.state ?? null });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key stands for what the header shows
   }, [key]);
   useEffect(() => () => onDesk(null), [onDesk]);
@@ -125,13 +130,16 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
             {comp && !bench && <button className={`${plain} h-8`} onClick={() => go(null)}>Whole line</button>}
           </div>
           {!narrow && <Talk g={g} few={focus !== null} />}
+          {g instanceof LivePlay && !narrow && <div className="absolute bottom-14 right-3 z-20 w-[min(430px,46%)]"><LiveTools g={g} /></div>}
+          {g.live && g.live.state !== "open" && <p role="status" className="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-[4px] border border-warn bg-hmi-bg/95 px-4 py-2 text-body text-hmi-text">{g.live.state === "quiet" ? "The plant has not spoken for a while. This is the last it said." : "No connection to the server. It tries again by itself."}</p>}
         </Window>
         <aside aria-label={ROLE[role]} className="relative z-10 flex w-[404px] shrink-0 flex-col overflow-y-auto border-l border-hmi-line bg-hmi-panel max-[820px]:w-full max-[820px]:shrink max-[820px]:flex-1 max-[820px]:border-l-0 max-[820px]:border-t" onClickCapture={() => setTimeout(redraw, 0)}>
           {role === "lead" ? <Lead g={g} chosen={chosen} choose={(c) => setCase(c.id)} focus={go} /> : role === "manager" ? <Manager g={g} chosen={chosen} /> : <Technician g={g} focus={go} comp={focus} auto={demo} onSwap={(s) => press(() => { setSwap(s); if (s < 0) go(null); })} />}
+          {g instanceof LivePlay && narrow && <div className="px-4 py-3"><LiveTools g={g} /></div>}
         </aside>
       </div>
       {!narrow && <Timeline g={g} onPick={(c) => { const x = g.agents.open().find((k) => k.forecast?.comp === c); if (x) setCase(x.id); go(c); }} />}
-      {done && <Report g={g} demo={demo} onAgain={onAgain} onLeave={onLeave} />}
+      {done && g instanceof Game && <Report g={g} demo={demo} onAgain={onAgain} onLeave={onLeave} />}
     </div>
   );
 }

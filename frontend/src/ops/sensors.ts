@@ -25,12 +25,13 @@ export const reach = (plant: Plant, signal: number, comp: number) => {
 
 /** What "normal" means for one signal, learned from readings of normal work (NaN: no reading).
  *  phi: how much one reading says about the next, 0 for pure chance. Real readings remember each other, and then ten of them
- *  prove less than ten. Corrected for the bias of a short series, 0 unless it is clearly there (two standard errors). */
+ *  prove less than ten. Corrected for the bias of a short series, 0 unless it is clearly there (two standard errors). From a
+ *  dozen readings nobody can tell. */
 export function normalOf(a: readonly number[]): { mean: number; sd: number; phi: number } {
   const ok = a.filter((v) => !Number.isNaN(v)), mean = ok.reduce((s, v) => s + v, 0) / Math.max(1, ok.length), sd = Math.sqrt(ok.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(1, ok.length - 1));
   let xy = 0, xx = 0, n = 0;
   for (let i = 1; i < a.length; i++) { const p = a[i - 1] - mean, q = a[i] - mean; if (Number.isNaN(p + q)) continue; xy += p * q; xx += p * p; n++; }
-  const f = n > 10 && xx > 0 ? (n * (xy / xx) + 1) / (n - 4) : 0, se = Math.sqrt(Math.max(0.02, 1 - f * f) / Math.max(1, n)), phi = f > 2 * se ? Math.min(0.97, f + se) : 0;
+  const f = n > 15 && xx > 0 ? (n * (xy / xx) + 1) / (n - 4) : 0, se = Math.sqrt(Math.max(0.02, 1 - f * f) / Math.max(1, n)), phi = f > 2 * se ? Math.min(0.97, f + se) : 0;
   if (!phi) return { mean, sd: Math.max(1e-3, sd), phi };
   let e = 0;                                             // a short series that wanders looks calmer than it is: the scatter comes from its steps
   for (let i = 1; i < a.length; i++) { const x = a[i] - mean - phi * (a[i - 1] - mean); if (!Number.isNaN(x)) e += x * x; }

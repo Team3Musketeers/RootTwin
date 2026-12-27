@@ -2,7 +2,7 @@
 // go out as lines of JSON. It runs under Node next to the server (roottwin/live.py), day and night, whether a browser is open or not.
 //   npm run build:brain, then   node dist-brain/brain.mjs --pack ../config/plants/roottwin-line.json [--file ../data/live/roottwin-line.json] [--autopilot]
 // in    {"k":"tel","station":"PRS","m":{...}} · {"k":"act","id":"c1:7","who":"Lea","a":{"do":"approve",...}} · {"k":"sync","id":"c1"}
-// out   {"k":"state",...} · {"k":"ack","id":"c1:7","why":null} · {"k":"out","do":"work",...} · {"k":"said","lines":[...]} · {"k":"log","text":"..."}
+// out   {"k":"state",...} · {"k":"ack","id":"c1:7","why":null} · {"k":"out","do":"work",...} · {"k":"said","lines":[...]} · {"k":"ready"} (the normal is known) · {"k":"log","text":"..."}
 // @ts-expect-error -- the project has no Node types
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 // @ts-expect-error -- same
@@ -29,7 +29,7 @@ if (file && existsSync(file)) try {
 } catch (e) { renameSync(file, `${file}.bad`); out({ k: "log", text: `the saved state cannot be read (${(e as Error).message}): kept as .bad, starting new` }); }
 function save() { if (!file) return; mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.new`, write(dump(live))); renameSync(`${file}.new`, file); saved = live.t; }
 
-let clock = live.t, turning = false;
+let clock = live.t, turning = false, ready = false;
 const tell = (after: number | null, to?: string) => out({ ...view(live, rev, after), ...(to ? { to } : {}) });
 /** To everybody: what is new since the last time, or all of it when the past has changed. */
 const tellAll = () => { rev++; tell(past === live.rewritten ? sent : null); past = live.rewritten; sent = live.sensors.times.at(-1) ?? null; };
@@ -38,7 +38,7 @@ function turn() {
   const more = live.pump(20);
   for (const o of live.out.splice(0)) out({ k: "out", ...o });
   if (live.agents.log.length > said) { out({ k: "said", lines: live.agents.log.slice(said).map((l) => ({ at: live.feed.clock.iso(l.t), agent: l.agent, station: plant.stations[l.station]?.id ?? "", text: l.text })) }); said = live.agents.log.length; }
-  if (live.t !== clock && !live.agents.busy) { clock = live.t; if (auto) people(); tellAll(); if (clock - saved >= 15) save(); }
+  if (live.t !== clock && !Number.isNaN(live.t) && !live.agents.busy) { clock = live.t; if (auto) people(); tellAll(); if (clock - saved >= 15) save(); if (!ready && plant.stations.every((s) => live.ready(s.index))) { ready = true; out({ k: "ready" }); } }
   if (more) setImmediate(turn); else turning = false;
 }
 const go = () => { if (!turning) { turning = true; setImmediate(turn); } };

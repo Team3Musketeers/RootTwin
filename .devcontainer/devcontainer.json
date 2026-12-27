@@ -6,7 +6,8 @@
   "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
   "hostRequirements": { "cpus": 2 },
   "onCreateCommand": "pip install -e '.[dev]' && cd frontend && npm ci && npm run build",
-  "postAttachCommand": "ROOTTWIN_NO_MQTT=1 python -m uvicorn roottwin.api:app --port 8000",
+  // the live plant in it is simulated, that is why whoever opens the page may give orders (ROOTTWIN_OPEN)
+  "postAttachCommand": "ROOTTWIN_NO_MQTT=1 ROOTTWIN_LIVE=simulate ROOTTWIN_OPEN=1 python -m uvicorn roottwin.api:app --port 8000",
   "forwardPorts": [8000],
   "portsAttributes": { "8000": { "label": "RootTwin", "onAutoForward": "openBrowser" } }
 }

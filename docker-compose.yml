@@ -152,6 +152,27 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  # The control room on a live plant: docker compose --profile live up -d live, then http://localhost:8040/?ops=live
+  # As it stands with a simulated PLC. For a real plant fill in the block `live` of config/enterprise.yaml and remove --simulate.
+  live:
+    build:
+      context: .
+      dockerfile: services/app/Dockerfile
+      target: live
+    image: roottwin-live
+    container_name: twin-live
+    profiles: ["live"]
+    command: ["python", "-m", "roottwin.live", "--network", "--simulate"]
+    environment:
+      MQTT_HOST: mosquitto
+      ROOTTWIN_OPEN: "1"                        # simulated plant only: whoever reaches the port may give orders
+    ports:
+      - "127.0.0.1:${LIVE_PORT:-8040}:8040"      # only this computer, until people have a login (python -m roottwin.auth)
+    volumes:
+      - ./config:/app/config:ro
+      - livedata:/app/data/live
+    restart: unless-stopped
+
   # T25 experiment tracking (optional): docker compose --profile mlops up -d mlflow ; then MLFLOW_TRACKING_URI=http://localhost:5000
   mlflow:
     image: ghcr.io/mlflow/mlflow:v2.17.2
@@ -165,6 +186,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  livedata:
   mlflow-data:
   mosquitto-data:
   mosquitto-log:

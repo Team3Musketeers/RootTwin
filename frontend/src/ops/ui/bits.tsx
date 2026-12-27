@@ -1,11 +1,11 @@
 // Small pieces shared by the screens of the control room.
 import type { ReactNode } from "react";
 import { money } from "../agents";
-import type { Game } from "../game";
+import type { Shift } from "../game";
 
 /** Money for people: a plan that costs a little less than nothing (the futures differ by chance) costs nothing. */
-export const cash = (g: Game, v: number) => money(Math.max(0, v), g.plant.pack.money.currency);
-export const when = (g: Game, t: number) => g.session.world.cal.label(t);
+export const cash = (g: Shift, v: number) => money(Math.max(0, v), g.plant.pack.money.currency);
+export const when = (g: Shift, t: number) => g.session.world.cal.label(t);
 /** "1,868 good parts", or "2,040 × 100 m³" for a product that is a quantity itself. */
 export const goods = (n: number, product: string) => `${Math.round(n).toLocaleString("en-US")} ${/^\d/.test(product) ? `× ${product}` : `good ${product}s`}`;
 /** A length of time in words: 35 min, 4 h, 2 days. */
@@ -14,7 +14,7 @@ export const pct = (x: number) => `${Math.round(x * 100)} %`;
 /** 1, or a small number while a check plays the whole show in a few seconds. */
 export const hurry = () => (import.meta.env.DEV && (window as unknown as { __quick?: boolean }).__quick ? 0.06 : 1);
 /** Why nobody can go now. */
-export const nobody = (g: Game) => (g.plant.pack.crew.some((p) => g.session.world.cal.onDuty(p, g.t) && !g.session.world.isAway(p.id)) ? "Everybody is busy" : "Nobody is on duty");
+export const nobody = (g: Shift) => (g.plant.pack.crew.some((p) => g.session.world.cal.onDuty(p, g.t) && !g.session.world.isAway(p.id)) ? "Everybody is busy" : "Nobody is on duty");
 
 export function Section({ title, right, children, className = "" }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (

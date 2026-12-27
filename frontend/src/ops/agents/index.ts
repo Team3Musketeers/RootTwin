@@ -157,7 +157,7 @@ export class Agents {
     this.foresee(o, c, top);
     if (this.jumped(o, c, top)) { wishes.push({ do: "hold", station: c.station, comp: top.comp }); return; }
     const risk = riskUntil(o, c.forecast!, job.at, o.speed[c.station]);
-    if (risk > Math.max(0.25, 3 * this.settings.risk) && !c.worse) {
+    if (risk > Math.max(0.25, 3 * this.settings.risk, x.risk + 0.15) && !c.worse) {              // what somebody has approved with open eyes is no news
       c.worse = true; c.state = "proposed"; c.options = []; c.plannedAt = -1e9;
       this.say(o, "Forecaster", c.station, `It wears faster than expected: ${Math.round(risk * 100)} % chance to break before ${o.cal.label(x.start)}. A new plan is needed.`);
     }

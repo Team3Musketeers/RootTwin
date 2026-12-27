@@ -20,10 +20,13 @@ import asyncio
 import itertools
 import json
 import logging
+import os
 import shutil
 import subprocess
 import threading
 import time
+from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -99,6 +102,9 @@ class Live:
         self.count = itertools.count(1)
         self.heard = 0.0                                     # when the plant spoke last (our clock)
         self.demo = None                                     # calls a method of the simulated PLC
+        self.factor = 300.0                                  # how much faster than the clock on the wall it runs
+        self.now = 0.0                                       # clock of the plant, seconds since 1970
+        self.coming: list[tuple[float, str]] = []            # simulated plant: spares on their way, (when, which)
         self.write_speed = None
         self.outbox = None
 
@@ -123,8 +129,13 @@ class Live:
             self.note({**m, "do": f"out:{m['do']}"} if m["do"] != "work" else dict(do="out:work", **m["order"]), "agents", "agents")
             if m["do"] == "speed" and self.write_speed:
                 asyncio.ensure_future(self.write_speed(m["station"], m["speed"]))
+            if m["do"] == "order" and self.demo:             # its store: the part comes when the plant file says
+                spare = next(s for s in self.pack["spares"] if s["part"] == m["part"])
+                self.coming.append((self.now + 3600 * (spare.get("expressHours") or spare["leadHours"] if m["express"] else spare["leadHours"]), m["part"]))
             if m["do"] == "work" and self.outbox:
                 self.outbox.put(m["order"])
+        elif k == "ready" and self.demo:                     # the first morning went by quickly, from now on people can follow
+            asyncio.ensure_future(self.demo("Pace", self.factor))
         elif k == "hands" and self.demo:
             asyncio.ensure_future(self.hands(m))
         elif k == "log":
@@ -195,6 +206,8 @@ class Live:
                 async def speed(station, v):
                     await client.get_node(ua.NodeId(f"{station}.SpeedSetpoint", idx)).write_value(float(v))
                 self.write_speed = speed
+                self.factor = simulate.get("factor", 300.0)
+                await self.demo("Pace", max(self.factor, 1500.0))
             elif self.cfg.get("speed_node"):
                 self.write_speed = self._speed
             self.brain.start()
@@ -210,7 +223,11 @@ class Live:
                 changed.clear()
                 for topic, body in readings.messages("line1"):
                     self.heard = time.time()
+                    self.now = datetime.fromisoformat(body["ts"]).timestamp()
                     self.brain.say(dict(k="tel", station=topic.split("/")[2], m=body))
+                for x in [x for x in self.coming if x[0] <= self.now]:
+                    self.coming.remove(x)
+                    asyncio.ensure_future(self.act(dict(do="arrived", part=x[1]), "store"))
             if listener:
                 listener.loop_stop()
         finally:
@@ -235,8 +252,6 @@ class Live:
 
     def _listen(self, changed: asyncio.Event, _readings):
         """Another connector publishes the plant on the broker already: factory/<pack id>/<STATION>/telemetry."""
-        import os
-
         import paho.mqtt.client as mqtt
         loop, c = asyncio.get_running_loop(), mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"roottwin-live-{self.id}")
         c.on_connect = lambda cl, *_: cl.subscribe(f"factory/{self.id}/+/telemetry")
@@ -349,11 +364,32 @@ def settings(path: Path = ROOT / "config" / "enterprise.yaml") -> dict:
     return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("live") or {}
 
 
-def main() -> None:
-    import os
+@asynccontextmanager
+async def running(simulate: bool, pack: str | None = None, factor: float = 300.0, autopilot: bool = False, fresh: bool = False, plc: int = 8050):
+    """The live plant, as long as the server around it runs. Used by main() below and by roottwin/api.py (ROOTTWIN_LIVE)."""
+    global live
+    cfg = {"pack": pack or "config/plants/roottwin-line.json"} if simulate else settings()
+    if not cfg.get("pack"):
+        raise RuntimeError("No plant: fill in the block `live` of config/enterprise.yaml, or start with --simulate.")
+    folder = DATA / "simulated" if simulate else DATA
+    if not simulate:
+        os.environ.pop("ROOTTWIN_OPEN", None)                # a real plant is never open to everybody
+    if simulate and fresh:
+        for f in folder.glob("*.state.json"):
+            f.unlink()
+    live, stop = Live(cfg, folder), asyncio.Event()
+    task = asyncio.create_task(live.run(stop, dict(endpoint=f"opc.tcp://127.0.0.1:{plc}/plc/", factor=factor) if simulate else None, ("--autopilot",) if autopilot else ()))
+    task.add_done_callback(lambda t: t.cancelled() or not t.exception() or log.error("the live plant stopped: %s", t.exception()))
+    try:
+        yield live
+    finally:
+        stop.set()
+        await asyncio.gather(task, return_exceptions=True)
+        live = None
 
+
+def main() -> None:
     import uvicorn
-    from contextlib import asynccontextmanager
     from fastapi import FastAPI
     from fastapi.staticfiles import StaticFiles
 
@@ -369,24 +405,16 @@ def main() -> None:
     p.add_argument("--open", action="store_true")
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    logging.getLogger("asyncua").setLevel(logging.WARNING)
-    cfg = {"pack": a.pack or "config/plants/roottwin-line.json"} if a.simulate else settings()
-    if not cfg.get("pack"):
+    logging.getLogger("asyncua").setLevel(logging.ERROR)
+    if not a.simulate and not settings().get("pack"):
         raise SystemExit("No plant: fill in the block `live` of config/enterprise.yaml, or start with --simulate.")
-    folder = DATA / "simulated" if a.simulate else DATA
-    if a.simulate and a.fresh:
-        for f in folder.glob("*.state.json"):
-            f.unlink()
+    if not BRAIN.is_file():
+        raise SystemExit("The night watch is not built yet: cd frontend, then npm run build")
 
     @asynccontextmanager
     async def lifespan(_app):
-        global live
-        live, stop = Live(cfg, folder), asyncio.Event()
-        task = asyncio.create_task(live.run(stop, dict(endpoint=f"opc.tcp://127.0.0.1:{a.port + 10}/plc/", factor=a.factor) if a.simulate else None, ("--autopilot",) if a.autopilot else ()))
-        yield
-        stop.set()
-        await task
-        live = None
+        async with running(a.simulate, a.pack, a.factor, a.autopilot, a.fresh, a.port + 10):
+            yield
     app = FastAPI(lifespan=lifespan)
     app.include_router(router)
     app.include_router(auth.router)
@@ -394,7 +422,7 @@ def main() -> None:
     app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True))
     host = os.environ["ROOTTWIN_HOST"] = "0.0.0.0" if a.network else "127.0.0.1"
     url = f"http://127.0.0.1:{a.port}/?ops=live"
-    print(f"Live control room   {url}" + ("   (simulated plant, " + f"{a.factor:g} times faster)" if a.simulate else ""))
+    print(f"Live control room   {url}" + (f"   (simulated plant, {a.factor:g} times faster)" if a.simulate else ""))
     if a.open:
         import webbrowser
         threading.Timer(3, webbrowser.open, (url,)).start()

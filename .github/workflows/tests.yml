@@ -67,7 +67,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build
-        run: docker build -f services/app/Dockerfile -t roottwin-app .
+        run: |
+          docker build -f services/app/Dockerfile -t roottwin-app .
+          docker build -f services/app/Dockerfile --target live -t roottwin-live .
       - name: Start it and open the pages
         run: |
           docker run -d --name app -e ROOTTWIN_NO_MQTT=1 -p 8000:8000 roottwin-app
@@ -76,3 +78,12 @@ jobs:
           curl -fs localhost:8000/docs > /dev/null
           docker exec app python -m roottwin.plant check config/plants/bottling-plant.json config/plants/water-station.json config/plants/roottwin-line.json
           docker logs app 2>&1 | tail -20
+      - name: Start the live plant with a simulated controller, and let the agents learn
+        run: |
+          docker run -d --name live -e ROOTTWIN_OPEN=1 -p 8040:8040 roottwin-live python -m roottwin.live --simulate --network
+          for i in $(seq 60); do curl -fs localhost:8040/live | grep -q '"watching":true' && break; sleep 1; done
+          timeout 20 curl -sN localhost:8040/live/stream > stream.txt || true
+          grep -q '"k":"state"' stream.txt && grep -c '"k": *"state"' stream.txt
+          curl -fs -X POST localhost:8040/live/act -H 'content-type: application/json' -d '{"a":{"do":"ceiling","value":2}}'
+          curl -fs 'localhost:8040/live/journal' | grep -q ceiling
+          docker logs live 2>&1 | tail -20

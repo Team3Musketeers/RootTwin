@@ -4,11 +4,11 @@ import { useMemo } from "react";
 import { blast } from "../agents/planner";
 import { LEVELS, type Level } from "../agents/ledger";
 import type { Case } from "../agents";
-import type { Game } from "../game";
+import type { Shift } from "../game";
 import { cash, goods, Meter, pct, Section, span, when } from "./bits";
 
 const RISK: [number, string, string][] = [[0.03, "Careful", "up to 3 %"], [0.08, "Balanced", "up to 8 %"], [0.2, "Bold", "up to 20 %"]];
-export function Manager({ g, chosen }: { g: Game; chosen: Case | undefined }) {
+export function Manager({ g, chosen }: { g: Shift; chosen: Case | undefined }) {
   const w = g.session.world, open = g.agents.open().filter((c) => c.options.length), stake = open.reduce((a, c) => a + (c.options.find((o) => o.none)?.cost ?? 0), 0), plan = open.reduce((a, c) => a + ((c.chosen ?? c.options[0])?.cost ?? 0), 0), s = g.agents.settings, l = g.agents.ledger, now = l.level(s.ceiling);
   const c = chosen?.forecast && chosen.state !== "closed" ? chosen : open.find((x) => x.forecast), hour = Math.floor(g.t / 60), hit = useMemo(() => (c?.forecast ? blast(g.session.observe(), c.forecast.comp, c.forecast.mode) : null), [c?.id, c?.forecast?.comp, hour]);        // eslint-disable-line react-hooks/exhaustive-deps -- once an hour is enough
   const m = w.money, costs: [string, number][] = [["Lost output", m.lost], ["Late orders", m.late], ["Spares", m.parts + m.express], ["Work", m.labour], ["Other ways to produce", m.backup]];

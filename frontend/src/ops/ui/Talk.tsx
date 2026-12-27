@@ -1,9 +1,9 @@
 // What the agents say, one line each, with their name: the reasoning in the open.
 import { useEffect, useRef, useState } from "react";
-import type { Game } from "../game";
+import type { Shift } from "../game";
 import { when } from "./bits";
 
-export function Talk({ g, few }: { g: Game; few: boolean }) {
+export function Talk({ g, few }: { g: Shift; few: boolean }) {
   const [all, setAll] = useState(false), log = g.agents.log, rows = all ? log : log.slice(few ? -2 : -4), end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (all) end.current?.scrollIntoView({ block: "end" }); }, [all, log.length]);
   if (!log.length) return null;

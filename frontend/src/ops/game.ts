@@ -3,10 +3,10 @@
 //   plant manager     how much risk, how much freedom for the agents, what is at stake
 //   maintenance lead  which plan, when, with whom
 //   technician        the check by hand, the lockout, the swap, the honest report
-import { passes, type Case, type Option } from "./agents";
+import { passes, type Agents, type Case, type Option } from "./agents";
 import type { Level } from "./agents/ledger";
 import { MODES, TOOL, type PartType, type Tool, low } from "./library";
-import type { Plant } from "./pack";
+import type { Person, Plant } from "./pack";
 import { agents, rounds, type Policy } from "./policies";
 import { Session, type Scenario } from "./session";
 import { isStranger, type Stranger } from "./strangers";
@@ -29,29 +29,103 @@ export type Act =
   | { do: "pace"; value: number } | { do: "next" }                                    // pause, slow, normal, fast; run until something happens
   | { do: "approve"; case: number; option: string } | { do: "decline"; case: number; why: string }
   | { do: "check"; who: string; comp: number; tool: Tool; case: number | null } | { do: "sensor"; case: number; who: string }
-  | { do: "lock"; step: number } | { do: "skip" } | { do: "swapped" } | { do: "report"; worn: boolean; other?: string }
+  | { do: "lock"; step: number } | { do: "skip" } | { do: "swapped" } | { do: "report"; worn: boolean; other?: string; far?: number }
   | { do: "risk"; value: number } | { do: "ceiling"; value: Level }
-  | { do: "speed"; station: number; value: number } | { do: "backup"; station: number; on: boolean } | { do: "buy"; part: PartType };
+  | { do: "speed"; station: number; value: number } | { do: "backup"; station: number; on: boolean } | { do: "buy"; part: PartType }
+  // only on a live plant (live/play.ts), where no simulation knows the answer
+  | { do: "answer"; task: number; positive: boolean } | { do: "explain"; task: number; comp: number; name: string; worn: number } | { do: "settle"; task: number; what: string }
+  | { do: "begin"; job: number } | { do: "arrived"; part: PartType } | { do: "normal"; signal: number } | { do: "broke"; station: number; comp: number };
 
 export const PACE = { slow: 4, normal: 16, fast: 60 };      // plant minutes per second
 export interface Score { money: number; uptime: number; service: number; safety: number; total: number; grade: string; cost: number }
 export const GRADES: [string, number][] = [["S", 92], ["A", 80], ["B", 66], ["C", 50], ["D", 0]];
 
-export class Game {
+/** What a screen has to know besides the state itself: the past for the timeline, and news that call for a person. */
+export class Board {
+  readonly alerts: Alert[] = []; readonly spans: Span[] = [];
+  private seen = new Map<number, string>(); private fails = 0; private lates = 0; private jobs = new Map<number, string>(); private open = new Map<number, Span>();
+  constructor(private readonly plant: Plant, private readonly s: Pick<Session, "world" | "agents" | "t">) {}
+  /** Call it after every step. `begins`: a job starts with its lockout. */
+  look(begins?: (j: Job) => void) { this.track(); this.notice(begins); }
+  /** What the timeline shows of the past: stops, repairs, stations that wait. */
+  private track() {
+    const w = this.s.world;
+    this.plant.stations.forEach((_, i) => {
+      const kind: Span["kind"] | null = w.cal.inStop(w.t) ? null : w.down[i] >= 0 ? "stop" : w.jobs.some((j) => /ing$/.test(j.state) && this.plant.comps[j.comp].station === i) ? "repair" : w.waits(i) ? "waiting" : null, cur = this.open.get(i);
+      if (cur && cur.kind === kind) { cur.to = w.t; return; }
+      this.open.delete(i);
+      if (kind) { const x = { station: i, from: w.t - 1, to: w.t, kind }; this.spans.push(x); this.open.set(i, x); }
+    });
+  }
+  alert(kind: AlertKind, text: string, role: Role, station: number, comp: number | null, caseId: number | null = null) { this.alerts.push({ t: this.s.t, kind, text, role, station, comp, caseId }); }
+  private notice(begins?: (j: Job) => void) {
+    const w = this.s.world, { comps, stations } = this.plant;
+    for (const c of this.s.agents!.cases) {
+      const top = c.suspects[0], comp = top?.comp ?? null, key = c.state === "closed" ? "closed" : c.ask ? `?${c.ask.comp}${c.ask.tool}` : c.state === "proposed" && c.options.length ? (c.worse ? "faster" : "plan") : c.state, was = this.seen.get(c.id);
+      if (key === was) continue;
+      this.seen.set(c.id, key);
+      if (was === undefined) this.alert("case", `The agents noticed something at the ${low(stations[c.station].name)}`, "lead", c.station, comp, c.id);
+      else if (c.ask && key[0] === "?") this.alert("ask", c.ask.text, "technician", c.station, c.ask.comp, c.id);
+      else if (key === "plan") this.alert("plan", `A plan for the ${low(comps[top.comp].name)} waits for your yes`, "lead", c.station, comp, c.id);
+      else if (key === "faster") this.alert("faster", `The ${low(comps[top.comp].name)} wears faster than expected`, "lead", c.station, comp, c.id);
+    }
+    if (w.failures > this.fails) { this.fails = w.failures; w.down.forEach((c, i) => { if (c >= 0) this.alert("stop", `${stations[i].name} stopped: ${low(comps[c].name)} failed`, "lead", i, c); }); }
+    const late = w.orders.filter((o) => o.late > 0).length;
+    if (late > this.lates) { this.lates = late; const o = [...w.orders].reverse().find((x) => x.late > 0)!; this.alert("late", `${o.id} for ${o.customer} is late`, "manager", -1, null); }
+    for (const j of w.jobs) {
+      const was = this.jobs.get(j.id);
+      if (j.state === was) continue;
+      this.jobs.set(j.id, j.state);
+      const c = comps[j.comp];
+      if (j.state === "locking") { this.alert("job", `Lock out the ${low(stations[c.station].name)} and swap the ${low(c.name)}`, "technician", c.station, j.comp); begins?.(j); }
+      if (j.state === "done" && was !== undefined) this.alert("found", j.finding === "confirmed" ? `The worn ${low(c.name)} is out, the line runs` : `The old ${low(c.name)} was fine`, "lead", c.station, j.comp);
+    }
+  }
+}
+
+/** What the screens read of a session, whether it is played or real. */
+export type Look = Pick<Session, "world" | "agents" | "sensors" | "plant" | "tasks" | "result" | "safety" | "checks" | "end" | "t" | "observe" | "name" | "comp" | "jobOf">;
+/** What the screens need: a game (below), or a plant that really runs (live/play.ts). */
+export interface Shift {
+  /** null: a game. Else a real or simulated plant that is connected. */
+  readonly live: Connected | null;
+  readonly session: Look; readonly plant: Plant; readonly agents: Agents; readonly scenario: Pick<Scenario, "hours" | "title" | "lesson">;
+  readonly t: number; readonly over: boolean; readonly running: boolean; readonly behind: number; version: number;
+  readonly pace: number; readonly tempo: number; skipping: boolean; autopilot: boolean; show: boolean;
+  readonly link: { clock: boolean } | null; readonly work: Work | null; readonly alerts: Alert[]; readonly spans: Span[];
+  act(a: Act): void; advance(seconds: number, budget?: number): boolean; hands(): Person[]; bench(): boolean; strange(): { name: string; seen: string } | null;
+  /** What somebody sees who opens this part: how it fails and how far gone it is. On a live plant what the agents believe, until it lies on the bench. */
+  inside(comp: number): { mode: string; d: number } | null;
+}
+export interface Connected {
+  /** Hands and eyes at a simulated machine; null on a real one, where people have their own. */
+  readonly hand: ((what: string, ...args: (string | number)[]) => Promise<unknown>) | null;
+  readonly me: { name: string | null; role: string | null; may: string[] }; readonly source: string; readonly simulated: boolean;
+  /** open: readings come in · quiet: the plant has not spoken for a while · lost: no way to the server. */
+  readonly state: "open" | "quiet" | "lost";
+}
+/** People who could walk to a machine now. */
+export const handsOf = (s: Look) => { const w = s.world; return s.plant.pack.crew.filter((p) => w.cal.onDuty(p, s.t) && !w.isAway(p.id) && !s.tasks.some((k) => k.who === p.id) && !w.jobs.some((j) => j.who === p.id && /ing$/.test(j.state))); };
+
+export class Game implements Shift {
+  readonly live = null;
   readonly session: Session; readonly plant: Plant;
   pace = 0;                                                // plant minutes per second, 0 = paused
   tempo: number = PACE.normal;                             // the pace to go on with after a pause
   skipping = false;                                        // running to the next alert
   autopilot = false; handsOn = true; stopOnAlert = true; show = false;                 // show: autopilot, but the work is done before the eyes of the audience
-  alerts: Alert[] = []; spans: Span[] = []; work: Work | null = null;
+  work: Work | null = null;
+  private readonly board: Board;
+  get alerts() { return this.board.alerts; }
+  get spans() { return this.board.spans; }
   version = 0;
   /** In a room: where acts go instead of straight into the game, and whether this device gives the clock (shared.ts). */
   link: { send: (a: Act) => void; clock: boolean } | null = null;
   private inbox: { a: Act; who: string }[] = []; private left = 0; private asked = false;             // left: minutes to go of the stretch at the head of the inbox
-  private rest = 0; private seen = new Map<number, string>(); private fails = 0; private lates = 0; private jobs = new Map<number, string>(); private open = new Map<number, Span>(); private pilot: Policy = agents(12); private rng: Rng;
+  private rest = 0; private pilot: Policy = agents(12); private rng: Rng;
 
   constructor(plant: Plant, readonly scenario: Scenario, o: { autopilot?: boolean; handsOn?: boolean } = {}) {
-    this.plant = plant; this.session = new Session(plant, scenario); this.session.agents!.patient = true;
+    this.plant = plant; this.session = new Session(plant, scenario); this.session.agents!.patient = true; this.board = new Board(plant, this.session);
     this.autopilot = o.autopilot ?? false; this.handsOn = o.handsOn ?? true; this.rng = new Rng(scenario.seed + 99);
   }
   get t() { return this.session.t; }
@@ -84,13 +158,15 @@ export class Game {
       this.minute(); minutes--;
       if (this.alerts.length > before && (this.stopOnAlert || this.skipping)) { this.skipping = false; minutes = 0; if (this.stopOnAlert) this.pace = 0; break; }
     }
-    if (this.over && !this.alerts.some((a) => a.kind === "end")) { this.alert("end", "The shift is over", "manager", -1, null); this.pace = 0; }
+    if (this.over && !this.alerts.some((a) => a.kind === "end")) { this.board.alert("end", "The shift is over", "manager", -1, null); this.pace = 0; }
     return this.running ? minutes : 0;
   }
   /** Called every frame with the seconds since the last one; works for at most `budget` ms. True when the page should look again. */
   advance(seconds: number, budget = 7): boolean {
     const until = performance.now() + budget, was = this.version;
     if (!this.settle(until)) return true;
+    // a plan in the making is finished also while the clock stands still, and in a room before the next stretch is asked for
+    if (this.agents.busy && (this.link || !this.running)) { this.session.think(Math.max(1, until - performance.now())); this.version++; return true; }
     if (!this.running) return this.version !== was;
     if (this.link) {
       // the next stretch is asked for when the last one is worked through: nobody runs away from the others
@@ -127,6 +203,7 @@ export class Game {
       case "backup": w.setBackup(a.station, a.on); return true;
       case "buy": w.buy(a.part); return true;
       case "run": return true;
+      default: return false;                               // for live plants only
     }
   }
   /** Plays on without a clock until something calls for a decision, or `minutes` have passed (tests, "next event"). */
@@ -141,48 +218,13 @@ export class Game {
     const s = this.session;
     s.step();
     if (this.autopilot) this.pilot(s);
-    this.track(); this.notice();
+    this.board.look((j) => { if (this.handsOn && (this.show || !this.autopilot)) this.work = { job: j, stage: "lock", done: 0, wrong: 0, order: shuffle(LOCKOUT.length, this.rng), hurt: false }; });
   }
-  /** What the timeline shows of the past: stops, repairs, stations that wait. */
-  private track() {
-    const w = this.session.world;
-    this.plant.stations.forEach((_, i) => {
-      const kind: Span["kind"] | null = w.cal.inStop(w.t) ? null : w.down[i] >= 0 ? "stop" : w.jobs.some((j) => /ing$/.test(j.state) && this.plant.comps[j.comp].station === i) ? "repair" : w.idle[i] > 3 ? "waiting" : null, cur = this.open.get(i);
-      if (cur && cur.kind === kind) { cur.to = w.t; return; }
-      this.open.delete(i);
-      if (kind) { const x = { station: i, from: w.t - 1, to: w.t, kind }; this.spans.push(x); this.open.set(i, x); }
-    });
-  }
-  private alert(kind: AlertKind, text: string, role: Role, station: number, comp: number | null, caseId: number | null = null) { this.alerts.push({ t: this.t, kind, text, role, station, comp, caseId }); }
-  private notice() {
-    const w = this.session.world, { comps, stations } = this.plant;
-    for (const c of this.agents.cases) {
-      const top = c.suspects[0], comp = top?.comp ?? null, key = c.state === "closed" ? "closed" : c.ask ? `?${c.ask.comp}${c.ask.tool}` : c.state === "proposed" && c.options.length ? (c.worse ? "faster" : "plan") : c.state, was = this.seen.get(c.id);
-      if (key === was) continue;
-      this.seen.set(c.id, key);
-      if (was === undefined) this.alert("case", `The agents noticed something at the ${low(stations[c.station].name)}`, "lead", c.station, comp, c.id);
-      else if (c.ask && key[0] === "?") this.alert("ask", c.ask.text, "technician", c.station, c.ask.comp, c.id);
-      else if (key === "plan") this.alert("plan", `A plan for the ${low(comps[top.comp].name)} waits for your yes`, "lead", c.station, comp, c.id);
-      else if (key === "faster") this.alert("faster", `The ${low(comps[top.comp].name)} wears faster than expected`, "lead", c.station, comp, c.id);
-    }
-    if (w.failures > this.fails) { this.fails = w.failures; w.down.forEach((c, i) => { if (c >= 0) this.alert("stop", `${stations[i].name} stopped: ${low(comps[c].name)} failed`, "lead", i, c); }); }
-    const late = w.orders.filter((o) => o.late > 0).length;
-    if (late > this.lates) { this.lates = late; const o = [...w.orders].reverse().find((x) => x.late > 0)!; this.alert("late", `${o.id} for ${o.customer} is late`, "manager", -1, null); }
-    for (const j of w.jobs) {
-      const was = this.jobs.get(j.id);
-      if (j.state === was) continue;
-      this.jobs.set(j.id, j.state);
-      const c = comps[j.comp];
-      if (j.state === "locking") { this.alert("job", `Lock out the ${low(stations[c.station].name)} and swap the ${low(c.name)}`, "technician", c.station, j.comp); if (this.handsOn && (this.show || !this.autopilot)) this.work = { job: j, stage: "lock", done: 0, wrong: 0, order: shuffle(LOCKOUT.length, this.rng), hurt: false }; }
-      if (j.state === "done" && was !== undefined) this.alert("found", j.finding === "confirmed" ? `The worn ${low(c.name)} is out, the line runs` : `The old ${low(c.name)} was fine`, "lead", c.station, j.comp);
-    }
-  }
-
   // ------------------------------------------------------------ decisions
   approve(c: Case, x: Option, who = "You") { this.session.approve(c, x, who); if (!passes(c.checks) && c.options[0] === x) this.breach("Approved a plan that the Guard refused", 4); this.version++; }
   decline(c: Case, why: string, who = "You") { this.session.decline(c, why, who); this.version++; }
   /** People who could walk to a machine now. */
-  hands() { const w = this.session.world; return this.plant.pack.crew.filter((p) => w.cal.onDuty(p, this.t) && !w.isAway(p.id) && !this.session.tasks.some((k) => k.who === p.id) && !w.jobs.some((j) => j.who === p.id && /ing$/.test(j.state))); }
+  hands() { return handsOf(this.session); }
   check(who: string, comp: number, tool: Tool, caseId: number | null) { const ok = this.session.send(who, comp, tool, caseId); this.version++; return ok; }
   setSensor(c: Case, who: string) { this.session.changeSensor(c, c.suspects[0].signal, who); this.version++; }
   breach(text: string, points: number) { this.session.safety.push({ t: this.t, text, points }); }
@@ -210,6 +252,7 @@ export class Game {
   bench(): boolean { return !!this.work && this.session.world.wear[this.work.job.comp] !== null; }
   /** The real cause, when it is one that no library knows: what a person sees who holds the part in the hand. */
   strange() { const x = this.work && this.session.world.wear[this.work.job.comp]; return x && isStranger(x.mode) ? (MODES[x.mode] as Stranger) : null; }
+  inside(comp: number) { const x = this.session.world.wear[comp]; return x && { mode: x.mode, d: x.d }; }
   report(confirmed: boolean, other = "") {
     const w = this.work;
     if (!w) return;
@@ -221,8 +264,9 @@ export class Game {
   // ------------------------------------------------------------ score
   score(roundsCost: number): Score {
     const w = this.session.world, cost = w.spent(), due = w.orders.filter((o) => o.due <= this.t);
+    // an order four hours late counts as not delivered, one that is an hour late as three quarters
     const money = 40 * Math.max(0, Math.min(1, 1 - cost / Math.max(1000, roundsCost))), uptime = 25 * Math.max(0, Math.min(1, (w.good / Math.max(1, w.plan) - 0.75) / 0.25));
-    const service = 20 * (due.length ? due.filter((o) => o.late === 0).length / due.length : 1), safety = Math.max(-40, 15 - this.session.safety.reduce((a, s) => a + s.points, 0));
+    const service = 20 * (due.length ? due.reduce((a, o) => a + Math.max(0, 1 - o.late / 240), 0) / due.length : 1), safety = Math.max(-40, 15 - this.session.safety.reduce((a, s) => a + s.points, 0));
     const total = Math.max(0, Math.round(money + uptime + service + safety));
     return { money, uptime, service, safety, total, cost, grade: GRADES.find(([, min]) => total >= min)![0] };
   }

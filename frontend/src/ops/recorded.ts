@@ -4,7 +4,7 @@ import { Watcher } from "./agents/watcher";
 import { plainWord, propose, readNumber } from "./adapters";
 import type { Measure } from "./library";
 import { LIMIT } from "./policies";
-import type { Observation } from "./sensors";
+import { normalOf, type Observation } from "./sensors";
 
 export interface Series { tag: string; values: number[]; measure: Measure | null }
 export interface Recording { name: string; time: string[]; series: Series[]; step: string; truth?: { at: number; text: string }; note?: string }
@@ -25,8 +25,8 @@ export function readRecording(table: string[][], name: string): Recording | null
 export function watch(rec: Recording, learn = Math.max(12, Math.round(rec.time.length * 0.12))): Watched {
   const mid = (a: number[]) => { const b = a.filter((x) => !Number.isNaN(x)).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
   const r = rec.series.map((s) => { const m = mid(s.values.slice(0, learn)), low = Math.min(...s.values.filter((x) => !Number.isNaN(x))); return s.values.map((x) => (m > 0 && low > 0 ? Math.log(x / m) : (x - m) / (Math.abs(m) || 1))); });
-  const first = r.map((a) => a.slice(0, learn).filter((x) => !Number.isNaN(x))), mean = first.map((a) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)), sd = first.map((a, j) => Math.max(1e-3, Math.sqrt(a.reduce((s, x) => s + (x - mean[j]) ** 2, 0) / Math.max(1, a.length - 1))));
-  const o = { t: 0, times: [] as number[], r: r.map(() => [] as number[]), mean, sd }, watcher = new Watcher(r.length), findings: (Finding | null)[] = r.map(() => null), limit: (number | null)[] = r.map(() => null);
+  const normal = r.map((a) => normalOf(a.slice(0, learn).filter((x) => !Number.isNaN(x)))), mean = normal.map((n) => n.mean);
+  const o = { t: 0, times: [] as number[], r: r.map(() => [] as number[]), mean, sd: normal.map((n) => n.sd), phi: normal.map((n) => n.phi) }, watcher = new Watcher(r.length), findings: (Finding | null)[] = r.map(() => null), limit: (number | null)[] = r.map(() => null);
   for (let i = learn; i < rec.time.length; i++) {
     o.t = i; o.times.push(i); o.r.forEach((a, j) => a.push(r[j][i]));
     for (const d of watcher.look(o as unknown as Observation)) findings[d.signal] ??= { tag: rec.series[d.signal].tag, since: d.since, seen: i, up: d.up, size: d.size };

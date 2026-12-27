@@ -21,6 +21,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -121,7 +122,17 @@ def person(request: Request) -> Person | None:
     """Who asks. Without any person entered: this computer may do everything, all others may look."""
     if people.all():
         return people.who(request.cookies.get(COOKIE))
-    return Person("this computer", "everything") if request.client and request.client.host in {"127.0.0.1", "::1"} else Person("guest", "viewer")
+    return Person("this computer", "everything") if here(request) else Person("guest", "viewer")
+
+
+def here(request: Request) -> bool:
+    """Asked from this computer, and by a page of this server: another website in the same browser must not give orders to a plant.
+    ROOTTWIN_OPEN=1 trusts everybody. It is for a simulated plant in a container or a codespace; live.py takes it back for a real one."""
+    if os.getenv("ROOTTWIN_OPEN") == "1":
+        return True
+    host, origin = request.headers.get("host", ""), request.headers.get("origin")
+    local = request.client is not None and request.client.host in {"127.0.0.1", "::1"} and urlsplit(f"//{host}").hostname in {"127.0.0.1", "localhost", "::1"}
+    return local and (origin is None or urlsplit(origin).netloc == host)
 
 
 def need(request: Request, what: str) -> Person:

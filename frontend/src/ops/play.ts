@@ -10,7 +10,7 @@ const plants = Object.fromEntries(PACKS.map((p) => [p.id, complete(p)]));
 const start = (sc: Scenario) => new Game(plants[sc.plant], sc);
 const alone = (sc: Scenario) => { const s = new Session(plants[sc.plant], sc, false), p = rounds(sc.seed); s.run(1e6, () => p(s)); return s.world.spent(); };
 /** A careful player: answers questions, approves what the Guard accepts, locks out in the right order, reports what is on the bench. */
-function careful(g: Game) {
+export function careful(g: Game) {
   while (!g.over) {
     g.jump(20);
     if (g.work) { for (let i = 0; i < LOCKOUT.length; i++) g.lock(i); g.swapped(); g.report(g.bench()); }

@@ -101,6 +101,8 @@ def test_only_the_right_person_may_answer_and_a_dead_night_watch_comes_back(tmp_
         assert "no longer" in c.post("/live/act", json={"a": {"do": "approve", "case": 1, "option": "x"}}).json()["detail"]
         assert c.post("/live/hand", json={"do": "Trouble", "args": ["PRS.bearing", "nonsense", 20]}).json() == {"result": False}
         assert c.post("/live/hand", json={"do": "Format", "args": []}).status_code == 422
+        for h in ({"origin": "https://example.org"}, {"host": "example.org"}):                                  # another website in the same browser
+            assert c.post("/live/act", json={"a": {"do": "ceiling", "value": 3}}, headers=h).status_code == 403
         auth.people.add("amal", "technician", "a long secret 1")
         assert c.get("/live/stream").status_code == 401 and c.post("/live/act", json={"a": {"do": "ceiling", "value": 3}}).status_code == 401
         c.post("/auth/login", json={"name": "amal", "password": "a long secret 1"})

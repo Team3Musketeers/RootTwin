@@ -19,7 +19,7 @@ import asyncio
 import json
 import os
 import threading
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
@@ -28,7 +28,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from roottwin import auth
 from roottwin.command_api import router as command_router
+from roottwin.live import router as live_router, running as live_plant
 from roottwin.warning import router as warning_router
 from roottwin.futures import router as futures_router
 
@@ -99,7 +101,9 @@ async def lifespan(_: FastAPI):
     hub.loop = asyncio.get_running_loop()
     if os.getenv("ROOTTWIN_NO_MQTT") != "1":
         hub.start(os.getenv("MQTT_HOST", "localhost"), int(os.getenv("MQTT_PORT", "1883")))
-    yield
+    how = os.getenv("ROOTTWIN_LIVE", "")       # "simulate": the live control room with a simulated PLC; "plant": block `live` of config/enterprise.yaml
+    async with live_plant(how == "simulate") if how else nullcontext():
+        yield
     hub.stop()
 
 
@@ -198,6 +202,8 @@ app.include_router(floor_router)
 from roottwin.rooms import router as rooms_router  # noqa: E402
 
 app.include_router(rooms_router)
+app.include_router(live_router)
+app.include_router(auth.router)
 
 if DIST.exists():
     app.mount("/", StaticFiles(directory=DIST, html=True), name="frontend")

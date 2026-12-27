@@ -42,7 +42,7 @@ RootTwin stays **outside the safety chain** on purpose. It reads, calculates and
 | Check | Data | Result |
 |---|---|---|
 | **Does the bearing formula hold?** From size and speed alone it gives the frequency at which a damaged bearing knocks | Case Western Reserve University, bearing 6205 with a pit of 0.18 mm, about 1,797 rpm ([bearing_spectrum.py](../scripts/bearing_spectrum.py)) | Outer race: formula 106.9 Hz, measured 107.7 Hz. Inner race: 162.6 and 161.5 Hz. Within 0.7 %, and in both cases the highest line of the spectrum |
-| **Does the watcher work on a real machine?** The same agent, untouched, reads the four signals of a milling machine whose cutting edge wears | University of California, Berkeley, two tools ([recorded.ts](../frontend/src/ops/recorded.ts), page `?ops=connect`) | Tool with 17 runs: first signal in run 3, motor current in run 5, edge worn out (0.3 mm) in run 11. **Tool with 6 runs: noticed in run 4, the same run in which the limit was passed. Too late** |
+| **Does the watcher work on a real machine?** The same agent, untouched, reads the four signals of a milling machine whose cutting edge wears | University of California, Berkeley, two tools ([recorded.ts](../frontend/src/ops/recorded.ts), page `?ops=connect`) | Tool with 17 runs: first signal in run 3, motor current in run 5, edge worn out (0.3 mm) in run 11. Tool with 6 runs: noticed in run 2, worn out in run 4. **An ordinary limit was passed in run 2 as well: no advantage there** |
 
 Two checks are an indication, not a proof. The diagnosis, the forecast and the planner were tested on simulated plants only.
 

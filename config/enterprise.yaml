@@ -9,7 +9,19 @@
 # sources: real data INTO the twin. Each mapping turns an external value into a sensor reading of a line machine,
 #   published as normal telemetry (factory/<line>/<machine>/telemetry), so the AI detector, diagnosis and 3D twin
 #   use it exactly like simulated data. A machine fed by a source is marked source=plc / source=mqtt.
+#
+# live: the control room (?ops=live) on a real plant: python -m roottwin.live. The agents listen day and night, people answer in the
+#   browser, every decision is written down. It only reads, unless a node for the speed is named.
 line: line1
+live:
+  pack: ""                                           # the plant file, e.g. config/plants/bottling-plant.json. Empty: switched off
+  # opcua:                                           # its tags are nodes called <prefix><tag>
+  #   endpoint: opc.tcp://192.168.0.10:4840
+  #   prefix: "ns=2;s="
+  #   period_s: 5
+  #   security: Basic256Sha256                       # and user, clock: as for the sources below
+  # mqtt: true                                       # or: another connector publishes the plant on the broker already
+  # speed_node: "ns=2;s={station}.SpeedSetpoint"     # the only thing the agents may ever write, 0.5 to 1, and only with the ceiling "Act within limits"
 server:
   endpoint: opc.tcp://0.0.0.0:4840/roottwin/
   security: none            # demo network only. Basic256Sha256: encrypted, only known programs and people (roottwin/enterprise/security.py)

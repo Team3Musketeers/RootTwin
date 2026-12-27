@@ -3,7 +3,7 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
 import type { Case } from "../agents";
 import type { Wait } from "../agents/planner";
-import type { Game } from "../game";
+import type { Shift } from "../game";
 import { MEASURE, low } from "../library";
 import { LIMIT } from "../policies";
 import { cash, pct, when } from "./bits";
@@ -19,7 +19,7 @@ const Tip = ({ x, children }: { x: number; children: ReactNode }) => (
 );
 
 /** One signal against its own normal, with the limit where a usual alarm would come. */
-export function Trend({ g, signal, c }: { g: Game; signal: number; c: Case }) {
+export function Trend({ g, signal, c }: { g: Shift; signal: number; c: Case }) {
   const s = g.session, sig = g.plant.signals[signal], { x, on } = useHover(), W = 360, H = 86, n = s.sensors.times.length, from = Math.max(0, n - 216), drift = c.drifts.find((d) => d.signal === signal);
   const pts = s.sensors.r[signal].slice(from).map((r, i) => ({ t: s.sensors.times[from + i], v: Number.isNaN(r) ? NaN : Math.exp(r - s.sensors.mean[signal]) - 1, raw: s.sensors.x[signal][from + i] })), last = pts[pts.length - 1];
   const [hi, lo] = LIMIT[sig.measure], down = (drift && !drift.up) || (lo > 0 && hi > 3), limit = down ? lo - 1 : hi - 1, sd = s.sensors.sd[signal] * 3, vals = pts.map((p) => p.v).filter((v) => !Number.isNaN(v));
@@ -45,7 +45,7 @@ export function Trend({ g, signal, c }: { g: Game; signal: number; c: Case }) {
 }
 
 /** What the same swap costs if it is done at each later hour. Valleys are planned stops. */
-export function WaitCurve({ g, points, start }: { g: Game; points: Wait[]; start: number | null }) {
+export function WaitCurve({ g, points, start }: { g: Shift; points: Wait[]; start: number | null }) {
   const { x, on } = useHover(), W = 360, H = 118, B = 18, t0 = g.t, t1 = points[points.length - 1].t, max = Math.max(...points.map((p) => p.cost)) * 1.06, cal = g.session.world.cal;
   const X = (t: number) => ((t - t0) / (t1 - t0)) * W, y = (v: number) => H - B - (Math.max(0, v) / max) * (H - B - 12), line = points.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${y(p.cost).toFixed(1)}`).join("");
   const stops = useMemo(() => { const out: [number, number, string][] = []; for (let t = t0; t < t1; ) { const s = cal.nextStop(t); if (!s || s.at > t1) break; out.push([s.at, s.at + s.minutes, s.name]); t = s.at + s.minutes + 1; } return out; }, [cal, t0, t1]);

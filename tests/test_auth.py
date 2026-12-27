@@ -24,13 +24,18 @@ def client(address: str) -> TestClient:
 
     async def asgi(scope, receive, send):
         await a({**scope, "client": (address, 1)}, receive, send)
-    return TestClient(asgi)
+    return TestClient(asgi, base_url="http://127.0.0.1:8040")
 
 
-def test_without_people_only_this_computer_gives_orders(people):
+def test_without_people_only_this_computer_gives_orders(people, monkeypatch):
     here, there = client("127.0.0.1"), client("192.168.1.9")
     assert here.post("/do/approve").json() == {"who": "this computer"}
     assert there.post("/do/approve").status_code == 403 and there.post("/do/see").status_code == 200
+    assert here.post("/do/approve", headers={"origin": "http://127.0.0.1:8040"}).status_code == 200
+    assert here.post("/do/approve", headers={"origin": "https://example.org"}).status_code == 403                # another website in the same browser
+    assert here.post("/do/approve", headers={"host": "example.org"}).status_code == 403                         # a name that points to this computer
+    monkeypatch.setenv("ROOTTWIN_OPEN", "1")                                                                     # a simulated plant in a container
+    assert there.post("/do/approve").status_code == 200
 
 
 def test_roles_do_their_own_work_only(people):

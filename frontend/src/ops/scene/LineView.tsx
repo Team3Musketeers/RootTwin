@@ -6,7 +6,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { paintMaterial, PaintMaterial, seeThrough } from "../../scene3d/paint";
 import { markActive } from "../../scene3d/perf";
-import type { Session } from "../session";
+import type { Look } from "../game";
 import { conveyor, DECK, frames, K, layout, lite, outline, PITCH, SHAFT, track, type Body } from "./line";
 import type { View } from "./damage";
 import { PartRig } from "./rig";
@@ -14,7 +14,7 @@ import { PartRig } from "./rig";
 export type Mark = "none" | "watch" | "plan" | "work" | "stop";
 export const MARK: Record<Mark, string> = { none: "#59626e", watch: "#4c8ff5", plan: "#4c8ff5", work: "#f5c400", stop: "#f0565b" };
 /** What to show for each component right now. */
-export function marks(s: Session): Mark[] {
+export function marks(s: Look): Mark[] {
   const out: Mark[] = s.plant.comps.map(() => "none");
   for (const c of s.agents?.open() ?? []) { const top = c.suspects[0]; if (top && top.kind !== "none") out[top.comp] = c.state === "approved" ? "plan" : "watch"; }
   for (const j of s.world.jobs) if (j.state === "locking" || j.state === "working" || j.state === "clearing") out[j.comp] = "work";
@@ -23,7 +23,7 @@ export function marks(s: Session): Mark[] {
 }
 
 export interface LineProps {
-  session: Session; focus: number | null; explode: number; xray: boolean; mode: string | null; wear: () => number;
+  session: Look; focus: number | null; explode: number; xray: boolean; mode: string | null; wear: () => number;
   running: () => boolean; onPick: (comp: number) => void; labels?: boolean;
 }
 const GHOST = new THREE.MeshBasicMaterial({ color: "#7f93ab", transparent: true, opacity: 0.055, depthWrite: false, side: THREE.DoubleSide }), EDGE = new THREE.LineBasicMaterial({ color: "#8fa3bb", transparent: true, opacity: 0.42 });
@@ -101,13 +101,13 @@ export function LineView({ session, focus, explode, xray, mode, wear, running, o
     </group>
   );
 }
-function StationTag({ session, i }: { session: Session; i: number }) {
+function StationTag({ session, i }: { session: Look; i: number }) {
   const ref = useRef<HTMLDivElement>(null), st = session.plant.stations[i];
   useEffect(() => {
     const show = () => {
       const w = session.world, el = ref.current?.lastElementChild as HTMLElement | null;
       if (!el) return;
-      const text = w.cal.inStop(w.t) ? "planned stop" : w.down[i] >= 0 ? "stopped" : w.running(i) <= 0 ? "in repair" : w.idle[i] > 3 ? "waiting" : w.speed[i] < 1 ? `${Math.round(w.speed[i] * 100)} % speed` : "running";
+      const text = w.cal.inStop(w.t) ? "planned stop" : w.down[i] >= 0 ? "stopped" : w.waits(i) ? "waiting" : w.running(i) <= 0 ? "in repair" : w.speed[i] < 1 ? `${Math.round(w.speed[i] * 100)} % speed` : "running";
       if (el.textContent !== text) { el.textContent = text; el.style.color = text === "stopped" ? "var(--color-alarm)" : text === "running" ? "var(--color-hmi-dim)" : "var(--color-hmi-muted)"; }
     };
     show(); const t = setInterval(show, 300);
@@ -116,7 +116,7 @@ function StationTag({ session, i }: { session: Session; i: number }) {
   return <div ref={ref} className="whitespace-nowrap text-center leading-tight"><div className="cond text-title font-semibold text-hmi-text max-[820px]:text-meta"><span className="max-[820px]:hidden">{st.name}</span><span className="hidden max-[820px]:inline">{st.id}</span></div><div className="text-meta text-hmi-dim max-[820px]:text-[9px]">running</div></div>;
 }
 /** What the camera frames: the whole line, or one component where it stands. */
-export function viewOf(session: Session, focus: number | null, explode: number, spot?: View | null): { at: THREE.Vector3Tuple; span: number; dir: THREE.Vector3Tuple; wide: number } {
+export function viewOf(session: Look, focus: number | null, explode: number, spot?: View | null): { at: THREE.Vector3Tuple; span: number; dir: THREE.Vector3Tuple; wide: number } {
   const bays = layout(session.plant), n = bays.length;
   if (focus === null) return { at: [0, 1.25, -0.8], span: 4, dir: [0.03, 0.3, 1], wide: Math.max(3, n) * PITCH - 0.5 };
   const p = bays.flatMap((b) => b.places).find((x) => x.comp === focus)!, f = p.model.focus;

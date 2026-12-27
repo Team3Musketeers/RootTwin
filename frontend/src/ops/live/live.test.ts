@@ -45,6 +45,15 @@ describe("the same agents on a plant that only talks", () => {
     expect(truth.world.failures).toBe(0); expect(live.agents.ledger.rows.map((r) => [r.code, r.right])).toEqual([["BRG-SPALL", true]]); expect(work).toBe(1);
     expect(live.agents.cases.filter((c) => c.station === 1 && c.opened > live.agents.ledger.rows[0].t + 180).length).toBe(0);
   }, 60_000);
+  it("a surprise: only the station that stopped first is asked about, the others wait for it", () => {
+    const truth = new Pretend(line, 6, [], { every: 1 }), live = new LiveSession(line); let asked: number[] = [];
+    run(truth, () => live, 760); truth.lock(at("PRS.motor"));                                                 // somebody switches it off and tells nobody
+    run(truth, () => live, 830, () => { if (live.unexplained >= 0) asked.push(live.unexplained); });
+    expect(live.world.halt.filter(Boolean).length).toBeGreaterThan(1); expect(new Set(asked)).toEqual(new Set([1]));
+    void live.act({ do: "broke", station: 1, comp: at("PRS.motor") }, "Lea"); while (live.pump(50));
+    expect(live.unexplained).toBe(-1); expect(live.world.failures).toBe(1); asked = []; run(truth, () => live, 900, () => { if (live.unexplained >= 0) asked.push(live.unexplained); });
+    expect(asked).toEqual([]); expect(live.world.failures).toBe(1);
+  }, 30_000);
   it("a machine that is worn already is not taken for normal", () => {
     const base = line.signals.map((s) => (s.tag === "PRS_BEARING_VIBRATION" ? 1.6 : 1)), live = new LiveSession(line), j = line.signals.findIndex((s) => s.tag === "PRS_BEARING_VIBRATION");
     run(new Pretend(line, 4, [], { every: 5, base }), () => live, 10 * 60);

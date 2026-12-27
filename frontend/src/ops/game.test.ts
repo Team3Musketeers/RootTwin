@@ -28,7 +28,9 @@ describe("a shift can be played", () => {
     const g = start("quiet-bearing");
     g.pace = 60; let n = 0;
     while (g.running && n++ < 5000) g.advance(1 / 30, 1e3);
-    expect(g.alerts[0].kind).toBe("case"); expect(g.pace).toBe(0); expect(g.advance(1)).toBe(false);
+    expect(g.alerts[0].kind).toBe("case"); expect(g.pace).toBe(0);
+    const t = g.t; while (g.agents.busy) g.advance(1);       // a plan in the making is finished, the clock stands
+    expect(g.advance(1)).toBe(false); expect(g.t).toBe(t);
   });
   it("the autopilot needs no player", () => { const g = start("lying-sensor", { autopilot: true }); while (!g.over) g.jump(); expect(g.work).toBeNull(); expect(g.session.world.failures).toBe(0); });
   it("a false report costs points and teaches the agents something wrong", () => {

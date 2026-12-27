@@ -273,7 +273,7 @@ Repeat it: `cd frontend; npx vite-node scripts/ops_benchmark.ts 40 101` (about t
   line of the spectrum. This is why the same library fits any machine.
 - **Watcher.** The same agent, untouched, read the signals of a real milling machine whose tool wears [38]. In the long test it
   noticed the spindle vibration in run 3 and the motor current in run 5. The tool was worn out in run 11. In the short test with
-  steel it noticed in run 4, the same run in which the limit was passed: **too late**.
+  steel it noticed in run 2 (edge worn by 0.16 mm), the same run in which an ordinary limit was passed; the tool was worn out in run 4.
 
 ## 7. What we must not claim
 

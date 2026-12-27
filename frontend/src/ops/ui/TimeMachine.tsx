@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Case } from "../agents";
 import { damageAt } from "../agents/forecaster";
-import type { Game } from "../game";
+import type { Shift } from "../game";
 import { MODES } from "../library";
 import { pct, span } from "./bits";
 
@@ -33,7 +33,7 @@ export function Strip({ pts, start, end, now, value, onChange, marks, label, tex
   );
 }
 
-export function useFuture(g: Game, c: Case | undefined) {
+export function useFuture(g: Shift, c: Case | undefined) {
   const f = c?.forecast ?? null, key = f ? `${c!.id}|${Math.floor(g.t / 15)}|${f.likely}` : "";
   return useMemo(() => {
     if (!f || !c) return null;

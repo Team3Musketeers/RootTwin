@@ -57,7 +57,9 @@ export class Calendar {
     }
     return best;
   }
-  label(t: number) { const m = this.minute(t), d = Math.floor((t + this.plant.start) / DAY); return `${d ? `Day ${d + 1} ` : ""}${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
+  /** How a day is called: counted in a game, by its name on a live plant (live/live.ts). */
+  day = (d: number) => (d ? `Day ${d + 1}` : "");
+  label(t: number) { const m = this.minute(t), d = this.day(Math.floor((t + this.plant.start) / DAY)); return `${d ? `${d} ` : ""}${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
   onDuty(p: Person, t: number) { return p.shift === this.shiftName(t); }
 }
 
@@ -208,6 +210,8 @@ export class World {
     return made;
   }
   /** Share of the nominal output a station can give with the machines that run. */
+  /** Nothing to do, or nowhere to put it. */
+  waits(i: number) { return this.idle[i] > 3; }
   running(i: number) {
     const s = this.plant.stations[i];
     let off = this.down[i] >= 0 ? 1 : 0;

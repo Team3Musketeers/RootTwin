@@ -4,13 +4,15 @@ import { MODES, low } from "../library";
 import type { Case, Option } from "../agents";
 import { nameOf, passes } from "../agents";
 import { pricing, type Bites, type Wait } from "../agents/planner";
-import type { Game } from "../game";
+import type { Shift } from "../game";
 import { cash, nobody, pct, plain, primary, Section, span, Tick, when } from "./bits";
 import { Trend, WaitCurve } from "./charts";
+import { LivePlay } from "../live/play";
+import { LiveLead } from "./Live";
 
 const worst = (c: Case) => c.options.find((o) => o.none)?.cost ?? 0;
 /** The price of waiting, worked out a few milliseconds at a time whenever the plan changes. */
-export function useWaiting(g: Game, c: Case | undefined) {
+export function useWaiting(g: Shift, c: Case | undefined) {
   const [points, set] = useState<Wait[] | null>(null), key = c?.forecast && c.options.length ? `${c.id}|${c.plannedAt}` : "";
   useEffect(() => {
     if (!key || !c?.forecast) { set(null); return; }
@@ -23,10 +25,11 @@ export function useWaiting(g: Game, c: Case | undefined) {
   return points;
 }
 
-export function Lead({ g, chosen, choose, focus }: { g: Game; chosen: Case | undefined; choose: (c: Case) => void; focus: (comp: number) => void }) {
+export function Lead({ g, chosen, choose, focus }: { g: Shift; chosen: Case | undefined; choose: (c: Case) => void; focus: (comp: number) => void }) {
   const open = [...g.agents.open()].sort((a, b) => worst(b) - worst(a)), w = g.session.world, points = useWaiting(g, chosen?.state === "closed" ? undefined : chosen);
   return (
     <>
+      {g instanceof LivePlay && <LiveLead g={g} />}
       {w.down.map((c, i) => c >= 0 && <Broken key={i} g={g} station={i} comp={c} focus={focus} />)}
       <Section title={open.length ? "Open cases, most expensive first" : w.down.some((c) => c >= 0) ? "No open case" : "Nothing to decide"} right={`${g.plant.signals.length} signals watched`}>
         {!open.length && <p className="text-body text-hmi-muted">The agents look at every signal every five minutes. When one leaves its own normal, a case opens here.</p>}
@@ -36,7 +39,7 @@ export function Lead({ g, chosen, choose, focus }: { g: Game; chosen: Case | und
             <span className="num shrink-0 text-right text-body text-hmi-text">{worst(c) ? cash(g, worst(c)) : ""}<span className="block text-meta text-hmi-dim">{worst(c) ? "if nothing is done" : ""}</span></span></button></li>); })}</ul>
       </Section>
       {chosen && chosen.state !== "closed" && <Decision g={g} c={chosen} points={points} />}
-      <ByHand g={g} station={chosen?.station ?? null} />
+      {!g.live && <ByHand g={g} station={chosen?.station ?? null} />}
       <Section title="People and spares">
         <ul className="space-y-1 text-body">{g.plant.pack.crew.map((p) => { const duty = w.cal.onDuty(p, g.t), task = g.session.tasks.find((k) => k.who === p.id), job = w.jobs.find((j) => j.who === p.id && /ing$/.test(j.state)); return (
           <li key={p.id} className="flex justify-between gap-3"><span className={duty ? "text-hmi-text" : "text-hmi-dim"}>{p.name}, {p.skills.join(" and ")}</span><span className="text-right text-hmi-muted">{w.isAway(p.id) ? "away" : job ? `at the ${low(g.plant.comps[job.comp].name)}` : task ? `checks the ${low(g.plant.comps[task.comp].name)}` : duty ? "free" : `${p.shift.toLowerCase()} shift`}</span></li>); })}</ul>
@@ -46,26 +49,27 @@ export function Lead({ g, chosen, choose, focus }: { g: Game; chosen: Case | und
   );
 }
 /** A station that broke down: what it waits for, what it costs, and the other way to go on. */
-function Broken({ g, station, comp, focus }: { g: Game; station: number; comp: number; focus: (comp: number) => void }) {
+function Broken({ g, station, comp, focus }: { g: Shift; station: number; comp: number; focus: (comp: number) => void }) {
   const w = g.session.world, s = g.plant.stations[station], c = g.plant.comps[comp], j = w.jobs.find((x) => x.comp === comp && x.state !== "done" && x.state !== "cancelled"), at = j ? w.partAt(c.type, j) : Infinity, spare = at <= g.t, perHour = w.rate * 60 * g.plant.pack.money.marginPerUnit, busy = j && j.state !== "planned";
   return (
     <Section title={`${s.name} stopped`} right={`${cash(g, perHour)} an hour`} className="border-l-2 border-l-alarm">
-      <p className="text-body text-hmi-muted"><button className="text-hmi-text underline decoration-white/30 hover:decoration-white" onClick={() => focus(comp)}>{c.name}</button> failed. {busy ? `${g.session.name(j!.who ?? "")} works on it, about ${span(j!.left + (j!.state === "locking" ? j!.minutes + 6 : j!.state === "working" ? 6 : 0))} left.` : spare ? "The spare is here, the work starts as soon as somebody with the right skill is free." : at < Infinity ? `The spare arrives ${when(g, at)}, in ${span(at - g.t)}.` : "There is no spare."} It broke its neighbours too, so the repair takes longer than a planned swap.</p>
-      {s.backup && <button className={`${plain} mt-2`} onClick={() => g.act({ do: "backup", station, on: !w.backup[station] })}>{w.backup[station] ? `Stop: ${low(s.backup.name)}` : `Go on with: ${low(s.backup.name)}, ${pct(s.backup.rate)} of the output`}</button>}
+      <p className="text-body text-hmi-muted"><button className="text-hmi-text underline decoration-white/30 hover:decoration-white" onClick={() => focus(comp)}>{c.name}</button> failed. {busy ? `${g.session.name(j!.who ?? "")} works on it${g.live ? "" : `, about ${span(j!.left + (j!.state === "locking" ? j!.minutes + 6 : j!.state === "working" ? 6 : 0))} left`}.` : spare ? (g.live ? "The spare is here, the repair waits at the desk of the technician." : "The spare is here, the work starts as soon as somebody with the right skill is free.") : at < Infinity ? `The spare arrives ${when(g, at)}, in ${span(at - g.t)}.` : "There is no spare."} It broke its neighbours too, so the repair takes longer than a planned swap.</p>
+      {s.backup && !g.live && <button className={`${plain} mt-2`} onClick={() => g.act({ do: "backup", station, on: !w.backup[station] })}>{w.backup[station] ? `Stop: ${low(s.backup.name)}` : `Go on with: ${low(s.backup.name)}, ${pct(s.backup.rate)} of the output`}</button>}
     </Section>
   );
 }
 const STATE: Record<Case["state"], (c: Case) => string> = { watching: () => "agents are looking", asking: (c) => (c.ask ? "waits for a check" : "Guard says not yet"), proposed: () => "waits for your yes", approved: () => "planned", closed: () => "closed" };
 
-function Decision({ g, c, points }: { g: Game; c: Case; points: Wait[] | null }) {
+function Decision({ g, c, points }: { g: Shift; c: Case; points: Wait[] | null }) {
   const [pick, setPick] = useState<string | null>(null), o = g.session.observe(), top = c.suspects[0], second = c.suspects[1], part = top.kind === "part" ? g.plant.comps[top.comp] : null, f = c.forecast, best = c.options[0], x: Option | undefined = c.options.find((k) => k.id === pick) ?? best, ok = passes(c.checks);
   useEffect(() => setPick(null), [c.id, c.plannedAt]);
   const strong = [...c.drifts].sort((a, b) => Math.abs(b.size) / g.session.sensors.sd[b.signal] - Math.abs(a.size) / g.session.sensors.sd[a.signal]).slice(0, 2), hand = g.hands()[0];
   return (
     <>
-      <Section title={part ? `${part.name}: ${low(MODES[top.mode].name)}` : top.kind === "sensor" ? "The sensor, not the machine" : "Perhaps nothing"} right={`${pct(top.p)} sure`}>
+      <Section title={part ? `${part.name}: ${low(MODES[top.mode].name)}` : top.kind === "sensor" ? "The sensor, not the machine" : top.kind === "unknown" ? "The agents do not know this one" : "Perhaps nothing"} right={top.kind === "unknown" ? "not in the library" : `${pct(top.p)} sure`}>
         {part && <p className="text-body text-hmi-muted">{MODES[top.mode].cause}{f && c.state !== "approved" ? ` It will probably stop in ${span(f.likely - g.t)}, between ${span(f.early - g.t)} and ${span(f.late - g.t)} from now.` : ""}</p>}
         {!part && top.kind === "sensor" && <p className="text-body text-hmi-muted">Only {g.plant.signals[top.signal].tag} drifts. Nothing near it moves with it.</p>}
+        {top.kind === "unknown" && <p className="text-body text-hmi-muted">Something changes at the {low(g.plant.stations[c.station].name)}, but no failure in the library moves the signals like this. Better one honest question than a wrong plan. What a person finds, the agents keep: next time they know it.</p>}
         {second && second.p > 0.05 && <p className="mt-1 text-meta text-hmi-dim">Could also be {low(nameOf(o, second))} ({pct(second.p)}).</p>}
       </Section>
       {c.ask && (
@@ -94,7 +98,7 @@ function Decision({ g, c, points }: { g: Game; c: Case; points: Wait[] | null })
 const SPARE: Record<Option["buy"], string> = { stock: "on the shelf", ordered: "on its way", normal: "by normal order", express: "by express" };
 
 /** What a lead can always do without the agents. */
-function ByHand({ g, station }: { g: Game; station: number | null }) {
+function ByHand({ g, station }: { g: Shift; station: number | null }) {
   const [at, setAt] = useState(0), w = g.session.world, i = station ?? at, s = g.plant.stations[i];
   return (
     <details className="shrink-0 border-b border-hmi-line px-4 py-3"><summary className="cond cursor-pointer text-body font-semibold text-hmi-text">Do it by hand</summary>

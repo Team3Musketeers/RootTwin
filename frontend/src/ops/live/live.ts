@@ -35,6 +35,7 @@ export class Shadow extends World {
     for (let i = 0; i < n - 1; i++) if (s.made[i] !== null && s.made[i + 1] !== null) this.buf[i] = Math.max(0, Math.min(this.plant.stations[i].buffer, before[i] + s.made[i]! - s.made[i + 1]!));
   }
   running(i: number) { return this.halt?.[i] ? 0 : super.running(i); }
+  waits(i: number) { return !!this.halt?.[i] || super.waits(i); }
   protected work() { /* people work, not the clock */ }
 }
 
@@ -73,6 +74,8 @@ export class LiveSession {
   private seq = 1; private slowed = new Map<number, Case>(); private still: number[]; private cold = new Map<number, number>(); private old = new Map<number, number>();
   constructor(readonly plant: Plant, readonly learn = LEARN) {
     this.feed = new Feed(plant); this.world = new Shadow(plant, 1); this.world.t = NaN;
+    const names = new Map<number, string>(), { clock } = this.feed;
+    this.world.cal.day = (d) => { if (Number.isNaN(clock.epoch + d)) return ""; if (!names.has(d)) names.set(d, new Intl.DateTimeFormat("en-GB", { timeZone: plant.pack.calendar.zone, weekday: "short" }).format(clock.epoch + (d * 1440 - plant.start + 720) * 60_000)); return names.get(d)!; };
     this.sensors = new Signals(plant, () => this.observe()); this.learned = plant.signals.map(() => 0); this.still = plant.stations.map(() => 0);
     this.agents = new Agents(this.observe()); this.agents.patient = true;
   }
@@ -116,7 +119,8 @@ export class LiveSession {
     if (s.times.length > KEEP) for (const a of [s.times, s.hall, s.product, ...s.r, ...s.x, ...s.ran]) a.shift();
     n.r.forEach((v, j) => { if (!Number.isNaN(v) && this.learned[j] < this.learn && (this.old.has(j) || n.product === (this.productNormal ||= n.product)) && ++this.learned[j] === this.learn) this.settle(j); });
     for (const [st, c] of this.slowed) { const j = this.jobOf(c); if (c.state === "closed" || !j || j.state !== "planned") { this.setSpeed(st, 1); this.slowed.delete(st); } }
-    n.ran.forEach((v, i) => { this.still[i] = v === 0 && w.halt[i] && n.heard[i] && !w.cal.inStop(n.t - 1) ? this.still[i] + 1 : 0; if (this.still[i] === 3) this.stopped(i); });
+    n.ran.forEach((v, i) => { this.still[i] = v === 0 && w.halt[i] && n.heard[i] && !w.cal.inStop(n.t - 1) ? this.still[i] + 1 : 0; });
+    const odd = this.unexplained; if (odd >= 0 && this.still[odd] === 3) this.stopped(odd);
     if (n.heard.some(Boolean)) { this.wishes = this.agents.tick(this.observe()); if (!this.agents.busy) this.allow(); }
   }
   /** Without a thermometer in the hall: what all housings have in common is the hall, not a fault. In °C against the time of learning. */
@@ -144,7 +148,15 @@ export class LiveSession {
     if (s.mean[j] !== m.mean) this.odd.set(j, m.mean); else this.odd.delete(j);
     this.old.delete(j); this.agents.relearned(j);
   }
-  /** It stands still outside the plan. If the agents expected it here they know which part; else a person has to say it. */
+  /** The station that stands still outside the plan without a known reason, or -1. A line stops as a whole: whoever waits for a
+   *  machine that is broken, in repair, or stopped earlier has nothing to explain. */
+  get unexplained(): number {
+    const w = this.world, known = w.down.some((c) => c >= 0) || w.jobs.some((j) => j.state === "working"), most = Math.max(...this.still);
+    if (known || most < 3 || w.cal.inStop(this.t)) return -1;
+    const first = this.still.map((_, i) => i).filter((i) => this.still[i] === most);                       // in the same five minutes: the one with an open case
+    return first.find((i) => this.agents.open(i).some((c) => c.forecast)) ?? first[0];
+  }
+  /** If the agents expected it here they know which part; else a person has to say it. */
   private stopped(i: number) { const c = this.agents.open(i).find((x) => x.forecast && x.suspects[0]?.p > 0.6); if (c) this.broke(i, c.forecast!.comp, c.forecast!.mode); }
   private broke(i: number, comp: number, mode: string) {
     const w = this.world, j = w.jobs.find((x) => x.comp === comp && x.state === "planned") ?? w.schedule(comp, mode, w.t, null);

@@ -1,5 +1,5 @@
 // Page "?ops": the control room (a playable shift with agents), the component lab, and the wizard that connects a plant.
-import { Component, useCallback, useMemo, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
 import { gfx, GFX_LABEL, useGfxSetting, type GfxSetting } from "../scene3d/perf";
 import { Segmented } from "../ui/common";
 import { Game, PACE, type Role, ROLE } from "./game";
@@ -38,9 +38,10 @@ function Desks({ desk, big = false }: { desk: Desk; big?: boolean }) {
   return <div role="group" aria-label="Role" className={big ? "flex h-14" : "flex h-7 overflow-hidden rounded-[4px] border border-hmi-line"}>{(Object.keys(ROLE) as Role[]).map((r) => <button key={r} aria-pressed={desk.role === r} onClick={() => desk.setRole(r)} className={`cond flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-body font-medium ${big ? "flex-1" : ""} ${desk.role === r ? `bg-sel/20 text-hmi-text ${big ? "shadow-[inset_0_2px_0_var(--color-sel)]" : "shadow-[inset_0_-2px_0_var(--color-sel)]"}` : "text-hmi-muted hover:bg-white/5 hover:text-hmi-text"}`}>{big && r !== "technician" ? ROLE[r].split(" ").pop()!.replace(/^./, (c) => c.toUpperCase()) : ROLE[r]}{desk.waiting[r] > 0 && <span className="num grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-cap font-semibold text-[#15181d]" aria-label={`${desk.waiting[r]} waiting`}>{desk.waiting[r]}</span>}</button>)}</div>;
 }
 
-type Tab = "room" | "live" | "lab" | "connect";
+type Tab = "room" | "live" | "listen" | "lab" | "connect";
+const Listen = lazy(() => import("./Listen"));
 interface Run { g: Game; demo: boolean; n: number; shared: Shared | null }
-const query = new URLSearchParams(location.search), first = (): Tab => { const v = query.get("ops"); return v === "lab" || v === "connect" || v === "live" ? v : "room"; };
+const query = new URLSearchParams(location.search), first = (): Tab => { const v = query.get("ops"); return v === "lab" || v === "connect" || v === "live" || v === "listen" ? v : "room"; };
 const STATE: Record<NonNullable<Desk["state"]>, [string, string]> = { open: ["live", "var(--color-hmi-muted)"], quiet: ["quiet", "var(--color-warn)"], lost: ["no server", "var(--color-alarm)"] };
 // ?ops=show starts the one-minute show by itself (&scenario=two-at-once for another one, &loop to run it again and again on a stand)
 const show = query.get("ops") === "show", loop = query.has("loop");
@@ -61,7 +62,7 @@ export default function Ops() {
       <Backstage />
       <header className="relative z-20 flex h-12 shrink-0 items-center gap-3 border-b border-hmi-line bg-hmi-panel px-3 max-[820px]:overflow-x-auto">
         <a href="./" className="flex shrink-0 items-center gap-2 rounded-[3px]" aria-label="RootTwin, back to the 3D factory"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><defs><clipPath id="ops-brand"><rect width="18" height="18" rx="3" /></clipPath></defs><g clipPath="url(#ops-brand)"><rect width="18" height="18" className="fill-brand" /><path d="M-2 14 L4 20 M-2 6 L12 20 M4 0 L20 16 M12 0 L20 8" className="stroke-hmi-bg" strokeWidth="2.6" /></g></svg><span className="cond hidden text-title font-semibold min-[1180px]:inline">Root<span className="text-hmi-muted">Twin</span></span></a>
-        {!phone && !code && <Segmented<Tab> label="Page" value={tab} onChange={setTab} options={[["room", narrow ? "Play" : "Control room"], ["live", narrow ? "Live" : "Live plant"], ["lab", narrow ? "Parts" : "Component lab"], ["connect", narrow ? "Connect" : "Connect a plant"]]} />}
+        {!phone && !code && <Segmented<Tab> label="Page" value={tab} onChange={setTab} options={[["room", narrow ? "Play" : "Control room"], ["live", narrow ? "Live" : "Live plant"], ["listen", "Listen"], ["lab", narrow ? "Parts" : "Component lab"], ["connect", narrow ? "Connect" : "Connect a plant"]]} />}
         {!(tab === "room" && run) && !(tab === "live" && desk) && !narrow && <div className="ml-auto flex items-center gap-4 text-body text-hmi-muted"><a href="./" className="hover:text-hmi-text">3D factory</a><a href="?warning" className="hover:text-hmi-text">The Last Warning</a><Graphics /></div>}
         {tab === "live" && desk && <>
           <div className="ml-2 min-w-[86px] leading-none max-[820px]:ml-0"><div className="cond num text-title font-semibold">{desk.clock}</div><div className="mt-0.5 truncate text-cap text-hmi-dim">{desk.stop ?? "producing"}</div></div>
@@ -75,7 +76,7 @@ export default function Ops() {
         </>}
       </header>
       {shared && <Link s={shared} />}
-      {code !== null ? <Join code={code} onIn={enter} /> : <Net key={tab} again={leave}>{tab === "live" ? <LivePlant onDesk={onDesk} /> : tab === "lab" ? <Lab /> : tab === "connect" ? <Connect onRun={(p) => { setPlants((x) => [...x.filter((k) => k.pack.id !== p.pack.id), p]); setAdded((n) => n + 1); leave(); setTab("room"); }} /> : room ?? <Start key={added} plants={plants} own={added > 0} onStart={start} onTogether={together} trouble={trouble} />}</Net>}
+      {code !== null ? <Join code={code} onIn={enter} /> : <Net key={tab} again={leave}>{tab === "live" ? <LivePlant onDesk={onDesk} /> : tab === "listen" ? <Suspense><Listen /></Suspense> : tab === "lab" ? <Lab /> : tab === "connect" ? <Connect onRun={(p) => { setPlants((x) => [...x.filter((k) => k.pack.id !== p.pack.id), p]); setAdded((n) => n + 1); leave(); setTab("room"); }} /> : room ?? <Start key={added} plants={plants} own={added > 0} onStart={start} onTogether={together} trouble={trouble} />}</Net>}
       {phone && desk && <nav className="relative z-20 shrink-0 border-t border-hmi-line bg-hmi-panel pb-[env(safe-area-inset-bottom)]"><Desks desk={desk} big /></nav>}
       {shared && invite && <Invite s={shared} started={shared.game!.t > 0} onClose={() => { setInvite(false); if (!shared.game!.t && shared.game!.link?.clock) shared.game!.act({ do: "pace", value: shared.game!.tempo }); }} />}
     </div>

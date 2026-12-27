@@ -1,0 +1,54 @@
+// What a tool shows in the hand of a person: numbers and a spectrum from the real state of the part. Early damage hides in it:
+// without the agents nobody would have held the tool there. The lines of the spectrum stand where the geometry says (tones()
+// in library.ts, checked on really damaged bearings); their height is an assumption.
+import { MODES, LIBRARY, TOOL, tones, type Tool, low } from "./library";
+import type { Plant } from "./pack";
+import { Rng, type World } from "./world";
+
+export interface Reading {
+  comp: number; tool: Tool; kind: "spectrum" | "values" | "none"; title: string; unit: string;
+  from: number; step: number; values: number[];                       // spectrum: one height per `step` Hz from `from`; values: one per place
+  marks: { at: number; text: string }[];                              // spectrum: frequency (Hz) of each line to look for; values: index and name of the place
+  normal: number[];
+}
+/** Early damage hides: nothing at 3 %, clear at 8 %. The diagnostician weighs an answer with the same idea. */
+export const visible = (d: number) => Math.max(0, Math.min(1, (d - 0.03) / 0.05)) * (0.35 + 0.65 * d);
+
+/** For every quick check that is not a spectrum: places, unit, healthy and worn out. Assumptions, chosen to be readable. */
+const SHOWS: Record<string, { places: string[]; unit: string; good: number[]; bad: number[]; digits: number }> = {
+  "BRG-LUBE": { places: ["Ring at the shaft", "Housing", "Next machine part"], unit: "°C", good: [53, 50, 45], bad: [118, 74, 47], digits: 1 },
+  "GBX-OIL": { places: ["Housing at the gears", "Oil sump", "Next machine part"], unit: "°C", good: [58, 55, 46], bad: [112, 41, 48], digits: 1 },
+  "MOT-WIND": { places: ["Phase 1", "Phase 2", "Phase 3"], unit: "MΩ", good: [182, 178, 185], bad: [176, 4, 180], digits: 0 },
+  "MOT-ROTOR": { places: ["Lowest swing", "Mean", "Highest swing"], unit: "% of normal", good: [99, 100, 101], bad: [78, 104, 131], digits: 0 },
+  "SCR-WEAR": { places: ["Left end", "Middle", "Right end"], unit: "% of normal", good: [100, 99, 101], bad: [104, 118, 152], digits: 0 },
+  "GBX-PIT": { places: ["Steel flakes in the sample", "Longest flake"], unit: "count, 0.1 mm", good: [3, 1], bad: [140, 14], digits: 0 },
+  "CPL-SPIDER": { places: ["Rubber dust under the guard"], unit: "g", good: [0.1], bad: [24], digits: 1 },
+  "BLT-SLIP": { places: ["Cracks across the ribs"], unit: "per 10 cm", good: [0], bad: [22], digits: 0 },
+  "SEA-LEAK": { places: ["Drops under the shaft"], unit: "per minute", good: [0], bad: [48], digits: 0 },
+  "FLT-CLOG": { places: ["Clogging gauge"], unit: "% of the scale", good: [22], bad: [112], digits: 0 },
+  "CYL-LEAK": { places: ["Stroke 1", "Stroke 2", "Stroke 3"], unit: "s", good: [1.8, 1.8, 1.8], bad: [2.7, 2.8, 2.9], digits: 2 },
+  "VLV-STICK": { places: ["Stroke 1", "Stroke 2", "Stroke 3"], unit: "s", good: [1.8, 1.8, 1.8], bad: [2.2, 3.1, 1.9], digits: 2 },
+};
+const HZ = 260, STEP = 1;
+/** `rpm`: speed of the shaft at this part. `seed`: the same check at the same minute shows the same thing on every device. */
+export function read(plant: Plant, w: Pick<World, "wear" | "speed">, comp: number, tool: Tool, seed: number): Reading {
+  const c = plant.comps[comp], wear = w.wear[comp], rng = new Rng((seed * 2654435761) >>> 0), modes = LIBRARY[c.type].modes, mode = modes.find((m) => m.tool === tool), real = wear && MODES[wear.mode].tool === tool ? visible(wear.d) : 0;
+  const none: Reading = { comp, tool, kind: "none", title: `${TOOL[tool].name} at the ${low(c.name)}`, unit: "", from: 0, step: 1, values: [], marks: [], normal: [] };
+  if (tool === "pen") {
+    const rpm = (plant.comps[plant.stations[c.station].comps.find((i) => plant.comps[i].spec.rpm) ?? comp].spec.rpm ?? 1480) * w.speed[c.station], list = tones(c.spec, rpm);
+    if (!list.length) return none;
+    const fr = rpm / 60, level = 1.8, h = Array.from({ length: HZ }, () => 0.05 * Math.abs(rng.normal())), add = (hz: number, a: number) => { for (let k = Math.max(0, Math.floor(hz - 3)); k <= Math.min(HZ - 1, hz + 3); k++) h[k] += a * Math.exp(-(((k - hz) / 0.9) ** 2)); };
+    add(fr, 0.32 * level); add(2 * fr, 0.1 * level);                                                                         // every shaft has a little of both
+    const code = wear && real ? wear.mode : "", hit = (name: string) => list.find(([n]) => n === name)?.[1] ?? 0, full = wear ? (MODES[wear.mode].gain.vibration ?? 0) * level * real : 0;
+    if (code === "BRG-SPALL") [1, 0.55, 0.3].forEach((k, i) => add(hit("Damaged outer race") * (i + 1), full * k * 0.8));
+    if (code === "CPL-ALIGN") add(2 * fr, full);
+    if (code === "SHF-CRACK") { add(fr, full * 0.6); add(2 * fr, full * 0.8); }
+    if (code === "PMP-CAV") for (let k = 60; k < HZ; k++) h[k] += full * 0.22 * Math.abs(rng.normal());
+    const look: Record<string, string[]> = { bearing: ["Damaged outer race", "Damaged inner race"], coupling: ["Twice per turn"], shaft: ["Once per turn", "Twice per turn"], pump: ["Vanes"], gearbox: ["Tooth mesh"] };
+    return { ...none, kind: "spectrum", unit: "mm/s", from: 0, step: STEP, values: h.map((x) => Math.round(x * 100) / 100), marks: list.filter(([n, hz]) => look[c.type]?.includes(n) && hz < HZ).map(([text, at]) => ({ at: Math.round(at * 10) / 10, text })) };
+  }
+  const s = mode && SHOWS[mode.code];
+  if (!s) return none;
+  const values = s.good.map((g, i) => { const x = g + (s.bad[i] - g) * (wear?.mode === mode.code ? real : 0), noise = Math.max(Math.abs(g) * 0.012, s.digits ? 0.03 : 0.4); return Math.max(0, Number((x + noise * rng.normal()).toFixed(s.digits))); });
+  return { ...none, kind: "values", unit: s.unit, values, normal: s.good, marks: s.places.map((text, at) => ({ at, text })) };
+}

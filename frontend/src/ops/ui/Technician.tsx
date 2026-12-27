@@ -1,10 +1,11 @@
 // Technician: a check with a tool in the hand, a lockout in the right order, the swap, an honest report.
 import { useEffect, useState } from "react";
 import { MODES, TOOL, type Tool, low } from "../library";
-import { LOCKOUT, type Shift } from "../game";
+import { Game, LOCKOUT, type Shift } from "../game";
 import { CLEAR_MIN } from "../world";
 import { LivePlay } from "../live/play";
 import { FAR, field, LiveTechnician } from "./Live";
+import { ToolReading } from "./Reading";
 import { hurry, nobody, plain, primary, Section, span, when } from "./bits";
 
 export function Technician({ g, focus, comp, onSwap, auto }: { g: Shift; focus: (comp: number) => void; comp: number | null; onSwap: (stage: number) => void; auto: boolean }) {
@@ -23,7 +24,7 @@ export function Technician({ g, focus, comp, onSwap, auto }: { g: Shift; focus: 
           <div key={c.id} className="mb-3 last:mb-0"><p className="text-body text-hmi-text">{q.text}.</p><p className="text-meta text-hmi-muted">{q.open ? "There is no list for this. Look, listen, and say what you find: the agents learn it from you." : `If it is the fault, you find ${finding(c.suspects.find((s) => s.comp === q.comp && s.kind === "part" && MODES[s.mode].tool === q.tool)?.mode)}.`}</p>
             <div className="mt-2 flex gap-2">{going ? <span className="text-body text-hmi-muted">{g.session.name(going.who)} is {g.live ? "there, the answer is asked for above" : `on the way, ${Math.ceil(going.left)} minutes`}</span> : hands.length ? hands.slice(0, 2).map((p) => <button key={p.id} className={primary} onClick={() => { focus(q.comp); g.act({ do: "check", who: p.id, comp: q.comp, tool: q.tool, case: c.id }); }}>Go as {p.name}</button>) : <span className="text-body text-warn">{nobody(g)}</span>}<button className={plain} onClick={() => focus(q.comp)}>Show me where</button></div></div>); })}
       </Section>
-      {res && g.t - res.t < 240 && <Section title="Last check" right={when(g, res.t)}><p className="text-body text-hmi-muted">{g.plant.comps[res.comp].name}, {low(TOOL[res.tool].name)}: <span className={res.positive ? "text-warn" : "text-hmi-text"}>{res.positive ? foundText(g, res.comp, res.tool) : "nothing unusual"}</span>.</p></Section>}
+      {res && g.t - res.t < 240 && <Section title="Last check" right={when(g, res.t)}><p className="text-body text-hmi-muted">{g.plant.comps[res.comp].name}, {low(TOOL[res.tool].name)}: <span className={res.positive ? "text-warn" : "text-hmi-text"}>{res.positive ? foundText(g, res.comp, res.tool) : "nothing unusual"}</span>.</p>{g instanceof Game && <ToolReading g={g} />}</Section>}
       <Section title="Look around yourself">
         <p className="text-body text-hmi-muted">{comp === null ? "Pick a component in the picture, take a tool, and check it. The machine keeps running." : `You stand at the ${low(g.plant.comps[comp].name)} of the ${low(g.plant.stations[g.plant.comps[comp].station].name)}.`}</p>
         <div className="mt-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Tool">{(Object.keys(TOOL) as Tool[]).map((t) => <button key={t} role="radio" aria-checked={t === tool} onClick={() => setTool(t)} className={`cond h-8 rounded-[4px] border text-body ${t === tool ? "border-sel bg-sel/20 text-hmi-text" : "border-hmi-line text-hmi-muted hover:text-hmi-text"}`}>{TOOL[t].name}</button>)}</div>

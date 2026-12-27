@@ -79,6 +79,8 @@ export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" 
     return c;
   },
 });
+/** The same observation of a plant that stands still in time: for work that is spread over many frames while the clock goes on. */
+export const frozen = (o: Observation, w: World): Observation => door(w.copy(0), o as unknown as Parameters<typeof door>[1], { hall: o.hall, product: o.product });
 /** A person holds a tool on a component of the running machine. The right tool finds a real fault nearly always. */
 export const holds = (w: World, comp: number, tool: Tool, rng: Rng) => {
   const x = w.wear[comp], right = !!x && MODES[x.mode].tool === tool;

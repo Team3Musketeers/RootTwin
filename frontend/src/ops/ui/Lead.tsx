@@ -5,9 +5,11 @@ import type { Case, Option } from "../agents";
 import { nameOf, passes } from "../agents";
 import { pricing, type Bites, type Wait } from "../agents/planner";
 import type { Shift } from "../game";
+import { frozen } from "../sensors";
 import { cash, nobody, pct, plain, primary, Section, span, Tick, when } from "./bits";
 import { Trend, WaitCurve } from "./charts";
 import { LivePlay } from "../live/play";
+import { Ask } from "./Ask";
 import { LiveLead } from "./Live";
 
 const worst = (c: Case) => c.options.find((o) => o.none)?.cost ?? 0;
@@ -16,7 +18,7 @@ export function useWaiting(g: Shift, c: Case | undefined) {
   const [points, set] = useState<Wait[] | null>(null), key = c?.forecast && c.options.length ? `${c.id}|${c.plannedAt}` : "";
   useEffect(() => {
     if (!key || !c?.forecast) { set(null); return; }
-    const o = g.session.observe(), others = g.agents.open().filter((x) => x !== c && x.forecast).map((x) => ({ comp: x.forecast!.comp, mode: x.forecast!.mode, d: x.forecast!.d, k: x.forecast!.k }));
+    const o = frozen(g.session.observe(), g.session.world), others = g.agents.open().filter((x) => x !== c && x.forecast).map((x) => ({ comp: x.forecast!.comp, mode: x.forecast!.mode, d: x.forecast!.d, k: x.forecast!.k }));
     const work: Bites<Wait[]> = pricing(o, c.forecast, others, 36, 8);
     let raf = requestAnimationFrame(function go() { const until = performance.now() + 6; let r = work.next(); while (!r.done && performance.now() < until) r = work.next(); if (r.done) set(r.value.length > 2 ? r.value : null); else raf = requestAnimationFrame(go); });
     return () => cancelAnimationFrame(raf);
@@ -39,6 +41,7 @@ export function Lead({ g, chosen, choose, focus }: { g: Shift; chosen: Case | un
             <span className="num shrink-0 text-right text-body text-hmi-text">{worst(c) ? cash(g, worst(c)) : ""}<span className="block text-meta text-hmi-dim">{worst(c) ? "if nothing is done" : ""}</span></span></button></li>); })}</ul>
       </Section>
       {chosen && chosen.state !== "closed" && <Decision g={g} c={chosen} points={points} />}
+      <Ask g={g} c={chosen} />
       {!g.live && <ByHand g={g} station={chosen?.station ?? null} />}
       <Section title="People and spares">
         <ul className="space-y-1 text-body">{g.plant.pack.crew.map((p) => { const duty = w.cal.onDuty(p, g.t), task = g.session.tasks.find((k) => k.who === p.id), job = w.jobs.find((j) => j.who === p.id && /ing$/.test(j.state)); return (

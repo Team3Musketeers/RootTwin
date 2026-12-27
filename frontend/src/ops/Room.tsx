@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Alert, Game, type Role, ROLE, type Shift } from "./game";
 import { MODES, low } from "./library";
+import { Meanwhile } from "./meanwhile";
 import { SPOT, type Look } from "./scene/damage";
 import { LineView, viewOf } from "./scene/LineView";
 import { frame, Scene, Window } from "./scene/Stage";
 import { stayAwake } from "../scene3d/perf";
-import { hurry, plain } from "./ui/bits";
+import { cash, hurry, plain } from "./ui/bits";
 import { Lead } from "./ui/Lead";
 import { LivePlay } from "./live/play";
 import { LiveTools } from "./ui/Live";
@@ -138,8 +139,22 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
           {g instanceof LivePlay && narrow && <div className="px-4 py-3"><LiveTools g={g} /></div>}
         </aside>
       </div>
+      {!narrow && g instanceof Game && <Beside g={g} />}
       {!narrow && <Timeline g={g} onPick={(c) => { const x = g.agents.open().find((k) => k.forecast?.comp === c); if (x) setCase(x.id); go(c); }} />}
       {done && g instanceof Game && <Report g={g} demo={demo} onAgain={onAgain} onLeave={onLeave} />}
+    </div>
+  );
+}
+/** What the agents are worth, all the time: the same shift with a good crew and no agents runs along. */
+function Beside({ g }: { g: Game }) {
+  const m = useMemo(() => new Meanwhile(g.plant, g.scenario), [g]);
+  m.follow(g.t);
+  const here = g.session.world.spent(), more = m.cost - here;
+  return (
+    <div className="relative z-10 flex h-8 shrink-0 items-center gap-3 border-t border-hmi-line bg-hmi-panel px-4 text-body" title="Same faults, same people, same shelves, two rounds a shift. Simulated, with invented prices.">
+      <span className="cond shrink-0 font-semibold text-hmi-text">The same shift without agents</span>
+      <span className={`min-w-0 truncate ${m.stopped ? "text-alarm" : "text-hmi-muted"}`}>{m.status}</span>
+      <span className="num ml-auto shrink-0 text-hmi-muted">trouble cost <span className="text-hmi-text">{cash(g, m.cost)}</span> there, <span className="text-hmi-text">{cash(g, here)}</span> here{more > 500 ? <span className="ml-2 text-brand">{cash(g, more)} saved</span> : null}</span>
     </div>
   );
 }

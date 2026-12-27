@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Game } from "./game";
+import { Game, rivals } from "./game";
+import { Meanwhile } from "./meanwhile";
 import { complete, PACKS } from "./pack";
 import { SCENARIOS } from "./scenarios";
 
@@ -41,4 +42,13 @@ describe("a shift can be played", () => {
     g.swapped(); g.report(false); g.jump(200);
     expect(g.session.safety.length).toBe(1); expect(g.agents.ledger.rows[0].right).toBe(false);
   });
+});
+
+describe("the same shift without agents", () => {
+  it("runs along on the same clock and ends where the comparison in the report ends", () => {
+    const sc = SCENARIOS.find((s) => s.id === "quiet-bearing")!, plant = complete(PACKS[0]), m = new Meanwhile(plant, sc), seen = new Set<string>();
+    for (let t = 10; t <= sc.hours * 60; t += 10) { while (m.s.t < t && !m.s.over) m.follow(t, 50); expect(m.s.t).toBe(Math.min(t, sc.hours * 60)); seen.add(m.status); }
+    const work = rivals(plant, sc); let r = work.next(); while (!r.done) r = work.next();
+    expect(m.cost).toBeCloseTo(r.value.rounds.cost, 6); expect([...seen].join("; ")).toMatch(/stands still/);
+  }, 30_000);
 });

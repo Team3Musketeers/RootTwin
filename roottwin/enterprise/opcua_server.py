@@ -5,7 +5,8 @@
 Reads the live snapshot and telemetry from MQTT (same feed as the 3D twin) and updates the nodes; writes to the
 writable nodes (SpeedFactor, Start, Stop, Running) become standard commands on the command channel, logged and
 replayable like any UI or RL command.
-shortcut: security policy None (demo network); enable Basic256Sha256 + certificates before connecting a real plant.
+`security: none` is for a demo network. `security: Basic256Sha256` in config/enterprise.yaml turns on encryption, certificates
+and the people of roottwin/auth.py (roottwin/enterprise/security.py).
 """
 from __future__ import annotations
 
@@ -111,7 +112,11 @@ async def serve(cfg: dict | None = None, stop: asyncio.Event | None = None) -> N
     await server.init()
     server.set_endpoint(os.getenv("OPCUA_ENDPOINT", cfg["server"]["endpoint"]))
     server.set_server_name("RootTwin digital twin")
-    server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
+    if cfg["server"].get("security", "none") == "none":
+        server.set_security_policy([ua.SecurityPolicyType.NoSecurity])          # demo network only
+    else:
+        from roottwin.enterprise.security import lock
+        await lock(server)                                                      # encrypted, known programs, known people: config/enterprise.yaml
     idx = await server.register_namespace(NS_URI)
 
     from roottwin.mqtt import MqttPublisher

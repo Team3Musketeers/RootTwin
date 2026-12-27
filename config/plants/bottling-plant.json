@@ -9,7 +9,7 @@
   "product": "case",
   "money": { "currency": "EUR", "marginPerUnit": 2.4, "labourPerHour": 48, "callOut": 150 },
   "calendar": {
-    "startsAt": "06:00",
+    "startsAt": "06:00", "zone": "Europe/Paris",
     "shifts": [
       { "name": "Morning", "from": "06:00", "to": "14:00" },
       { "name": "Afternoon", "from": "14:00", "to": "22:00" },
@@ -22,6 +22,7 @@
       { "name": "Night cleaning", "at": "03:00", "minutes": 90 }
     ]
   },
+  "ambient": {"tag": "Eau.Hall.Temperature", "unit": "°C"},
   "stations": [
     {
       "id": "RIN",
@@ -30,6 +31,7 @@
       "cycleSec": 3,
       "buffer": 120,
       "machine": "carousel",
+      "tells": {"running": "Eau.Rinceuse.En_Marche", "count": "Eau.Rinceuse.Compteur", "product": "Eau.Rinceuse.Format"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Rinser motor", "kW": 4, "rpm": 1450 },
         { "id": "pump", "type": "pump", "name": "Rinse water pump", "vanes": 7 },
@@ -43,6 +45,7 @@
       "cycleSec": 3,
       "buffer": 80,
       "machine": "carousel",
+      "tells": {"running": "Eau.Soutireuse.En_Marche", "count": "Eau.Soutireuse.Compteur", "product": "Eau.Soutireuse.Format"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Filler motor", "kW": 11, "rpm": 1470 },
         { "id": "coupling", "type": "coupling", "name": "Torque coupling" },
@@ -58,6 +61,7 @@
       "cycleSec": 3,
       "buffer": 100,
       "machine": "carousel",
+      "tells": {"running": "Eau.Visseuse.En_Marche", "count": "Eau.Visseuse.Compteur", "product": "Eau.Visseuse.Format"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Capper motor", "kW": 3, "rpm": 1450 },
         { "id": "belt", "type": "belt", "name": "Timing belt" },
@@ -72,6 +76,7 @@
       "cycleSec": 3,
       "buffer": 100,
       "machine": "conveyor",
+      "tells": {"running": "Eau.Etiqueteuse.En_Marche", "count": "Eau.Etiqueteuse.Compteur", "product": "Eau.Etiqueteuse.Format"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Labeller servo", "kW": 2.2, "rpm": 3000 },
         { "id": "belt", "type": "belt", "name": "Transport belt" },
@@ -86,6 +91,7 @@
       "buffer": 0,
       "machine": "packer",
       "backup": { "name": "Pack by hand", "rate": 0.3, "costPerUnit": 0.9 },
+      "tells": {"running": "Eau.Encaisseuse.En_Marche", "count": "Eau.Encaisseuse.Compteur", "product": "Eau.Encaisseuse.Format"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Packer motor", "kW": 5.5, "rpm": 1450 },
         { "id": "gearbox", "type": "gearbox", "name": "Packer gearbox", "ratio": 8, "teeth": [13, 52] },

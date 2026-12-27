@@ -77,15 +77,20 @@ class People:
         self._save({k: v for k, v in self.all().items() if k != name})
         self._sessions = {k: v for k, v in self._sessions.items() if v[0].name != name}
 
+    def check(self, name: str, password: str) -> Person | None:
+        """The person, if the password is right. An unknown name takes as long as a known one."""
+        p = self.all().get(name)
+        ok = hmac.compare_digest(digest(password, bytes.fromhex(p["salt"]) if p else b"nobody"), bytes.fromhex(p["hash"]) if p else bytes(32))
+        return Person(name, p["role"]) if ok and p else None
+
     def login(self, name: str, password: str, address: str = "", now: float | None = None) -> str:
         """A token for the cookie. Raises PermissionError with a sentence for the person."""
         now = time.monotonic() if now is None else now
         for key in (f"n:{name}", f"a:{address}"):
             if self._wrong.get(key, (0, 0.0))[1] > now:
                 raise PermissionError(f"Too many tries. Wait {self._wrong[key][1] - now:.0f} seconds.")
-        p = self.all().get(name)
-        ok = hmac.compare_digest(digest(password, bytes.fromhex(p["salt"]) if p else b"nobody"), bytes.fromhex(p["hash"]) if p else bytes(32))      # an unknown name takes as long as a known one
-        if not ok or p is None:
+        p = self.check(name, password)
+        if p is None:
             for key, tries in ((f"n:{name}", TRIES), (f"a:{address}", TRIES * 4)):
                 n = self._wrong.get(key, (0, 0.0))[0] + 1
                 self._wrong[key] = (n, now + PAUSE * 2 ** min(6, n - tries) if n >= tries else 0.0)
@@ -93,7 +98,7 @@ class People:
         self._wrong.pop(f"n:{name}", None)
         token = secrets.token_urlsafe(32)
         self._sessions = {k: v for k, v in self._sessions.items() if v[1] > now}
-        self._sessions[self._key(token)] = (Person(name, p["role"]), now + HOURS * 3600)
+        self._sessions[self._key(token)] = (p, now + HOURS * 3600)
         return token
 
     @staticmethod

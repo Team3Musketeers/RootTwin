@@ -15,22 +15,23 @@ export class Watcher {
   readonly clean: number[][];
   private hi: number[]; private lo: number[]; private hiAt: number[]; private loAt: number[]; private last: number[];
   private follows: number[]; private doubt: number[];    // share of the hall in each signal, and how uncertain it is (variance)
+  private base: number[];                                // what people have called the new normal since
   private air = NaN; private products: Map<string | number, Product>[];
   constructor(n: number) {
     const all = (v: number) => Array(n).fill(v) as number[];
-    this.hi = all(0); this.lo = all(0); this.hiAt = all(0); this.loAt = all(0); this.last = all(NaN); this.follows = all(COUPLING); this.doubt = all(UNSURE ** 2);
+    this.hi = all(0); this.lo = all(0); this.hiAt = all(0); this.loAt = all(0); this.last = all(NaN); this.follows = all(COUPLING); this.doubt = all(UNSURE ** 2); this.base = all(0);
     this.clean = Array.from({ length: n }, () => []); this.products = Array.from({ length: n }, () => new Map());
   }
 
   /** Looks at the newest reading of every signal; returns the drifts that are new. */
   look(o: Observation): Drift[] {
     const fresh: Drift[] = [], last = o.times.length - 1;
-    if (o.hall) { const x = o.hall.now[last]; if (Number.isNaN(this.air)) this.air = o.hall.normal; if (!Number.isNaN(x)) this.air += (x - this.air) * LAG; }
+    if (o.hall) { const x = o.hall.now[last]; if (Number.isNaN(this.air)) this.air = o.hall.normal; if (!Number.isNaN(x)) this.air += (x - this.air) * (o.hall.felt ? 1 : LAG); }
     for (let j = 0; j < o.r.length; j++) {
       const a = this.clean[j], f = o.phi[j], sd = o.sd[j], honest = (sd * sd * (1 + f)) / (1 - f);          // honest: variance that a mean of many such readings would have, times their number
-      while (a.length < last) a.push(o.r[j][a.length] - o.mean[j]);                                          // from before the watcher came
+      while (a.length < last) a.push(o.r[j][a.length] - o.mean[j] - this.base[j]);                                          // from before the watcher came
       while (a.length > last) a.shift();                                                                     // the history was cut
-      let e = o.r[j][last] - o.mean[j], extra = 0;                                                           // extra: variance of what is taken out without being sure
+      let e = o.r[j][last] - o.mean[j] - this.base[j], extra = 0;                                                           // extra: variance of what is taken out without being sure
       const warm = o.hall && o.plant.signals[j].measure === "temperature" ? (this.air - o.hall.normal) / o.plant.signals[j].normal : 0;
       e -= this.follows[j] * warm; extra += this.doubt[j] * warm * warm;
       if (o.product && o.product.now[last] !== o.product.normal && !Number.isNaN(e)) {
@@ -63,6 +64,10 @@ export class Watcher {
   private level(j: number) { return mean(this.clean[j], 6, 0); }
   /** The observation as the other agents should read it: hall and product are out, normal is 0. */
   view(o: Observation): Observation { return { ...o, r: this.clean, mean: this.clean.map(() => 0) }; }
+  /** The normal of a signal has changed: past readings are looked at again with the new one. */
+  relearn(j: number) { this.clean[j].length = 0; this.last[j] = NaN; this.base[j] = 0; }
+  /** Somebody has changed the load or a setting: where the signal is now is its normal from now on, and the past counts no more. */
+  accept(j: number) { this.base[j] += this.level(j); this.clean[j].fill(NaN); this.last[j] = NaN; this.forget([j]); }
   /** After a repair the normal is found again from zero. */
   forget(signals: number[]) { for (const j of signals) { this.hi[j] = this.lo[j] = 0; this.drifts.delete(j); } }
 }

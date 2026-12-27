@@ -6,7 +6,7 @@ import { check, type Problem } from "./schema";
 
 export interface DriveSpec { id: string; type: PartType; name?: string; kW?: number; rpm?: number; ratio?: number; teeth?: number[]; bearing?: string; vanes?: number; bore?: number; stroke?: number }
 export type MachineKind = "press" | "mill" | "carousel" | "conveyor" | "tank" | "pumpset" | "robot" | "packer";
-export interface StationSpec { id: string; name: string; does?: string; cycleSec: number; buffer: number; machine: MachineKind; units?: number; need?: number; backup?: { name: string; rate: number; costPerUnit: number }; drive: DriveSpec[] }
+export interface StationSpec { id: string; name: string; does?: string; cycleSec: number; buffer: number; machine: MachineKind; tells?: { running?: string; speed?: string; count?: string; product?: string }; units?: number; need?: number; backup?: { name: string; rate: number; costPerUnit: number }; drive: DriveSpec[] }
 export interface SignalSpec { tag: string; on: string; measures: Measure; unit?: string; normal?: number; scale?: number; offset?: number }
 export interface Spare { part: PartType; stock: number; price: number; leadHours: number; expressHours?: number; expressFee?: number }
 export interface Person { id: string; name: string; skills: Skill[]; shift: string; authorised: boolean }
@@ -14,9 +14,13 @@ export interface Order { id: string; customer: string; units: number; dueHour: n
 export interface PlantPack {
   schema: string; id: string; name: string; sector: string; about?: string; illustrative: boolean; product: string;
   money: { currency: string; marginPerUnit: number; labourPerHour: number; callOut?: number };
-  calendar: { startsAt: string; shifts: { name: string; from: string; to: string }[]; stops: { name: string; at: string; minutes: number }[] };
+  ambient?: { tag: string; unit?: string; scale?: number; offset?: number };
+  calendar: { startsAt: string; zone?: string; shifts: { name: string; from: string; to: string }[]; stops: { name: string; at: string; minutes: number }[] };
   stations: StationSpec[]; signals: SignalSpec[]; crew: Person[]; spares: Spare[]; orders: Order[];
 }
+
+/** Where the hall thermometer reports in telemetry: no station may be called so. */
+export const HALL = "_hall";
 
 /** Form (schema) first, then sense: names that point nowhere, people without a shift, spares nobody can order. */
 export function validate(json: unknown): Problem[] {
@@ -24,6 +28,7 @@ export function validate(json: unknown): Problem[] {
   if (form.length) return form;
   const p = json as PlantPack, out: Problem[] = [], say = (at: string, text: string) => out.push({ at, text });
   const twice = (at: string, ids: string[]) => ids.forEach((id, i) => { if (ids.indexOf(id) !== i) say(at, `"${id}" is used twice`); });
+  if (p.stations.some((s) => s.id === HALL)) say("stations", `"${HALL}" is the name of the hall thermometer`);
   twice("stations", p.stations.map((s) => s.id)); twice("signals", p.signals.map((s) => s.tag)); twice("crew", p.crew.map((c) => c.id)); twice("orders", p.orders.map((o) => o.id)); twice("spares", p.spares.map((s) => s.part));
   const places = new Set<string>();
   for (const s of p.stations) {

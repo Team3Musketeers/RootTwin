@@ -95,6 +95,11 @@ export function bestQuestion(o: Observation, list: Suspect[], tests: Test[], mus
   }
   return best ?? (must ? fallback : null);
 }
+/** It jumped and does not grow: wear does not do that, people do. */
+export function changeQuestion(o: Observation, station: number): Question {
+  const st = o.plant.stations[station];
+  return { comp: st.comps[0], tool: "look", worth: 0, minutes: 20, open: true, text: `Ask at the ${low(st.name)}: has somebody changed the load, a setting or the material?`, between: ["a new normal", "wear that rests"] };
+}
 /** Nothing known fits: somebody who knows the machine has to look, where the signals speak loudest. */
 export function openQuestion(o: Observation, station: number): Question {
   const st = o.plant.stations[station], loud = o.plant.signals.map((s, j) => ({ s, z: s.station === station ? Math.abs(recent(o, j) - o.mean[j]) / o.sd[j] : -1 })).sort((a, b) => b.z - a.z), at = loud.find((x) => x.z >= 0 && x.s.component !== null)?.s.component ?? st.comps[0];

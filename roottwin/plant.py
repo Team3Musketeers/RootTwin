@@ -62,6 +62,8 @@ def check(pack) -> list[str]:
     def twice(at: str, ids: list[str]) -> None:
         out.extend(f'{at}: "{i}" is used twice' for i in sorted({i for i in ids if ids.count(i) > 1}))
 
+    if any(s["id"] == HALL for s in pack["stations"]):
+        out.append(f'stations: "{HALL}" is the name of the hall thermometer')
     twice("stations", [s["id"] for s in pack["stations"]])
     twice("signals", [s["tag"] for s in pack["signals"]])
     twice("crew", [c["id"] for c in pack["crew"]])
@@ -87,6 +89,15 @@ def signals(pack: dict) -> list[Signal]:
         station, _, component = s["on"].partition(".")
         out.append(Signal(s["tag"], station, component or None, s["measures"], s.get("unit"), s.get("normal"), s.get("scale", 1.0), s.get("offset", 0.0)))
     return out
+
+
+TELLS = {"running": "on", "speed": "speed", "count": "count", "product": "product"}      # block `tells` of a station -> name inside `run` of a message
+HALL = "_hall"                                                                        # place of the hall thermometer in topics: no station may be called so
+
+
+def told(pack: dict) -> list[tuple[str, str, str]]:
+    """What the controllers say about the machines themselves: (station, name inside `run`, tag)."""
+    return [(s["id"], TELLS[k], tag) for s in pack["stations"] for k, tag in s.get("tells", {}).items()]
 
 
 def replay(pack: dict, path: str | Path) -> Iterator[tuple[str, dict[str, float]]]:

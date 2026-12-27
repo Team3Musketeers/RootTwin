@@ -4,8 +4,8 @@
 // carries out only what their level of trust allows.
 import { LIBRARY, MEASURE, MODES, low, type Measure } from "../library";
 import { damageAt, forecast, riskUntil, type Forecast } from "./forecaster";
-import { bestQuestion, diagnose, nameOf, openQuestion, type Question, type Suspect, type Test } from "./diagnostician";
-import { passes, review, spotless, type Check } from "./guard";
+import { bestQuestion, changeQuestion, diagnose, nameOf, openQuestion, type Question, type Suspect, type Test } from "./diagnostician";
+import { grows, passes, review, spotless, STILL, type Check } from "./guard";
 import { Ledger, type Level } from "./ledger";
 import { finish, planning, rank, type Bites, type Option } from "./planner";
 import { recent, Watcher, type Drift } from "./watcher";
@@ -20,9 +20,11 @@ export interface Case {
   ask: Question | null; forecast: Forecast | null; options: Option[]; plannedAt: number; checks: Check[]; chosen: Option | null; quietUntil: number; end: string; worse: boolean;
   expected: number;                                      // the likely stop when the plan was made
   looked: number;                                        // when the forecast was made
+  change: boolean;                                       // somebody has been asked whether the load or a setting was changed
 }
 export interface Settings { risk: number; ceiling: Level }
-export type Wish = { do: "buy"; station: number; comp: number; express: boolean } | { do: "slow"; station: number; speed: number };
+/** hold: a work order waits, because the reason for it is in doubt. Always allowed: nothing is touched, a person decides again. */
+export type Wish = { do: "buy"; station: number; comp: number; express: boolean } | { do: "slow"; station: number; speed: number } | { do: "hold"; station: number; comp: number };
 
 const REPLAN = 180;                                      // minutes after which a plan is made again even if nothing changed
 const STALE = 360;                                       // a check that found nothing is worth six hours: wear goes on
@@ -62,7 +64,7 @@ export class Agents {
     for (const d of news) {
       const s = o.plant.signals[d.signal];
       let c = this.open(s.station)[0];
-      if (!c) this.cases.push(c = { id: this.seq++, station: s.station, opened: o.t, state: "watching", drifts: [], suspects: [], tests: [], cleared: [], ask: null, forecast: null, options: [], plannedAt: -1e9, checks: [], chosen: null, quietUntil: 0, end: "", worse: false, expected: 0, looked: -1e9 });
+      if (!c) this.cases.push(c = { id: this.seq++, station: s.station, opened: o.t, state: "watching", drifts: [], suspects: [], tests: [], cleared: [], ask: null, forecast: null, options: [], plannedAt: -1e9, checks: [], chosen: null, quietUntil: 0, end: "", worse: false, expected: 0, looked: -1e9, change: false });
       c.drifts.push(d);
       this.say(o, "Watcher", s.station, `${s.tag} left its normal at ${o.cal.label(d.since)}: ${pct(d.size)}. No limit is reached yet.`);
     }
@@ -72,7 +74,7 @@ export class Agents {
 
   private follow(o: Observation, c: Case, wishes: Wish[]) {
     c.drifts = c.drifts.filter((d) => this.watcher.drifts.has(d.signal));
-    if (c.state === "approved") { this.monitor(o, c); return; }
+    if (c.state === "approved") { this.monitor(o, c, wishes); return; }
     if (!c.drifts.length && !c.tests.some((t) => t.positive)) { this.close(o, c, "The signals are back to normal", "Watcher"); return; }
     c.tests = c.tests.filter((t) => t.positive || o.t - t.t < STALE);
     const before = c.suspects[0], list = diagnose(o, c.station, c.tests, this.ledger).filter((s) => !(s.kind === "part" && c.cleared.includes(s.comp)));
@@ -81,11 +83,11 @@ export class Agents {
     const top = c.suspects[0];
     if (!before || nameOf(o, before) !== nameOf(o, top) || (before.p < 0.75 && top.p >= 0.75))
       this.say(o, "Diagnostician", c.station, `${top.p >= 0.75 ? "" : "Maybe "}${nameOf(o, top)} (${Math.round(top.p * 100)} %).${c.suspects[1]?.p > 0.08 ? ` Or ${nameOf(o, c.suspects[1])} (${Math.round(c.suspects[1].p * 100)} %).` : ""}`);
-    const alone = c.drifts.length < 2 && !c.tests.some((t) => t.comp === top.comp && t.positive);
+    const age = c.drifts.length ? o.t - Math.min(...c.drifts.map((d) => d.since)) : 0, alone = (c.drifts.length < 2 || !grows(age, c.forecast)) && !c.tests.some((t) => t.comp === top.comp && t.positive);      // alone: nothing but a check by hand would be evidence
     if (!c.ask && (top.p < 0.92 || alone) && o.t - c.opened >= 10) {
       c.ask = bestQuestion(o, c.suspects, c.tests, alone && top.kind === "part");
       if (c.ask) { this.say(o, "Diagnostician", c.station, `One question: ${c.ask.text}. It decides between ${c.ask.between[0]} and ${c.ask.between[1]}.`); if (c.state === "watching") c.state = "asking"; }
-    } else if (c.ask && top.p >= 0.96 && !alone) c.ask = null;
+    } else if (c.ask && !c.ask.open && top.p >= 0.96 && !alone) c.ask = null;
     if (top.kind !== "part") {
       c.forecast = null; c.options = []; if (c.state === "proposed") c.state = "asking";
       // nothing known fits, and it has gone on for a while: a person has to look
@@ -93,15 +95,23 @@ export class Agents {
       return;
     }
     if (!c.forecast || c.forecast.comp !== top.comp || c.forecast.mode !== top.mode || o.t - c.looked >= LOOK) this.foresee(o, c, top);
-    if (o.t < c.quietUntil || top.p < 0.35) return;
+    if (this.jumped(o, c, top) || o.t < c.quietUntil || top.p < 0.35) return;
     // a new plan is work for the computer: only when the cause, the time left or the clock has moved
     const same = before?.comp === top.comp && before.mode === top.mode, moved = Math.abs(c.forecast!.likely - c.expected) > 0.15 * Math.max(120, c.expected - o.t);
-    const age = o.t - c.plannedAt, x = c.options[0], valid = !!x && (x.start - c.plannedAt <= 16 ? age < 120 : x.start > o.t + 10);       // "stop now" stays good advice for two hours
-    if (same && valid && age < (moved ? 60 : REPLAN)) this.recheck(o, c, wishes);
+    const old = o.t - c.plannedAt, x = c.options[0], valid = !!x && (x.start - c.plannedAt <= 16 ? old < 120 : x.start > o.t + 10);       // "stop now" stays good advice for two hours
+    if (same && valid && old < (moved ? 60 : REPLAN)) this.recheck(o, c, wishes);
     else if (this.work.some((w) => w.c === c)) return;
     else this.propose(o, c, wishes);
   }
 
+  /** Wear grows. What jumped once and stays is a change somebody made: ask, once per case, before a healthy part is swapped. */
+  private jumped(o: Observation, c: Case, top: Suspect) {
+    const proven = c.tests.some((t) => t.comp === top.comp && t.positive), long = c.drifts.length > 0 && o.t - Math.min(...c.drifts.map((d) => d.since)) > 600;
+    if (c.change || (c.forecast?.steady ?? 0) <= (proven ? 0.95 : STILL) || (proven && !long)) return false;           // hands can be wrong too: what was found once and has not grown in ten hours is asked again
+    c.change = true; c.ask = changeQuestion(o, c.station); c.state = "asking"; c.options = []; c.chosen = null; c.plannedAt = -1e9;
+    this.say(o, "Forecaster", c.station, `The signals jumped and have not grown since (${this.pattern(o, c.station)}). Wear grows. ${c.ask.text}`);
+    return true;
+  }
   private foresee(o: Observation, c: Case, top: Suspect) { c.forecast = forecast(o, top.comp, top.mode, undefined, undefined, this.ledger); c.looked = o.t; }
   /** What the signals of a station do, in words: the largest changes first. */
   private pattern(o: Observation, station: number) {
@@ -110,7 +120,7 @@ export class Agents {
 
   /** The plan stands, the evidence may have grown: only the Guard looks again. */
   private recheck(o: Observation, c: Case, wishes: Wish[]) {
-    c.checks = review(o, c.options[0], c.suspects[0], c.drifts, c.tests, c.plannedAt, this.settings.risk);
+    c.checks = review(o, c.options[0], c.suspects[0], c.drifts, c.tests, c.plannedAt, this.settings.risk, c.forecast);
     const good = passes(c.checks);
     if (good && c.state !== "proposed") this.say(o, "Guard", c.station, spotless(c.checks) ? "All seven rules are met." : `Six rules are met. ${c.checks.find((k) => !k.ok)!.why}.`);
     c.state = good ? "proposed" : "asking";
@@ -131,7 +141,7 @@ export class Agents {
     const first = !c.options.length, was = c.options[0]?.id;
     c.options = options;
     const x = c.options[0], none = c.options.find((k) => k.none)!;
-    c.checks = review(o, x, c.suspects[0], c.drifts, c.tests, c.plannedAt, this.settings.risk);
+    c.checks = review(o, x, c.suspects[0], c.drifts, c.tests, c.plannedAt, this.settings.risk, f);
     const good = passes(c.checks);
     if (first) this.say(o, "Forecaster", c.station, `${o.plant.comps[f.comp].name}: ${Math.round(f.d * 100)} % worn. Likely to stop ${o.cal.label(f.likely)}, between ${o.cal.label(f.early)} and ${o.cal.label(f.late)}.${f.fits ? "" : " It does not follow any law I know, so the range is wide."}`);
     if (first || was !== x.id) this.say(o, "Planner", c.station, `${x.label}: about ${this.money(o, Math.max(0, x.cost))}. Doing nothing: about ${this.money(o, none.cost)}. ${x.runs * c.options.length} futures tried.`);
@@ -140,11 +150,12 @@ export class Agents {
     if (good) this.wish(c, wishes);
   }
   /** An approved plan is watched until the work starts: wear does not read plans. */
-  private monitor(o: Observation, c: Case) {
+  private monitor(o: Observation, c: Case, wishes: Wish[]) {
     const x = c.chosen!, top = c.suspects[0], job = o.jobs.find((j) => j.comp === top.comp && j.state !== "done" && j.state !== "cancelled");
     if (!job || job.state !== "planned" || job.kind === "breakdown") return;
     if (o.t - c.looked < LOOK) return;
     this.foresee(o, c, top);
+    if (this.jumped(o, c, top)) { wishes.push({ do: "hold", station: c.station, comp: top.comp }); return; }
     const risk = riskUntil(o, c.forecast!, job.at, o.speed[c.station]);
     if (risk > Math.max(0.25, 3 * this.settings.risk) && !c.worse) {
       c.worse = true; c.state = "proposed"; c.options = []; c.plannedAt = -1e9;
@@ -152,10 +163,18 @@ export class Agents {
     }
   }
 
+  /** The normal of a signal has been learned (again): see live/live.ts. */
+  relearned(signal: number) { this.watcher.relearn(signal); this.watcher.forget([signal]); }
+
   // ------------------------------------------------------------ what people answer
   answered(o: Observation, c: Case, t: Test, who: string) {
     c.tests.push(t); c.ask = null; c.plannedAt = -1e9;
     this.say(o, "Person", c.station, `${who}: ${o.plant.comps[t.comp].name}, ${t.positive ? "found it" : "nothing unusual"}.`);
+  }
+  /** A person says that nothing is broken: the load, a setting or the material has changed. From now on this is normal. */
+  settled(o: Observation, c: Case, what: string, who: string) {
+    for (const [j, s] of o.plant.signals.entries()) if (s.station === c.station) this.watcher.accept(j);
+    this.say(o, "Person", c.station, `${who}: ${what}.`); this.close(o, c, "A new normal, no wear", "Learner");
   }
   /** A person has looked at something the library does not know, and says what it is. `worn`: how far it has gone, 0 to 1, by eye.
    *  The agents turn the readings and this name into a failure of their own, and plan with it at once. */

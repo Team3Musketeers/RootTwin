@@ -9,7 +9,7 @@
   "product": "part",
   "money": { "currency": "EUR", "marginPerUnit": 190, "labourPerHour": 55, "callOut": 180 },
   "calendar": {
-    "startsAt": "06:00",
+    "startsAt": "06:00", "zone": "Europe/Paris",
     "shifts": [
       { "name": "Morning", "from": "06:00", "to": "14:00" },
       { "name": "Afternoon", "from": "14:00", "to": "22:00" },
@@ -22,6 +22,7 @@
       { "name": "Night service", "at": "02:00", "minutes": 120 }
     ]
   },
+  "ambient": {"tag": "HALL_TEMPERATURE", "unit": "°C"},
   "stations": [
     {
       "id": "CNC",
@@ -30,6 +31,7 @@
       "cycleSec": 57,
       "buffer": 12,
       "machine": "mill",
+      "tells": {"running": "CNC_RUNNING", "speed": "CNC_SPEED", "count": "CNC_COUNT"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Spindle motor", "kW": 15, "rpm": 2900 },
         { "id": "belt", "type": "belt", "name": "Spindle belt drive" },
@@ -46,6 +48,7 @@
       "buffer": 10,
       "machine": "press",
       "backup": { "name": "Subcontractor", "rate": 0.5, "costPerUnit": 60 },
+      "tells": {"running": "PRS_RUNNING", "speed": "PRS_SPEED", "count": "PRS_COUNT"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Main motor", "kW": 30, "rpm": 1480 },
         { "id": "coupling", "type": "coupling", "name": "Jaw coupling" },
@@ -61,6 +64,7 @@
       "cycleSec": 57,
       "buffer": 10,
       "machine": "robot",
+      "tells": {"running": "WLD_RUNNING", "speed": "WLD_SPEED", "count": "WLD_COUNT"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Axis 2 servo motor", "kW": 5.5, "rpm": 3000 },
         { "id": "gearbox", "type": "gearbox", "name": "Axis 2 gearbox", "ratio": 121, "teeth": [17, 60] },
@@ -75,6 +79,7 @@
       "cycleSec": 57,
       "buffer": 14,
       "machine": "conveyor",
+      "tells": {"running": "CNV_RUNNING", "speed": "CNV_SPEED", "count": "CNV_COUNT"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Drive motor", "kW": 1.5, "rpm": 1450 },
         { "id": "belt", "type": "belt", "name": "V-belt drive" },
@@ -90,6 +95,7 @@
       "buffer": 0,
       "machine": "packer",
       "backup": { "name": "Stack by hand", "rate": 0.6, "costPerUnit": 12 },
+      "tells": {"running": "PAL_RUNNING", "speed": "PAL_SPEED", "count": "PAL_COUNT"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Lift motor", "kW": 4, "rpm": 1450 },
         { "id": "coupling", "type": "coupling", "name": "Lift coupling" },

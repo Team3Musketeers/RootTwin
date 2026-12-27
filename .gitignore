@@ -34,6 +34,7 @@ Thumbs.db
 # front-end
 frontend/node_modules/
 frontend/dist/
+frontend/dist-brain/
 # recorded from the server for the online version: python scripts/bake_replay.py
 frontend/public/replay/
 

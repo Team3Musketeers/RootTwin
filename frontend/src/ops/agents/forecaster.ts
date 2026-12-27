@@ -18,10 +18,12 @@ export interface Forecast {
   samples: Belief[];                                     // equally likely versions of the truth, for the planner
   points: number;                                        // readings behind it
   fits: boolean;                                         // false: no law of growth explains the readings, the range is wider for it
+  steady: number;                                        // chance that it is no wear at all: the signals jumped once and have not grown since
 }
 const LAWS = [0, 0.7, 1, 1.5], ODDS = [0.2, 0.2, 0.35, 0.25];        // the exponential is the usual case for signals of machines, the others are not rare
 const WINDOW = 288, BIN = 6, RATES = 22;                 // the last 24 hours, half hours, growth rates tried
 const WANDER = 0.1, LEVEL = 0.2, SOFT = 2;               // wear wanders by a tenth on its way; damage at which a part stops, ±20 %; neighbouring readings wander together and count half
+const JUMP = 0.1, HOLDS = 6;                             // odds that a change is a jump that stays (another load, a new setting), looked for once it lasts three hours
 const NEAR = 10, ONSET = 4;                              // possible beginnings: each of the last ten half hours, then every fourth
 const SPAN = Math.log(1 / D0), MAX = LAWS.length * RATES * 50;
 const R = new Float64Array(MAX), A = new Float64Array(MAX), V = new Float64Array(MAX), W = new Float64Array(MAX), X = new Float64Array(MAX), P = new Uint8Array(MAX);      // candidates: rate, damage now, its variance, weight, misfit, law
@@ -72,15 +74,26 @@ export function forecast(o: Observation, comp: number, mode: string, speed?: num
       }
     }
   });
+  // ---- the other story: it jumped at some moment and stays where it is
+  let jump = 0, best = 0;
+  const flat: number[] = [];
+  for (let j = N - 1, ys = 0, ss = 0, yy = 0, ld = 0, before = all; j >= 0; j--) {
+    const w = bw[j] / (1 + bw[j] * 0.0004 * by[j] ** 2);
+    ys += w * by[j]; ss += w; yy += w * by[j] ** 2; before -= bw[j] * by[j] ** 2; ld += 0.5 * Math.log(w / bw[j]);
+    const now = ys / ss;
+    if (N - j >= HOLDS && now >= 0.004) flat.push(Math.log(JUMP) + ld - 0.5 * (yy - now * ys + Math.max(0, before)) - 0.5 * Math.log(ss) - Math.log(Math.max(0.02, Math.min(0.98, now))));
+  }
   // ---- equally likely truths, drawn from all candidates
   const rng = new Rng(comp * 977 + Math.round(o.t)), found: { b: Belief; left: number }[] = [];
   let chi = 0;
   if (count) {
-    let best = 0, sum = 0;
+    let sum = 0;
     for (let i = 1; i < count; i++) if (W[i] > W[best]) best = i;
     chi = X[best] / Math.max(1, N - 3);
     const top = W[best], soft = Math.max(SOFT, chi), wide = 0.35 * Math.log(Math.max(1, chi));
     for (let i = 0; i < count; i++) sum += W[i] = Math.exp((W[i] - top) / soft);
+    const still = flat.reduce((p, x) => p + Math.exp(Math.min(50, (x - top) / soft)), 0) / Math.max(1, flat.length), moving = sum / count;       // means, not sums: the many growth rates tried are one story
+    jump = still / (still + moving);
     for (let x = 0, sofar = 0, u = 0.5 / n; x < count; x++) {
       sofar += W[x] / sum;
       for (; found.length < n && u < sofar; u += 1 / n) {
@@ -94,7 +107,7 @@ export function forecast(o: Observation, comp: number, mode: string, speed?: num
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [found[i], found[j]] = [found[j], found[i]]; }
   const v = speed ?? o.speed[st], sorted = found.map((x) => x.left).sort((x, y) => x - y), at = (q: number) => ahead(o, Math.max(1, sorted[Math.floor(q * (n - 1))]) / v ** m.stress);
   const d = middle(found.map((x) => x.b.d)), grow = middle(found.map((x) => x.b.k));
-  return { comp, mode, d, k: grow, early: at(0.1), likely: at(0.5), late: at(0.9), seen: o.t - Math.max(0, Math.log(d / D0) / grow), samples: found.map((x) => x.b), points, fits: chi < 2 };
+  return { comp, mode, d, k: grow, early: at(0.1), likely: at(0.5), late: at(0.9), seen: o.t - Math.max(0, Math.log(d / D0) / grow), samples: found.map((x) => x.b), points, fits: chi < 2, steady: jump };
 }
 /** Clock time after `running` more minutes of work: planned stops do not count. */
 export function ahead(o: Observation, running: number) {

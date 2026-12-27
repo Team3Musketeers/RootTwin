@@ -102,6 +102,7 @@ export class RoughSensors implements Readings {
     return true;
   }
   replace(signal: number) { this.creep[signal] = this.wrong[signal] = 0; }
+  changed(station: number) { return this.how.load && station === this.step.station && this.world.t >= this.step.at ? `the material is harder since ${this.world.cal.label(this.step.at)}, the machine is fine` : null; }
   observe() { return door(this.world, this, { ...(this.how.day ? { hall: { now: this.hall, normal: this.hall.slice(0, 72).reduce((a, v) => a + v, 0) / 72 } } : {}), ...(this.how.products ? { product: { now: this.product, normal: 0 } } : {}) }); }
   probe(comp: number, tool: Tool) { return holds(this.world, comp, tool, this.rng); }
 

@@ -86,7 +86,8 @@ export class Session {
   /** Agents may only do what their record has earned. */
   private allow(x: Wish) {
     const level = this.agents!.ledger.level(this.agents!.settings.ceiling), w = this.world, st = this.plant.stations[x.station];
-    if (x.do === "buy" && level >= 2) {
+    if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) w.cancel(j); }
+    else if (x.do === "buy" && level >= 2) {
       const part = this.plant.comps[x.comp].type;
       if (w.partAt(part) === Infinity) { w.buy(part, x.express); this.agents!.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${part} without asking: the record allows it.` }); }
     } else if (x.do === "slow" && level >= 3 && w.speed[x.station] > x.speed) {
@@ -126,7 +127,9 @@ export class Session {
     if (!c) return false;
     const at = this.plant.stations[c.station].comps.filter((x) => w.wear[x]).sort((a, b) => w.wear[b]!.d - w.wear[a]!.d)[0], wear = at === undefined ? null : w.wear[at]!, who = this.name(k.who), found = !!wear && wear.d > 0.05;
     this.result = { t: this.t, comp: at ?? k.comp, tool: k.tool, positive: found };
-    if (found && isStranger(wear.mode)) this.agents!.explained(this.observe(), c, at, MODES[wear.mode].name, byEye(wear.d), who);
+    const changed = !found && this.sensors.changed?.(c.station);
+    if (changed) this.agents!.settled(this.observe(), c, changed, who);
+    else if (found && isStranger(wear.mode)) this.agents!.explained(this.observe(), c, at, MODES[wear.mode].name, byEye(wear.d), who);
     else this.agents!.answered(this.observe(), c, { comp: at ?? k.comp, tool: found ? MODES[wear.mode].tool : "look", positive: found, t: this.t }, who);
     return true;
   }

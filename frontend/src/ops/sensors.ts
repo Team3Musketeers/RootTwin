@@ -45,8 +45,9 @@ export interface Observation {
   readonly r: readonly number[][]; readonly times: readonly number[]; readonly mean: readonly number[]; readonly sd: readonly number[];
   readonly phi: readonly number[];                       // memory of the noise, see normalOf()
   readonly ran: readonly number[][];                     // per station: speed at each reading, 0 = stood still
-  /** What some plants tell besides: air temperature in the hall (°C), the product that runs. `normal`: while the agents learned. */
-  readonly hall?: { readonly now: readonly number[]; readonly normal: number }; readonly product?: { readonly now: readonly (string | number)[]; readonly normal: string | number };
+  /** What some plants tell besides: air temperature in the hall (°C), the product that runs. `normal`: while the agents learned.
+   *  `felt`: worked out from the housings themselves, so they are not an hour behind it. */
+  readonly hall?: { readonly now: readonly number[]; readonly normal: number; readonly felt?: boolean }; readonly product?: { readonly now: readonly (string | number)[]; readonly normal: string | number };
   readonly speed: readonly number[]; readonly jobs: readonly Job[]; readonly deliveries: readonly Delivery[]; readonly supplierDelay: number; readonly rate: number;
   stock(part: PartType): number;
   partAt(part: PartType): number;
@@ -59,6 +60,8 @@ export interface Observation {
 export interface Readings {
   readonly times: number[]; readonly r: number[][]; readonly x: number[][]; readonly ran: number[][];          // x: in units of the signal
   readonly mean: number[]; readonly sd: number[]; readonly phi: number[]; creep: number[];
+  /** Has somebody changed something at this station, and what? For the person who is asked. */
+  changed?(station: number): string | null;
   update(): boolean; replace(signal: number): void; probe(comp: number, tool: Tool): boolean; observe(): Observation;
 }
 /** The door for the agents. */

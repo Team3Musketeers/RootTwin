@@ -12,7 +12,7 @@
 line: line1
 server:
   endpoint: opc.tcp://0.0.0.0:4840/roottwin/
-  security: none            # demo network only; production: Basic256Sha256 + certificates (asyncua supports both)
+  security: none            # demo network only. Basic256Sha256: encrypted, only known programs and people (roottwin/enterprise/security.py)
 sources:
   opcua: []
     # - endpoint: opc.tcp://192.168.0.10:4840          # e.g. Siemens S7-1500 / Codesys / PLCSIM Advanced
@@ -23,6 +23,9 @@ sources:
     # - endpoint: opc.tcp://192.168.0.10:4840          # a whole plant pack: every tag of it is a node called <prefix><tag>
     #   pack: config/plants/bottling-plant.json        # published as factory/bottling-plant/<STATION>/telemetry
     #   prefix: "ns=2;s="
+    #   security: Basic256Sha256                       # encrypted. The first start makes our certificate, trust is given by hand
+    #   user: roottwin                                 # its password comes from the environment: OPCUA_PASSWORD
+    #   clock: "ns=2;s=PlantClock"                     # only if the values bring no time stamps of their own
   mqtt: []
     # - topic: plant/press/vibration_rms                # payload: a number, or JSON {"value": 2.3}
     #   machine: M3

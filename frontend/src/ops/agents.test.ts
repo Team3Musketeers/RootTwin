@@ -100,14 +100,16 @@ describe("Planner", () => {
 
 describe("Guard", () => {
   const s = worn("PRS.bearing", "BRG-SPALL", 30, 700), o = s.observe(), top = diagnose(o, 1, [])[0], f = forecast(o, top.comp, top.mode), x = plan(o, f, [], 0.08)[0];
-  const drift = (signal: number) => ({ signal, since: o.t - 60, up: true, size: 0.1 }), ask = (y: Partial<Option>, ds = [drift(5), drift(6)], sure = top) => review(o, { ...x, ...y }, sure, ds, [], o.t, 0.08);
+  const drift = (signal: number, min = 300) => ({ signal, since: o.t - min, up: true, size: 0.1 }), ask = (y: Partial<Option>, ds = [drift(5), drift(6)], sure = top, steady = 0.05) => review(o, { ...x, ...y }, sure, ds, [], o.t, 0.08, { ...f, steady });
   it("lets a sound plan pass", () => { expect(passes(ask({}))).toBe(true); });
   it("refuses one lonely signal, a guess, a missing person, a spare that comes too late, and a stale plan", () => {
     expect(passes(ask({}, [drift(5)]))).toBe(false);
+    expect(passes(ask({}, [drift(5, 60), drift(6, 60)]))).toBe(false); expect(passes(ask({}, undefined, undefined, 0.9))).toBe(false);          // too early to see it grow; it does not grow
+    expect(passes(review(o, x, top, [drift(5, 60)], [{ comp: top.comp, tool: "pen", positive: true, t: o.t }], o.t, 0.08, f))).toBe(true);          // measured by hand: that is enough
     expect(passes(ask({}, undefined, { ...top, p: 0.5 }))).toBe(false);
     expect(passes(ask({ who: null }))).toBe(false);
     expect(passes(ask({ buy: "express", eta: x.start + 60 }))).toBe(false);
-    expect(passes(review(o, x, top, [drift(5), drift(6)], [], o.t - 600, 0.08))).toBe(false);
+    expect(passes(review(o, x, top, [drift(5), drift(6)], [], o.t - 600, 0.08, { ...f, steady: 0.05 }))).toBe(false);
   });
   it("leaves a high risk to a person", () => { const c = ask({ risk: 0.4 }); expect(c.find((k) => k.rule === "Risk")).toMatchObject({ ok: false, ask: true }); });
 });
@@ -152,7 +154,7 @@ describe("the same trouble, two crews", () => {
     const s = new Session(line, SCENARIOS[0]), a: Agents = s.agents!;
     while (!a.cases.some((c) => c.state === "proposed") && !s.over) s.step();
     const c = a.cases[0]; s.decline(c, "customer visit");
-    s.run(60); expect(c.state).toBe("watching"); expect(s.world.jobs.length).toBe(0);
-    s.run(120); expect(c.state).toBe("proposed");
+    s.run(60); expect(c.state).not.toBe("proposed"); expect(s.world.jobs.length).toBe(0);
+    s.run(240); expect(c.state).toBe("proposed");
   });
 });

@@ -67,12 +67,13 @@ where a change in one place can show in another.
 **Hosting does not cool the laptop.** A 3D page is drawn by the computer that shows it, wherever the files come from. Eco does. What hosting gives:
 a link for the jury, a second computer without installation, and a plan B when Wi-Fi or laptop fail.
 
-`npm run build:web` makes a version that needs **no server**: simulation, agents, game, lab, plant connection and 3D run in the browser. What needs
-Python was recorded before, by the real functions ([bake_replay.py](../scripts/bake_replay.py)):
+**It is online: <https://team3musketeers.github.io/RootTwin/>**. `npm run build:web` makes this version, which needs **no server**: simulation, agents, game, lab,
+plant connection and 3D run in the browser. What needs Python was recorded before, by the real functions ([bake_replay.py](../scripts/bake_replay.py)):
 
 | Page | Online |
 |---|---|
-| Control room, lab, connect a plant | Complete |
+| Control room, lab, connect a plant, listen to a machine | Complete. A shift with several people needs the server |
+| Live plant | The whole chain inside the page: a simulated plant sends messages, the same agents listen. OPC UA, login and work orders need the server |
 | 3D factory | Complete, except multiplayer, live backend and copilot |
 | The Last Warning | All 200 shifts recorded at the score of 65, evidence at every score |
 | Two Futures | Recorded incidents |
@@ -81,12 +82,11 @@ Python was recorded before, by the real functions ([bake_replay.py](../scripts/b
 
 Free for public repositories. The site is public too. Limits: 1 GB, about 100 GB of traffic a month. RootTwin needs about 60 MB.
 
-1. Commit and push, so that [online-demo.yml](../.github/workflows/online-demo.yml) is on GitHub.
-2. On GitHub: *Settings → Pages → Build and deployment → Source: GitHub Actions*. Once.
-3. *Actions → Online demo → Run workflow*. After about five minutes the address appears in the run, normally
-   `https://team3musketeers.github.io/RootTwin/`.
+It is switched on, and [online-demo.yml](../.github/workflows/online-demo.yml) brings the page up to date by itself after every push to `feat/live-plant` or `main` that
+changes it. After about five minutes the new version is there. By hand: *Actions → Online demo → Run workflow*. To take it down: *Settings → Pages →
+Unpublish site*.
 
-It never publishes by itself. Run it again after a change. To take it down: *Settings → Pages → Unpublish site*.
+For another repository, once: *Settings → Pages → Source: GitHub Actions*, and under *Settings → Environments → github-pages* the branches that may publish.
 
 ### Cloudflare Pages (no GitHub needed, or to keep the repository private)
 
@@ -105,6 +105,8 @@ Then *Workers & Pages → Create → Pages → Upload assets* in the Cloudflare 
 
 - **Render, free plan:** 0.1 processor and 512 MB, sleeps after 15 minutes, about a minute to wake up. A jury does not wait a minute.
 - **Hugging Face Spaces:** Docker and Gradio need a paid plan today. Static Spaces are free and would work like the two above.
+- **GitHub Codespaces** can run the server version with the simulated controller for free for some hours a month ([devcontainer.json](../.devcontainer/devcontainer.json)). It is
+  prepared and was never started.
 - **A cloud computer that streams the picture** would cool the laptop, but a graphics card in the cloud is not free.
 
 ## 5. The replay that always works

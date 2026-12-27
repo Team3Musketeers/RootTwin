@@ -1,0 +1,467 @@
+{
+ "note": "Simulation with invented prices, in real time spans. Shows the method, not savings in a real plant.",
+ "first": 2001,
+ "life": 24,
+ "kinds": {
+  "real": {
+   "name": "A bit of everything",
+   "plants": {
+    "bottling-plant": {
+     "stretches": 40,
+     "days": 72,
+     "faults": 69,
+     "4h": {
+      "breakdowns": 0,
+      "stop": 33,
+      "cost": 4289,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day": {
+      "breakdowns": 1,
+      "stop": 40,
+      "cost": 4640,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week": {
+      "breakdowns": 9,
+      "stop": 139,
+      "cost": 10714,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month": {
+      "breakdowns": 12,
+      "stop": 156,
+      "cost": 11594,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day, not heard": {
+      "breakdowns": 2,
+      "stop": 44,
+      "cost": 4854,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week, not heard": {
+      "breakdowns": 50,
+      "stop": 392,
+      "cost": 26693,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month, not heard": {
+      "breakdowns": 57,
+      "stop": 475,
+      "cost": 30940,
+      "swapped": 0,
+      "checks": 0
+     },
+     "limits, week": {
+      "breakdowns": 5,
+      "stop": 76,
+      "cost": 6195,
+      "swapped": 0,
+      "checks": 121
+     },
+     "agents": {
+      "breakdowns": 3,
+      "stop": 55,
+      "cost": 4329,
+      "swapped": 2,
+      "checks": 164
+     },
+     "agents, week": {
+      "breakdowns": 1,
+      "stop": 10,
+      "cost": 2090,
+      "swapped": 2,
+      "checks": 163
+     }
+    },
+    "roottwin-line": {
+     "stretches": 40,
+     "days": 72,
+     "faults": 70,
+     "4h": {
+      "breakdowns": 0,
+      "stop": 32,
+      "cost": 21017,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day": {
+      "breakdowns": 2,
+      "stop": 36,
+      "cost": 26479,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week": {
+      "breakdowns": 13,
+      "stop": 64,
+      "cost": 45410,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month": {
+      "breakdowns": 11,
+      "stop": 67,
+      "cost": 45590,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day, not heard": {
+      "breakdowns": 6,
+      "stop": 41,
+      "cost": 27987,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week, not heard": {
+      "breakdowns": 52,
+      "stop": 265,
+      "cost": 117519,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month, not heard": {
+      "breakdowns": 60,
+      "stop": 292,
+      "cost": 126166,
+      "swapped": 0,
+      "checks": 0
+     },
+     "limits, week": {
+      "breakdowns": 2,
+      "stop": 43,
+      "cost": 20894,
+      "swapped": 0,
+      "checks": 141
+     },
+     "agents": {
+      "breakdowns": 0,
+      "stop": 3,
+      "cost": 3435,
+      "swapped": 1,
+      "checks": 89
+     },
+     "agents, week": {
+      "breakdowns": 0,
+      "stop": 3,
+      "cost": 3435,
+      "swapped": 1,
+      "checks": 89
+     }
+    },
+    "water-station": {
+     "stretches": 40,
+     "days": 72,
+     "faults": 68,
+     "4h": {
+      "breakdowns": 0,
+      "stop": 18,
+      "cost": 6272,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day": {
+      "breakdowns": 6,
+      "stop": 39,
+      "cost": 7418,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week": {
+      "breakdowns": 31,
+      "stop": 134,
+      "cost": 14607,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month": {
+      "breakdowns": 35,
+      "stop": 146,
+      "cost": 14832,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day, not heard": {
+      "breakdowns": 6,
+      "stop": 45,
+      "cost": 7548,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week, not heard": {
+      "breakdowns": 45,
+      "stop": 251,
+      "cost": 20096,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month, not heard": {
+      "breakdowns": 59,
+      "stop": 342,
+      "cost": 23509,
+      "swapped": 0,
+      "checks": 0
+     },
+     "limits, week": {
+      "breakdowns": 8,
+      "stop": 93,
+      "cost": 8524,
+      "swapped": 0,
+      "checks": 172
+     },
+     "agents": {
+      "breakdowns": 3,
+      "stop": 69,
+      "cost": 6006,
+      "swapped": 1,
+      "checks": 98
+     },
+     "agents, week": {
+      "breakdowns": 3,
+      "stop": 37,
+      "cost": 5118,
+      "swapped": 1,
+      "checks": 98
+     }
+    }
+   }
+  },
+  "usual": {
+   "name": "As the library believes",
+   "plants": {
+    "bottling-plant": {
+     "stretches": 40,
+     "days": 72,
+     "faults": 69,
+     "4h": {
+      "breakdowns": 0,
+      "stop": 49,
+      "cost": 5718,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day": {
+      "breakdowns": 0,
+      "stop": 20,
+      "cost": 4610,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week": {
+      "breakdowns": 2,
+      "stop": 66,
+      "cost": 7708,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month": {
+      "breakdowns": 4,
+      "stop": 81,
+      "cost": 8833,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day, not heard": {
+      "breakdowns": 0,
+      "stop": 20,
+      "cost": 4622,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week, not heard": {
+      "breakdowns": 31,
+      "stop": 251,
+      "cost": 17455,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month, not heard": {
+      "breakdowns": 54,
+      "stop": 443,
+      "cost": 30435,
+      "swapped": 0,
+      "checks": 0
+     },
+     "limits, week": {
+      "breakdowns": 1,
+      "stop": 55,
+      "cost": 5775,
+      "swapped": 0,
+      "checks": 127
+     },
+     "agents": {
+      "breakdowns": 3,
+      "stop": 59,
+      "cost": 4842,
+      "swapped": 2,
+      "checks": 140
+     },
+     "agents, week": {
+      "breakdowns": 0,
+      "stop": 8,
+      "cost": 2335,
+      "swapped": 2,
+      "checks": 140
+     }
+    },
+    "roottwin-line": {
+     "stretches": 40,
+     "days": 72,
+     "faults": 70,
+     "4h": {
+      "breakdowns": 0,
+      "stop": 26,
+      "cost": 29760,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day": {
+      "breakdowns": 0,
+      "stop": 25,
+      "cost": 33217,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week": {
+      "breakdowns": 2,
+      "stop": 61,
+      "cost": 50111,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month": {
+      "breakdowns": 3,
+      "stop": 76,
+      "cost": 55919,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day, not heard": {
+      "breakdowns": 0,
+      "stop": 25,
+      "cost": 33217,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week, not heard": {
+      "breakdowns": 34,
+      "stop": 208,
+      "cost": 103976,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month, not heard": {
+      "breakdowns": 59,
+      "stop": 301,
+      "cost": 146251,
+      "swapped": 0,
+      "checks": 0
+     },
+     "limits, week": {
+      "breakdowns": 0,
+      "stop": 40,
+      "cost": 23949,
+      "swapped": 0,
+      "checks": 156
+     },
+     "agents": {
+      "breakdowns": 0,
+      "stop": 3,
+      "cost": 3014,
+      "swapped": 2,
+      "checks": 64
+     },
+     "agents, week": {
+      "breakdowns": 0,
+      "stop": 3,
+      "cost": 3014,
+      "swapped": 2,
+      "checks": 64
+     }
+    },
+    "water-station": {
+     "stretches": 40,
+     "days": 72,
+     "faults": 68,
+     "4h": {
+      "breakdowns": 0,
+      "stop": 34,
+      "cost": 7248,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day": {
+      "breakdowns": 0,
+      "stop": 10,
+      "cost": 6858,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week": {
+      "breakdowns": 7,
+      "stop": 61,
+      "cost": 9534,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month": {
+      "breakdowns": 12,
+      "stop": 85,
+      "cost": 11154,
+      "swapped": 0,
+      "checks": 0
+     },
+     "day, not heard": {
+      "breakdowns": 0,
+      "stop": 10,
+      "cost": 6858,
+      "swapped": 0,
+      "checks": 0
+     },
+     "week, not heard": {
+      "breakdowns": 26,
+      "stop": 268,
+      "cost": 16689,
+      "swapped": 0,
+      "checks": 0
+     },
+     "month, not heard": {
+      "breakdowns": 55,
+      "stop": 357,
+      "cost": 24445,
+      "swapped": 0,
+      "checks": 0
+     },
+     "limits, week": {
+      "breakdowns": 1,
+      "stop": 36,
+      "cost": 6784,
+      "swapped": 0,
+      "checks": 177
+     },
+     "agents": {
+      "breakdowns": 2,
+      "stop": 55,
+      "cost": 5585,
+      "swapped": 1,
+      "checks": 68
+     },
+     "agents, week": {
+      "breakdowns": 0,
+      "stop": 1,
+      "cost": 3967,
+      "swapped": 1,
+      "checks": 68
+     }
+    }
+   }
+  }
+ }
+}

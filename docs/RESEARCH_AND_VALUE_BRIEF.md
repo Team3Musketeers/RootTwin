@@ -217,71 +217,90 @@ Agents that write work orders are no longer new: IBM, Siemens, SAP, Bosch and Au
 
 ## 6. What our own simulation says
 
-Everything in 6.1 and 6.2 is **[S]**: our own simulator, invented prices, compressed time. It shows that the method works and where
-it does not. It does not promise savings in a real plant.
+Everything in 6.1 to 6.3 is **[S]**: our own simulator, invented prices. It shows that the method works and where it does not. It does not promise savings in a
+real plant. GitHub calculates it again after every change of the agents ([numbers.yml](../.github/workflows/numbers.yml)).
 
 ### 6.1 Who notices first?
 
-Every part of our three demo plants fails in every way of the library, nobody repairs it, and we note when each one notices: 435
-simulated faults. 0 % is the first damage, 100 % is the stop.
+Every part of our three demo plants fails in every way of the library, nobody repairs it, and we note when each one notices: 261 simulated faults.
+0 % is the first damage, 100 % is the stop.
 
 | Who | Notices after (median) | Never before the stop |
 |---|---|---|
-| **Agents** | **8 %** of the way | 27 of 435 |
-| Usual alarm limit | 89 % | 146 of 435 |
+| **Agents** | **8 %** of the way | 15 of 261 |
+| Usual alarm limit | 89 % | 87 of 261 |
 | Person standing beside the machine all day | 82 % | |
-| Person on rounds, twice a shift | 94 % | 91 of 435 |
+| Person on rounds, twice a shift | 94 % | 59 of 261 |
 
-Of the 27 faults that the agents missed, 25 were on parts without any signal nearby. No agent replaces a missing sensor.
+All 15 faults that the agents missed were on parts without any signal nearby. No agent replaces a missing sensor. In a plant with a bit of everything
+(noise that remembers, lost readings, products, a warm afternoon, wear that keeps to no law) the agents notice after 75 % of the way, a limit after 95 %.
 
-### 6.2 What does it change?
+### 6.2 What does it change, in squeezed time?
 
-120 stretches of three days with random trouble (211 worn parts, lying sensors, late suppliers, sick colleagues), the same for all
-three crews. The random numbers were never used while we built the agents. "Good crew" means two rounds a shift, fast repairs, express
-spares when they pay, planned stops when the damage allows it.
+120 stretches of three days with random trouble (207 worn parts, lying sensors, late suppliers, sick colleagues), the same for all three crews. Weeks are squeezed into
+hours here: two rounds a shift stand for one look at every part every four days. "Good crew" means fast repairs, express spares when they pay, planned stops when
+the damage allows it.
 
 | | Good crew | Good crew with alarm limits | Good crew with agents |
 |---|---|---|---|
-| Breakdowns, of 211 worn parts | 147 | 137 | **28** |
-| Unplanned stop per three days | 344 min | 285 min | **79 min** |
-| Orders late per three days | 304 min | 233 min | **78 min** |
-| Healthy parts swapped by mistake | 0 | 0 | 6 |
-| Checks by hand, all stretches together | rounds only | 328 | 503 |
+| Breakdowns, of 207 worn parts | 154 | 144 | **21** |
+| The same in a plant with a bit of everything | 166 | 164 | **78** |
+| Unplanned stop per three days | 306 min | 247 min | **62 min** |
+| Orders late per three days | 251 min | 188 min | **65 min** |
+| Healthy parts swapped by mistake | 0 | 0 | 7 |
+| Checks by hand, all stretches together | rounds only | 346 | 531 |
 
 | Cost of trouble per three days, invented prices | Good crew | With limits | With agents |
 |---|---|---|---|
-| Demo line (car parts) | €96,700 | €69,700 | **€9,500** |
-| Bottling plant | €28,300 | €24,500 | **€13,200** |
-| City pumping station | €19,100 | €17,500 | **€12,900** |
+| Demo line (car parts) | €89,000 | €60,700 | **€13,900** |
+| Bottling plant | €31,000 | €25,200 | **€10,900** |
+| City pumping station | €15,100 | €14,100 | **€9,800** |
+
+### 6.3 The honest question: does a good crew need them, when nothing is squeezed?
+
+Bearings last 30 to 46 days here, 207 worn parts in 120 stretches of 72 days. Now it depends on one thing: how often somebody looks at every single part.
+
+| Who watches | Breakdowns of 207: somebody always hears the last day / nobody does | In a plant with a bit of everything |
+|---|---|---|
+| A look at every part every day | 0 / 0 | 9 / 14 |
+| Every week | 11 / 91 | 53 / 147 |
+| Every four weeks | 19 / 168 | 58 / 176 |
+| Alarm limits and a look every week | 2 | 15 |
+| **Agents and a look every week** | **0** | **4** |
+
+| Cost of trouble per 72 days, invented prices | A look every day | Limits and a look every week | Agents and a look every week |
+|---|---|---|---|
+| Demo line (car parts) | €33,200 | €23,900 | **€3,000** |
+| Bottling plant | €4,600 | €5,800 | **€2,300** |
+| City pumping station | €6,900 | €6,800 | **€4,000** |
 
 **How to read this honestly:**
 
-- The simulator and the agents use the same component library, with a difference of ±20 % per machine. A real plant will surprise
-  them more. The gap between the columns would shrink.
-- The agents need the crew more, not less: 503 checks by hand. They ask for them because one measurement is cheaper than one
-  wrong stop.
+- **The jury is right about a technician who looks at everything every day.** Against that crew the agents prevent no breakdown more. They still save money, because
+  a part is swapped in a break at the first damage, and not when it is loud enough to hear and has made scrap for days.
+- Our lines have 16 to 22 parts. A plant has thousands, and nobody looks at all of them every day. That gap is what the agents fill: a look every five minutes, and
+  2.3 visits of a person per line in 72 days.
+- The agents need the crew, not less of it: 531 checks by hand in 6.2. They ask because one measurement is cheaper than one wrong stop.
 - They help least in the pumping station: few sensors, two technicians, nobody at night, spares that take days.
-- Six healthy parts were swapped. Agents make mistakes, so their track record is on the screen.
+- 7 healthy parts were swapped. Agents make mistakes, so their track record is on the screen.
 
-Repeat it: `cd frontend; npx vite-node scripts/ops_benchmark.ts 40 101` (about ten minutes) writes
-[reports/ops_benchmark.json](../reports/ops_benchmark.json), `npx vite-node scripts/ops_leadtimes.ts 101 5` writes the lead times.
-
-### 6.3 Two checks on measured data **[M]**
+### 6.4 Three checks on measured data **[M]**
 
 - **Bearing formula.** From the size of a bearing and the speed of its shaft alone, RootTwin works out how often per second a damaged
   race is hit. On really damaged bearings of a test rig [8] the measured peak lies within 0.7 % of that number, and it is the highest
   line of the spectrum. This is why the same library fits any machine.
 - **Watcher.** The same agent, untouched, read the signals of a real milling machine whose tool wears [38]. In the long test it
-  noticed the spindle vibration in run 3 and the motor current in run 5. The tool was worn out in run 11. In the short test with
-  steel it noticed in run 2 (edge worn by 0.16 mm), the same run in which an ordinary limit was passed; the tool was worn out in run 4.
+  noticed the wear in run 3, the tool was worn out in run 11. In the short test with steel it noticed in run 2 (edge worn by 0.16 mm), the
+  same run in which an ordinary limit was passed; the tool was worn out in run 4.
+- **Ear.** The code behind the listening page heard three damaged bearings of the same test rig [8] 3.9 seconds after the good one was replaced by them.
 
 ## 7. What we must not claim
 
-- No savings percentage for a real plant. We have no plant data. Sections 6.1 and 6.2 are a simulation.
+- No savings percentage for a real plant. We have no plant data. Sections 6.1 to 6.3 are a simulation.
 - Not "the first agentic maintenance tool". Large vendors have some.
 - Not "replaces technicians". The law and the benchmarks both say the opposite.
 - Not "certified", "ISO compliant" or "AI Act compliant".
-- The timing of a failure in the demo is compressed: hours stand for weeks.
+- The timing of a failure in the game is compressed: hours stand for weeks. Section 6.3 is not compressed: quote it when somebody asks about real life.
 
 ## 8. What we could not check
 

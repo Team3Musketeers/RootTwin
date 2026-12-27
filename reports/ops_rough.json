@@ -1,0 +1,926 @@
+{
+ "note": "Simulation with invented prices. Shows the method, not savings in a real plant.",
+ "first": 2001,
+ "kinds": {
+  "crack": {
+   "name": "Wear that runs away at the end",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 52,
+      "stopMinPerShift": 435.4,
+      "costPerShift": 32081,
+      "wastedJobs": 0,
+      "lateMinPerShift": 396.1,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 56,
+      "stopMinPerShift": 396.1,
+      "costPerShift": 29772,
+      "wastedJobs": 0,
+      "lateMinPerShift": 367,
+      "checks": 64
+     },
+     "agents": {
+      "breakdowns": 3,
+      "stopMinPerShift": 71.7,
+      "costPerShift": 6625,
+      "wastedJobs": 4,
+      "lateMinPerShift": 36.3,
+      "checks": 262
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 57,
+      "stopMinPerShift": 253.6,
+      "costPerShift": 98446,
+      "wastedJobs": 0,
+      "lateMinPerShift": 303.5,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 57,
+      "stopMinPerShift": 223,
+      "costPerShift": 83057,
+      "wastedJobs": 0,
+      "lateMinPerShift": 215.3,
+      "checks": 88
+     },
+     "agents": {
+      "breakdowns": 1,
+      "stopMinPerShift": 16.9,
+      "costPerShift": 8345,
+      "wastedJobs": 0,
+      "lateMinPerShift": 0.1,
+      "checks": 183
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 58,
+      "stopMinPerShift": 282.4,
+      "costPerShift": 15100,
+      "wastedJobs": 0,
+      "lateMinPerShift": 110.4,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 58,
+      "stopMinPerShift": 276.7,
+      "costPerShift": 14864,
+      "wastedJobs": 0,
+      "lateMinPerShift": 110.4,
+      "checks": 87
+     },
+     "agents": {
+      "breakdowns": 16,
+      "stopMinPerShift": 78.1,
+      "costPerShift": 9206,
+      "wastedJobs": 1,
+      "lateMinPerShift": 44.7,
+      "checks": 189
+     }
+    }
+   }
+  },
+  "effects": {
+   "name": "Effects off by up to a half, some with the other sign",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 46,
+      "stopMinPerShift": 407.8,
+      "costPerShift": 30971,
+      "wastedJobs": 0,
+      "lateMinPerShift": 397.5,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 43,
+      "stopMinPerShift": 336.7,
+      "costPerShift": 26681,
+      "wastedJobs": 0,
+      "lateMinPerShift": 331.9,
+      "checks": 72
+     },
+     "agents": {
+      "breakdowns": 11,
+      "stopMinPerShift": 137.6,
+      "costPerShift": 11816,
+      "wastedJobs": 3,
+      "lateMinPerShift": 111.2,
+      "checks": 208
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 51,
+      "stopMinPerShift": 233.8,
+      "costPerShift": 89028,
+      "wastedJobs": 0,
+      "lateMinPerShift": 227.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 40,
+      "stopMinPerShift": 195.5,
+      "costPerShift": 65681,
+      "wastedJobs": 0,
+      "lateMinPerShift": 155.5,
+      "checks": 110
+     },
+     "agents": {
+      "breakdowns": 6,
+      "stopMinPerShift": 63,
+      "costPerShift": 20401,
+      "wastedJobs": 0,
+      "lateMinPerShift": 58.1,
+      "checks": 163
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 57,
+      "stopMinPerShift": 277.8,
+      "costPerShift": 15109,
+      "wastedJobs": 0,
+      "lateMinPerShift": 126.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 54,
+      "stopMinPerShift": 261.9,
+      "costPerShift": 14780,
+      "wastedJobs": 0,
+      "lateMinPerShift": 117.7,
+      "checks": 86
+     },
+     "agents": {
+      "breakdowns": 22,
+      "stopMinPerShift": 105.2,
+      "costPerShift": 10725,
+      "wastedJobs": 1,
+      "lateMinPerShift": 77.3,
+      "checks": 164
+     }
+    }
+   }
+  },
+  "fast": {
+   "name": "Parts last half as long",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 56,
+      "stopMinPerShift": 549.8,
+      "costPerShift": 52274,
+      "wastedJobs": 0,
+      "lateMinPerShift": 904.6,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 58,
+      "stopMinPerShift": 506.6,
+      "costPerShift": 49133,
+      "wastedJobs": 0,
+      "lateMinPerShift": 843.7,
+      "checks": 61
+     },
+     "agents": {
+      "breakdowns": 8,
+      "stopMinPerShift": 126.2,
+      "costPerShift": 18090,
+      "wastedJobs": 3,
+      "lateMinPerShift": 276.8,
+      "checks": 189
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 60,
+      "stopMinPerShift": 327.2,
+      "costPerShift": 129232,
+      "wastedJobs": 0,
+      "lateMinPerShift": 630.1,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 58,
+      "stopMinPerShift": 279.9,
+      "costPerShift": 110106,
+      "wastedJobs": 0,
+      "lateMinPerShift": 503.3,
+      "checks": 97
+     },
+     "agents": {
+      "breakdowns": 4,
+      "stopMinPerShift": 41.8,
+      "costPerShift": 31225,
+      "wastedJobs": 1,
+      "lateMinPerShift": 87.2,
+      "checks": 124
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 65,
+      "stopMinPerShift": 397.1,
+      "costPerShift": 28418,
+      "wastedJobs": 0,
+      "lateMinPerShift": 383.4,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 64,
+      "stopMinPerShift": 385.9,
+      "costPerShift": 28073,
+      "wastedJobs": 0,
+      "lateMinPerShift": 363.7,
+      "checks": 111
+     },
+     "agents": {
+      "breakdowns": 35,
+      "stopMinPerShift": 175.8,
+      "costPerShift": 15829,
+      "wastedJobs": 1,
+      "lateMinPerShift": 129.7,
+      "checks": 120
+     }
+    }
+   }
+  },
+  "gaps": {
+   "name": "A fifth of the readings lost, outages",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 46,
+      "stopMinPerShift": 407.8,
+      "costPerShift": 30971,
+      "wastedJobs": 0,
+      "lateMinPerShift": 397.5,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 46,
+      "stopMinPerShift": 327.6,
+      "costPerShift": 26009,
+      "wastedJobs": 0,
+      "lateMinPerShift": 326.1,
+      "checks": 87
+     },
+     "agents": {
+      "breakdowns": 5,
+      "stopMinPerShift": 86.2,
+      "costPerShift": 11006,
+      "wastedJobs": 6,
+      "lateMinPerShift": 117.8,
+      "checks": 204
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 51,
+      "stopMinPerShift": 233.8,
+      "costPerShift": 89028,
+      "wastedJobs": 0,
+      "lateMinPerShift": 227.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 46,
+      "stopMinPerShift": 167.1,
+      "costPerShift": 62182,
+      "wastedJobs": 0,
+      "lateMinPerShift": 130.3,
+      "checks": 125
+     },
+     "agents": {
+      "breakdowns": 2,
+      "stopMinPerShift": 26.6,
+      "costPerShift": 11435,
+      "wastedJobs": 1,
+      "lateMinPerShift": 4.3,
+      "checks": 148
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 57,
+      "stopMinPerShift": 277.8,
+      "costPerShift": 15109,
+      "wastedJobs": 0,
+      "lateMinPerShift": 126.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 57,
+      "stopMinPerShift": 252.1,
+      "costPerShift": 14127,
+      "wastedJobs": 0,
+      "lateMinPerShift": 118.9,
+      "checks": 97
+     },
+     "agents": {
+      "breakdowns": 14,
+      "stopMinPerShift": 69.2,
+      "costPerShift": 9528,
+      "wastedJobs": 2,
+      "lateMinPerShift": 55.6,
+      "checks": 139
+     }
+    }
+   }
+  },
+  "hall": {
+   "name": "Hall ±4 °C over the day",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 46,
+      "stopMinPerShift": 407.8,
+      "costPerShift": 30971,
+      "wastedJobs": 0,
+      "lateMinPerShift": 397.5,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 45,
+      "stopMinPerShift": 319.8,
+      "costPerShift": 25503,
+      "wastedJobs": 0,
+      "lateMinPerShift": 321.6,
+      "checks": 98
+     },
+     "agents": {
+      "breakdowns": 4,
+      "stopMinPerShift": 88.2,
+      "costPerShift": 11253,
+      "wastedJobs": 3,
+      "lateMinPerShift": 112.2,
+      "checks": 243
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 51,
+      "stopMinPerShift": 233.8,
+      "costPerShift": 89028,
+      "wastedJobs": 0,
+      "lateMinPerShift": 227.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 47,
+      "stopMinPerShift": 167.9,
+      "costPerShift": 61700,
+      "wastedJobs": 0,
+      "lateMinPerShift": 129.8,
+      "checks": 134
+     },
+     "agents": {
+      "breakdowns": 1,
+      "stopMinPerShift": 30.3,
+      "costPerShift": 14289,
+      "wastedJobs": 3,
+      "lateMinPerShift": 14.6,
+      "checks": 185
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 57,
+      "stopMinPerShift": 277.8,
+      "costPerShift": 15109,
+      "wastedJobs": 0,
+      "lateMinPerShift": 126.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 57,
+      "stopMinPerShift": 250.6,
+      "costPerShift": 14083,
+      "wastedJobs": 0,
+      "lateMinPerShift": 118.9,
+      "checks": 108
+     },
+     "agents": {
+      "breakdowns": 12,
+      "stopMinPerShift": 78,
+      "costPerShift": 9138,
+      "wastedJobs": 2,
+      "lateMinPerShift": 52,
+      "checks": 151
+     }
+    }
+   }
+  },
+  "load": {
+   "name": "The load of one station changes for good",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 46,
+      "stopMinPerShift": 407.8,
+      "costPerShift": 30971,
+      "wastedJobs": 0,
+      "lateMinPerShift": 397.5,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 45,
+      "stopMinPerShift": 311.7,
+      "costPerShift": 25026,
+      "wastedJobs": 0,
+      "lateMinPerShift": 312.5,
+      "checks": 103
+     },
+     "agents": {
+      "breakdowns": 4,
+      "stopMinPerShift": 74.9,
+      "costPerShift": 12277,
+      "wastedJobs": 12,
+      "lateMinPerShift": 137,
+      "checks": 325
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 51,
+      "stopMinPerShift": 233.8,
+      "costPerShift": 89028,
+      "wastedJobs": 0,
+      "lateMinPerShift": 227.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 45,
+      "stopMinPerShift": 161.7,
+      "costPerShift": 59022,
+      "wastedJobs": 0,
+      "lateMinPerShift": 123.6,
+      "checks": 145
+     },
+     "agents": {
+      "breakdowns": 0,
+      "stopMinPerShift": 17.4,
+      "costPerShift": 13610,
+      "wastedJobs": 7,
+      "lateMinPerShift": 12.5,
+      "checks": 282
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 57,
+      "stopMinPerShift": 277.8,
+      "costPerShift": 15109,
+      "wastedJobs": 0,
+      "lateMinPerShift": 126.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 57,
+      "stopMinPerShift": 250.6,
+      "costPerShift": 14067,
+      "wastedJobs": 0,
+      "lateMinPerShift": 118.9,
+      "checks": 114
+     },
+     "agents": {
+      "breakdowns": 10,
+      "stopMinPerShift": 70.7,
+      "costPerShift": 11029,
+      "wastedJobs": 3,
+      "lateMinPerShift": 49.5,
+      "checks": 235
+     }
+    }
+   }
+  },
+  "noise": {
+   "name": "Noise that remembers",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 46,
+      "stopMinPerShift": 407.8,
+      "costPerShift": 30971,
+      "wastedJobs": 0,
+      "lateMinPerShift": 397.5,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 45,
+      "stopMinPerShift": 316.6,
+      "costPerShift": 25418,
+      "wastedJobs": 0,
+      "lateMinPerShift": 318.9,
+      "checks": 94
+     },
+     "agents": {
+      "breakdowns": 10,
+      "stopMinPerShift": 157,
+      "costPerShift": 17276,
+      "wastedJobs": 0,
+      "lateMinPerShift": 224.6,
+      "checks": 161
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 51,
+      "stopMinPerShift": 233.8,
+      "costPerShift": 89028,
+      "wastedJobs": 0,
+      "lateMinPerShift": 227.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 44,
+      "stopMinPerShift": 161.4,
+      "costPerShift": 59428,
+      "wastedJobs": 0,
+      "lateMinPerShift": 124.8,
+      "checks": 147
+     },
+     "agents": {
+      "breakdowns": 12,
+      "stopMinPerShift": 81,
+      "costPerShift": 38161,
+      "wastedJobs": 2,
+      "lateMinPerShift": 103.3,
+      "checks": 121
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 57,
+      "stopMinPerShift": 277.8,
+      "costPerShift": 15109,
+      "wastedJobs": 0,
+      "lateMinPerShift": 126.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 57,
+      "stopMinPerShift": 249.2,
+      "costPerShift": 14044,
+      "wastedJobs": 0,
+      "lateMinPerShift": 119.2,
+      "checks": 114
+     },
+     "agents": {
+      "breakdowns": 34,
+      "stopMinPerShift": 188.6,
+      "costPerShift": 11622,
+      "wastedJobs": 0,
+      "lateMinPerShift": 95.9,
+      "checks": 114
+     }
+    }
+   }
+  },
+  "products": {
+   "name": "Four products",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 46,
+      "stopMinPerShift": 407.8,
+      "costPerShift": 30971,
+      "wastedJobs": 0,
+      "lateMinPerShift": 397.5,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 46,
+      "stopMinPerShift": 316.1,
+      "costPerShift": 25275,
+      "wastedJobs": 0,
+      "lateMinPerShift": 319.4,
+      "checks": 97
+     },
+     "agents": {
+      "breakdowns": 5,
+      "stopMinPerShift": 111.5,
+      "costPerShift": 15121,
+      "wastedJobs": 5,
+      "lateMinPerShift": 205.9,
+      "checks": 253
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 51,
+      "stopMinPerShift": 233.8,
+      "costPerShift": 89028,
+      "wastedJobs": 0,
+      "lateMinPerShift": 227.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 43,
+      "stopMinPerShift": 151.2,
+      "costPerShift": 56865,
+      "wastedJobs": 0,
+      "lateMinPerShift": 121.2,
+      "checks": 146
+     },
+     "agents": {
+      "breakdowns": 1,
+      "stopMinPerShift": 37.8,
+      "costPerShift": 15858,
+      "wastedJobs": 3,
+      "lateMinPerShift": 26.4,
+      "checks": 256
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 57,
+      "stopMinPerShift": 277.8,
+      "costPerShift": 15109,
+      "wastedJobs": 0,
+      "lateMinPerShift": 126.7,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 56,
+      "stopMinPerShift": 244.3,
+      "costPerShift": 13803,
+      "wastedJobs": 0,
+      "lateMinPerShift": 115.2,
+      "checks": 114
+     },
+     "agents": {
+      "breakdowns": 14,
+      "stopMinPerShift": 68.4,
+      "costPerShift": 9432,
+      "wastedJobs": 1,
+      "lateMinPerShift": 49.4,
+      "checks": 182
+     }
+    }
+   }
+  },
+  "real": {
+   "name": "A bit of everything",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 54,
+      "stopMinPerShift": 442.4,
+      "costPerShift": 32911,
+      "wastedJobs": 0,
+      "lateMinPerShift": 409.9,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 52,
+      "stopMinPerShift": 401.5,
+      "costPerShift": 30650,
+      "wastedJobs": 0,
+      "lateMinPerShift": 389.6,
+      "checks": 65
+     },
+     "agents": {
+      "breakdowns": 15,
+      "stopMinPerShift": 142.8,
+      "costPerShift": 19185,
+      "wastedJobs": 4,
+      "lateMinPerShift": 233.3,
+      "checks": 187
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 52,
+      "stopMinPerShift": 254.4,
+      "costPerShift": 97501,
+      "wastedJobs": 0,
+      "lateMinPerShift": 282,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 51,
+      "stopMinPerShift": 219.2,
+      "costPerShift": 84200,
+      "wastedJobs": 0,
+      "lateMinPerShift": 223.2,
+      "checks": 88
+     },
+     "agents": {
+      "breakdowns": 16,
+      "stopMinPerShift": 72.7,
+      "costPerShift": 42538,
+      "wastedJobs": 3,
+      "lateMinPerShift": 100.9,
+      "checks": 173
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 60,
+      "stopMinPerShift": 288.6,
+      "costPerShift": 15517,
+      "wastedJobs": 0,
+      "lateMinPerShift": 113.8,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 61,
+      "stopMinPerShift": 274.6,
+      "costPerShift": 15099,
+      "wastedJobs": 0,
+      "lateMinPerShift": 110,
+      "checks": 97
+     },
+     "agents": {
+      "breakdowns": 47,
+      "stopMinPerShift": 205.7,
+      "costPerShift": 13264,
+      "wastedJobs": 2,
+      "lateMinPerShift": 112.2,
+      "checks": 124
+     }
+    }
+   }
+  },
+  "rests": {
+   "name": "Wear that pauses and jumps",
+   "plants": {
+    "bottling-plant": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 69,
+     "rounds": {
+      "breakdowns": 51,
+      "stopMinPerShift": 394.2,
+      "costPerShift": 36353,
+      "wastedJobs": 0,
+      "lateMinPerShift": 600,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 49,
+      "stopMinPerShift": 383.6,
+      "costPerShift": 34963,
+      "wastedJobs": 0,
+      "lateMinPerShift": 571.1,
+      "checks": 74
+     },
+     "agents": {
+      "breakdowns": 11,
+      "stopMinPerShift": 137,
+      "costPerShift": 19222,
+      "wastedJobs": 7,
+      "lateMinPerShift": 307.5,
+      "checks": 257
+     }
+    },
+    "roottwin-line": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 70,
+     "rounds": {
+      "breakdowns": 56,
+      "stopMinPerShift": 266.7,
+      "costPerShift": 102930,
+      "wastedJobs": 0,
+      "lateMinPerShift": 401.1,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 50,
+      "stopMinPerShift": 240.2,
+      "costPerShift": 87972,
+      "wastedJobs": 0,
+      "lateMinPerShift": 331.8,
+      "checks": 99
+     },
+     "agents": {
+      "breakdowns": 4,
+      "stopMinPerShift": 45.4,
+      "costPerShift": 34591,
+      "wastedJobs": 3,
+      "lateMinPerShift": 123.7,
+      "checks": 163
+     }
+    },
+    "water-station": {
+     "shifts": 40,
+     "hours": 72,
+     "faults": 68,
+     "rounds": {
+      "breakdowns": 60,
+      "stopMinPerShift": 338.5,
+      "costPerShift": 19067,
+      "wastedJobs": 0,
+      "lateMinPerShift": 179.4,
+      "checks": 0
+     },
+     "limits": {
+      "breakdowns": 58,
+      "stopMinPerShift": 336.5,
+      "costPerShift": 19237,
+      "wastedJobs": 0,
+      "lateMinPerShift": 175.4,
+      "checks": 96
+     },
+     "agents": {
+      "breakdowns": 26,
+      "stopMinPerShift": 207.9,
+      "costPerShift": 15002,
+      "wastedJobs": 0,
+      "lateMinPerShift": 144.8,
+      "checks": 171
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,148 +1,150 @@
 {
  "note": "Simulation (scripts/ops_leadtimes.ts). Share of the way from the first damage to the stop at which each one notices, median. 1 = not before the stop.",
- "first": 101,
- "seeds": 5,
+ "first": 2001,
+ "seeds": 3,
  "all": {
-  "runs": 435,
+  "runs": 261,
   "saw": 0.08,
-  "named": 0.2,
+  "named": 0.17,
   "limit": 0.89,
   "could": 0.82,
   "person": 0.94,
+  "inside": 0.97,
+  "sureOfHealthy": 1,
   "missed": {
-   "agents": 27,
-   "limit": 146,
-   "person": 91
+   "agents": 15,
+   "limit": 87,
+   "person": 59
   }
  },
  "modes": {
   "BRG-SPALL": {
-   "runs": 40,
+   "runs": 24,
    "saw": 0.02,
-   "named": 0.04,
+   "named": 0.06,
    "limit": 0.79,
-   "could": 0.82,
+   "could": 0.81,
    "person": 0.94
   },
   "BRG-LUBE": {
-   "runs": 40,
-   "saw": 0.1,
-   "named": 0.22,
+   "runs": 24,
+   "saw": 0.08,
+   "named": 0.19,
    "limit": 1,
-   "could": 0.78,
-   "person": 0.94
+   "could": 0.76,
+   "person": 0.91
   },
   "MOT-WIND": {
-   "runs": 65,
-   "saw": 0.05,
+   "runs": 39,
+   "saw": 0.06,
    "named": 0.26,
    "limit": 0.8,
-   "could": 0.85,
-   "person": 0.95
+   "could": 0.86,
+   "person": 0.96
   },
   "MOT-ROTOR": {
-   "runs": 65,
-   "saw": 0.14,
-   "named": 0.64,
-   "limit": 0.95,
+   "runs": 39,
+   "saw": 0.13,
+   "named": 0.76,
+   "limit": 0.96,
    "could": 0.84,
-   "person": 0.93
+   "person": 0.94
   },
   "CPL-SPIDER": {
-   "runs": 20,
+   "runs": 12,
    "saw": 0.23,
    "named": 0.26,
    "limit": 1,
-   "could": 0.84,
-   "person": 0.96
+   "could": 0.86,
+   "person": 0.94
   },
   "CPL-ALIGN": {
-   "runs": 20,
-   "saw": 0.19,
-   "named": 0.27,
+   "runs": 12,
+   "saw": 0.18,
+   "named": 0.23,
    "limit": 1,
-   "could": 0.82,
-   "person": 0.95
+   "could": 0.86,
+   "person": 0.97
   },
   "GBX-PIT": {
-   "runs": 25,
+   "runs": 15,
    "saw": 0.05,
-   "named": 0.14,
+   "named": 0.12,
    "limit": 1,
    "could": 0.85,
-   "person": 0.95
+   "person": 0.91
   },
   "GBX-OIL": {
-   "runs": 25,
+   "runs": 15,
    "saw": 0.09,
-   "named": 0.17,
+   "named": 0.14,
    "limit": 1,
-   "could": 0.77,
-   "person": 0.92
+   "could": 0.72,
+   "person": 0.9
   },
   "BLT-SLIP": {
-   "runs": 25,
-   "saw": 0.09,
-   "named": 0.15,
-   "limit": 0.86,
-   "could": 0.81,
-   "person": 0.92
+   "runs": 15,
+   "saw": 0.08,
+   "named": 0.11,
+   "limit": 0.85,
+   "could": 0.8,
+   "person": 0.93
   },
   "SHF-CRACK": {
-   "runs": 10,
-   "saw": 1,
+   "runs": 6,
+   "saw": 0.99,
    "named": 1,
    "limit": 1,
-   "could": 0.92,
+   "could": 0.91,
    "person": 1
   },
   "PMP-CAV": {
-   "runs": 20,
+   "runs": 12,
    "saw": 0.04,
    "named": 0.05,
-   "limit": 0.79,
+   "limit": 0.81,
+   "could": 0.77,
+   "person": 0.9
+  },
+  "SEA-LEAK": {
+   "runs": 9,
+   "saw": 0.1,
+   "named": 0.11,
+   "limit": 0.91,
    "could": 0.74,
    "person": 0.86
   },
-  "SEA-LEAK": {
-   "runs": 15,
-   "saw": 0.09,
-   "named": 0.1,
-   "limit": 0.91,
-   "could": 0.7,
-   "person": 0.85
-  },
   "CYL-LEAK": {
-   "runs": 25,
+   "runs": 15,
    "saw": 0.05,
-   "named": 0.13,
+   "named": 0.17,
    "limit": 0.73,
-   "could": 0.81,
-   "person": 0.92
+   "could": 0.82,
+   "person": 0.94
   },
   "VLV-STICK": {
-   "runs": 20,
-   "saw": 0.08,
-   "named": 0.14,
-   "limit": 0.81,
-   "could": 0.87,
+   "runs": 12,
+   "saw": 0.07,
+   "named": 0.17,
+   "limit": 0.73,
+   "could": 0.85,
    "person": 1
   },
   "FLT-CLOG": {
-   "runs": 15,
-   "saw": 0.01,
+   "runs": 9,
+   "saw": 0.02,
    "named": 0.03,
-   "limit": 0.88,
-   "could": 0.86,
+   "limit": 0.91,
+   "could": 0.84,
    "person": 1
   },
   "SCR-WEAR": {
-   "runs": 5,
-   "saw": 0.13,
-   "named": 0.18,
+   "runs": 3,
+   "saw": 0.04,
+   "named": 0.12,
    "limit": 0.94,
-   "could": 0.86,
-   "person": 0.92
+   "could": 0.88,
+   "person": 0.97
   }
  }
 }

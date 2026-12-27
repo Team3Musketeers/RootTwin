@@ -10,11 +10,14 @@ import { Session } from "../src/ops/session";
 import { ROUGH } from "../src/ops/truth";
 
 const n = Number(process.argv[2] ?? 40), first = Number(process.argv[3] ?? 1), only = process.argv[4] === "all" ? undefined : process.argv[4], kind = process.argv[5] ?? "usual", rough = ROUGH[kind]?.how, LIFE = 24, t0 = Date.now(), out: Record<string, unknown> = {};
+const both = (a: Policy, b: Policy): Policy => (s) => { a(s); b(s); };
 const CREWS: Record<string, (seed: number) => Policy> = {
   "4h": (s) => rounds(s), day: (s) => rounds(s, 1), week: (s) => rounds(s, 7), month: (s) => rounds(s, 28),
   "day, not heard": (s) => rounds(s, 1, false), "week, not heard": (s) => rounds(s, 7, false), "month, not heard": (s) => rounds(s, 28, false),
   "limits, week": (s) => limits(s, 7), agents: () => agents(),
-  "agents, week": (s) => { const look = rounds(s, 7), help = agents(); return (x) => { look(x); help(x); }; },             // the same crew goes on looking once a week, above all at what has no sensor
+  "limits, week, not heard": (s) => limits(s, 7, false),
+  // the same crew goes on looking once a week, above all at what has no sensor
+  "agents, week": (s) => both(rounds(s, 7), agents()), "agents, week, not heard": (s) => both(rounds(s, 7, false), agents()),
 };
 for (const pack of PACKS.filter((p) => !only || p.id === only)) {
   const plant = complete({ ...pack, life: LIFE }), sum: Record<string, { breakdowns: number; stop: number; cost: number; swapped: number; checks: number }> = {};

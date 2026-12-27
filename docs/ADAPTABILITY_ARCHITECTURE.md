@@ -34,11 +34,14 @@ Files: [config/plants/](../config/plants). Schema: [config/schema/plant.schema.j
 |---|---|---|
 | `stations` | Order of the line, seconds per unit, buffer, kind of machine, its parts (`drive`), a second way to produce | Required |
 | `signals` | Tag name in the PLC, what it is on (`FIL.bearing`), what it measures, unit, `scale` and `offset` | Virtual signals and rounds, see section 5 |
-| `calendar` | Shifts and planned stops: work done there costs no production | Required |
-| `crew` | Skills, shift, and who is authorised to lock out | Required, at least one authorised person |
-| `spares` | Stock, price, delivery time, express delivery | Nothing on the shelf, one day away |
+| `stations[].tells` | Tags in which the controller says whether the machine runs, how fast, how many units, and which product | The agents see from the signals whether it runs |
+| `ambient` | Tag of the hall thermometer | What all housings have in common counts as the hall |
+| `calendar` | Shifts and planned stops: work done there costs no production. Time zone of the plant | Required, zone of the computer |
+| `crew` | Skills, shift or hours of duty, and who is authorised to lock out | Required, at least one authorised person |
+| `spares` | Stock, price, delivery time, express delivery, and which parts it fits when there are several sizes | Nothing on the shelf, one day away |
 | `orders` | Customer, units, due time, penalty | No penalty |
 | `money` | Margin per unit, cost of an hour of work | Required |
+| `life` | How many times longer parts last here than in the library, whose hours are squeezed for demonstrations | 24 for a real plant (an hour there is a day here), 1 for a demonstration |
 | `illustrative` | `true` = invented values for a demonstration | Required, so that nobody mistakes a demo for data |
 
 A station with everything the schema needs:
@@ -74,8 +77,25 @@ python -m roottwin.plant check config/plants/bottling-plant.json
 | **OPC UA** (Siemens, Beckhoff, Codesys, Factory I/O...) | Built: one line in `config/enterprise.yaml` reads every tag of a pack | [connector.py](../roottwin/enterprise/connector.py) |
 | **MQTT** | Built, same way | same file |
 | **Recorded raw values to normal units** | Built | `python -m roottwin.plant replay <pack> <log.csv>` |
-| **Synthetic plant** | Built: the engine produces readings with noise, faults and lying sensors | [world.ts](../frontend/src/ops/world.ts), [sensors.ts](../frontend/src/ops/sensors.ts) |
-| **ERP / MES / maintenance system** (orders, stock, people) | **Not built.** The pack fields are the contract: an export has to fill `orders`, `spares`, `crew` | |
+| **Synthetic plant** | Built: the engine produces readings with noise, faults and lying sensors, and ten kinds of plants that do not keep to the library | [world.ts](../frontend/src/ops/world.ts), [sensors.ts](../frontend/src/ops/sensors.ts), [truth.ts](../frontend/src/ops/truth.ts) |
+| **Stock, open orders, shift plan** (Excel, CSV, as SAP and others export them; English, French, German column names) | Built. Every row that is left out has a reason, and what no list can know stays open for a person | [erp.ts](../frontend/src/ops/erp.ts), pages `?ops=connect` and `?ops=live`, [samples](../config/samples/company) |
+| **Work orders out**, to SAP, Maximo, MaintainX, Limble, Atlas | Built: one mapping file per system, each order leaves once and only once. Tried with our own stand-in only | [outbox.py](../roottwin/enterprise/outbox.py), [config/outbox](../config/outbox) |
+
+### The agents on a plant that really talks
+
+```
+controller ──OPC UA──► connector ──► night watch: the same agents, day and night ──► every browser (?ops=live)
+             or MQTT                  state survives a restart · journal: who decided what, when, why ──► outbox ──► maintenance system
+```
+
+`python -m roottwin.live` reads the block `live` of [enterprise.yaml](../config/enterprise.yaml). `python -m roottwin.live --simulate --open` (or `Start-Live-Plant.cmd`) does
+the same with a simulated controller that speaks real OPC UA. Without any server the whole chain runs inside the page `?ops=live`.
+
+- **What is normal** is learned from the plant itself: roughly in six hours, better after a day, three days and a week. Then it stays, so that slow wear is not learned as normal.
+- **What a person has to do** because no program can or may (order the spare, turn a machine down, or back up) becomes an errand on the page. The agents count on
+  it when somebody has said that it is done.
+- **People** log in with a name and a role, and sign for nobody else. Without anybody entered only the computer of the server may give orders.
+- **Silence, wrong clocks and nonsense** from a controller are reported to people. They neither stop the watch nor undo an approved repair.
 
 A whole plant over OPC UA:
 
@@ -136,6 +156,7 @@ times what a breakdown costs there, times how well the sensor would show it.
 |---|---|---|
 | A bearing size, a gear ratio, a pump with 9 vanes | A number in the pack. The 3D model is generated from it | |
 | A failure mode | One entry in [library.ts](../frontend/src/ops/library.ts), one effect in [damage.ts](../frontend/src/ops/scene/damage.ts) | Engine, agents and game pick it up |
+| A failure that nobody had thought of | Nothing. The agents say that they do not know the pattern, a person looks and gives it a name, and from then on they look for it at every part of that kind in the plant | |
 | A component type | One entry in the library, one model in [models.ts](../frontend/src/ops/scene/models.ts), the type in the schema | See the [checklist](COMPONENT_CHECKLIST.md) |
 | A kind of machine | Its outline in [line.ts](../frontend/src/ops/scene/line.ts), its usual parts and names in the adapter | |
 | A language | Words in the three lists of the adapter | |
@@ -143,20 +164,22 @@ times what a breakdown costs there, times how well the sensor would show it.
 ## 7. The way into a real company
 
 1. **Bring the tag list.** Read it on the page, correct the guesses with somebody who knows the line.
-2. **Fill in what no list can say:** margin per unit, spares, shifts, who may lock out. Set `illustrative` to `false`.
+2. **Bring stock, open orders and the shift plan** as Excel or CSV. Then fill in what no list can say: margin per unit, who may lock out, what a late order costs.
+   Set `illustrative` to `false`: from then on the agents count in days, not in hours.
 3. **Look back.** Load recorded readings of a period with a known failure. Would the watcher have seen it, and when? This step
    needs no connection to the plant.
 4. **Listen.** Connect read-only through OPC UA or MQTT. The agents watch and stay at level 0 of the autonomy ladder.
 5. **Advise.** A person decides on every plan. The track record starts to count.
 6. **Prepare and act within limits,** only for failure types whose record allows it, and only what can be undone.
 
-Steps 1 to 3 work today in this prototype. Steps 4 to 6 need work, see the [limits](PROTOTYPE_LIMITS.md).
+Steps 1 to 3 work today with the data of a company. Steps 4 to 6 are built too, but only our own simulated controller and our own stand-in for a maintenance
+system have gone through them, see the [limits](PROTOTYPE_LIMITS.md).
 
 ## 8. Limits of this design
 
 - The dictionary of the adapter knows about 250 words. Free-form names (`X17_B`) end up as "not recognised" and need a person.
 - The library has 12 parts and 16 failure modes. A robot gripper, an oven burner or a laser source is not in it.
 - The numbers of the library follow maintenance practice, but they are **assumptions**. On a real plant the normal is learned from
-  its own data, and the speed of the wear has to be corrected by the learner.
+  its own data, and every part that comes out corrects how fast parts wear there.
 - A line is a chain: one station after the other. Branches, rework loops and shared machines are not modelled.
-- The readings of the connector are published in the names of the pack, but the agents of the control room do not listen to them yet.
+- One server watches one line. The history it looks back on is thirty days at the most.

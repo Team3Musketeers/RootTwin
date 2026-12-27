@@ -12,7 +12,7 @@ that waits for an answer. Plan B: `?ops=show` plays the same story by itself.
 | 10 s | *Next event* : le roulement s'ouvre | La presse tourne encore. Aucune alarme. Mais nos agents ont vu un roulement quitter **sa propre normale**. Et ils nomment la pièce. |
 | 20 s | *Go as Amal* (le plan arrive tout seul) | Un seul signal peut mentir. Alors ils posent **une seule question** au technicien : une mesure, machine en marche. C'est confirmé. |
 | 30 s | Tirer le curseur du temps vers la droite | Regardez l'avenir de cette pièce. Ici les agents l'ont vue. Là, un technicien l'entendrait. **Et là, tout s'arrête.** |
-| 40 s | Montrer la liste des plans | 168 futurs calculés. Dans cette simulation, ne rien faire coûte 40 000 euros. Demain, au changement d'équipe : 150. Et c'est un humain qui dit oui. |
+| 40 s | Montrer la liste des plans | 240 futurs calculés. Dans cette simulation, ne rien faire coûte 40 000 euros. Cette nuit, pendant l'arrêt prévu : 2 300, risque compris. Et c'est un humain qui dit oui. |
 | 50 s | *Approve this plan* | Le technicien garde ses mains, son jugement et son cadenas. **L'agent lui donne du temps.** |
 | 56 s | *Connect a plant → Dairy* | Et votre usine ? Donnez-nous la liste de vos capteurs. La voilà. » |
 
@@ -24,25 +24,50 @@ that waits for an answer. Plan B: `?ops=show` plays the same story by itself.
 | 10 s | *Next event*: the bearing opens | The press is still running. No alarm. But our agents saw one bearing leave **its own normal**. And they name the part. |
 | 20 s | *Go as Amal* (the plan comes by itself) | One signal can lie. So they ask the technician **one question**: a single measurement, machine running. Confirmed. |
 | 30 s | Drag the time slider to the right | Look into the future of this part. Here the agents saw it. Here a technician would hear it. **And here everything stops.** |
-| 40 s | Point at the list of plans | 168 futures tried. In this simulation, doing nothing costs 40,000 euros. Tomorrow at the changeover: 150. And it is a human who says yes. |
+| 40 s | Point at the list of plans | 240 futures tried. In this simulation, doing nothing costs 40,000 euros. Tonight, in the planned stop: 2,300, risk included. And it is a human who says yes. |
 | 50 s | *Approve this plan* | The technician keeps the hands, the judgement and the lock. **The agent gives them time.** |
 | 56 s | *Connect a plant → Dairy* | And your plant? Give us your list of sensors. Here it is." |
 
 Keep the words "in this simulation": the prices are invented, and the jury respects who says so first.
 
+## The question that will come: "A good technician finds it anyway"
+
+Agree first. It is true, and we calculated how true it is.
+
+**Français :** « Vous avez raison, et nous l'avons calculé. Celui qui regarde chaque pièce chaque jour ne rate rien : 0 panne sur 207. Une fois par semaine,
+c'est entre 11 et 91. Une fois par mois, entre 19 et 168. **Avec nos agents et un seul regard par semaine : 0.** Une usine a des milliers de
+pièces, personne ne les regarde toutes chaque jour. Les agents regardent toutes les cinq minutes, et ils ont dérangé un technicien deux ou trois fois en dix semaines. C'est une simulation, la méthode
+est écrite. »
+
+**English:** "You are right, and we calculated it. Whoever looks at every part every day misses nothing: 0 of 207. Once a week it is between 11 and 91. Once a
+month between 19 and 168. **With our agents and one look a week: 0.** A plant has thousands of parts, nobody looks at all of them every day. The agents look
+every five minutes, and they called a technician two or three times in ten weeks. It is a simulation, and the method is written down."
+
+Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when somebody always hears the last day of a part, the higher one when nobody does.
+
 ## If they ask
 
 | Question | Answer in one breath | Show |
 |---|---|---|
-| **Is it only talk?** | "Same shift, same faults, same crew. Without agents one breakdown and €48,900. With agents none and €160. Simulated, and you can play against it." | Report at the end of the shift |
+| **Is it only talk?** | "Same shift, same faults, same crew. Without agents one breakdown and €48,900. With agents none and €420. Simulated, and you can play against it." | Report at the end of the shift, or the strip *The same shift without agents* |
 | **Why not just a dashboard?** | "58 % of maintenance teams already use AI, 79 % have as much downtime as before. A dashboard shows a value. Nobody orders the spare." | [Brief](RESEARCH_AND_VALUE_BRIEF.md), section 1 |
-| **Will it replace technicians?** | "It needs them more: 503 checks by hand in our test. And only the person who does the work may lock a machine out." | Technician desk |
-| **What if the AI is wrong?** | "It was: six healthy parts in 120 tests. So a separate Guard checks each plan, a human approves, and the track record is on the screen. Trust is earned." | Manager desk: *What the agents may do alone* |
-| **Is it real AI?** | "Statistics that notice, Bayes that names the cause, simulation that plans, an agent that says no. We chose methods we can test. A language model may explain, it does not decide." | *Everything the agents said* |
-| **Does it work on real data?** | "Two checks. On really damaged bearings our formula is within 0.7 %. On a real milling tool the watcher warned six runs before the end. On a second, faster one it came too late. A plant is the next step." | Lab: *Checked on real damaged bearings*. Connect: *Real recordings* |
-| **Our plant is different.** | "The machine is, its parts are not. Twelve parts, sixteen ways to fail. Your tag list is enough to start." | Connect: *Press shop*, in German |
-| **We have no sensors.** | "Your controller already measures the cycle time. Ford gained 15 % technical availability with that alone, by its own account." | Connect: *Next sensor worth its price* |
-| **What is missing for a product?** | "Live data into the agents, an interface to your ERP, security, and a pilot. We wrote it down." | [Limits](PROTOTYPE_LIMITS.md) |
+| **Will it replace technicians?** | "It needs them: 531 checks by hand in 120 test runs. And only the person who does the work may lock a machine out." | Technician desk |
+| **What if the AI is wrong?** | "It was: seven healthy parts in 120 tests. So a separate Guard checks each plan, a human approves, and the track record is on the screen. Trust is earned." | Manager desk: *What the agents may do alone* |
+| **Is it real AI?** | "Statistics that notice, Bayes that names the cause, simulation that plans, an agent that says no. We chose methods we can test. A language model may explain, it does not decide." | Type a question into *Ask the agents* |
+| **What if it is something new?** | "Then they say: I do not know this pattern, please look. A person names it once, and from then on they look for it at every machine." | Scenario *The stranger* |
+| **Does it work on real data?** | "Three checks. On really damaged bearings our formula is within 0.7 %, and our ear heard the damage after four seconds. On a real milling tool the watcher noticed the wear in run 3, the edge was gone in run 11. On a second, faster tool it was no better than an ordinary limit. A plant is the next step." | Lab: *Checked on real damaged bearings*. Connect: *Real recordings* |
+| **Is it connected to anything?** | "To a controller over OPC UA, the language of real controllers. Ours is simulated, the connection is not. Break something, the agents are not told." | `Start-Live-Plant.cmd`, or `?ops=live` online |
+| **Our plant is different.** | "The machine is, its parts are not. Twelve parts, sixteen ways to fail. Your tag list is enough to start, your stock list and shift plan can come from Excel." | Connect: *Press shop*, in German |
+| **We have no sensors.** | "Your controller already measures the cycle time. Ford gained 15 % technical availability with that alone, by its own account. And a phone can listen." | Connect: *Next sensor worth its price*. `?ops=listen` |
+| **What is missing for a product?** | "A pilot. The doors to controller, SAP and Excel are built, but only our own stand-ins have gone through them. We wrote it down." | [Limits](PROTOTYPE_LIMITS.md) |
+
+## If there are two more minutes
+
+1. **Live:** `?ops=live`, *Start it in this page*, *Break something*, choose a part, *Break it, quietly*. Let somebody from the jury choose. The agents only get
+   the messages of the controller. In our test of 34 failures half were noticed within 40 seconds and nine of ten within 90 (24 hours of wear, 5 hours a
+   minute). Not the conveyor shaft: it has no sensor nearby, and that is worth saying too.
+2. **A real machine in the room:** `?ops=listen` on a phone or the laptop. A fan or a coffee machine runs for half a minute, then hold a sheet of paper into the
+   air stream. Without a machine: *No machine here: use an example*.
 
 ## Before you go on stage
 
@@ -50,3 +75,4 @@ Keep the words "in this simulation": the prices are invented, and the jury respe
 - [ ] Graphics setting chosen. Window full screen (F11). Notifications off.
 - [ ] `?ops=show` open in a second tab as plan B. A hidden tab costs nothing.
 - [ ] No internet needed: started from `Start-Control-Room.cmd`, everything is local.
+- [ ] The listening page needs the microphone: allow it once before, in the same browser.

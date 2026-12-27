@@ -7,34 +7,28 @@ customer.
 
 | Topic | In this prototype | Needed in a real plant |
 |---|---|---|
-| **Data for the agents** | Readings of a simulated plant, with noise, neighbours that disturb each other, and sensors that lie | Live readings. The connector (OPC UA, MQTT) already converts them to the names of the plant pack, **but the agents of the control room do not listen to it yet** |
-| **Measured data** | Two checks, see section 3 | Months of readings from the plant itself, with known failures |
-| **Component library** | 12 parts, 16 failure modes. Shapes follow maintenance practice, **numbers are assumptions** | Values from the maker, from the maintenance history, corrected by the learner |
-| **Time** | Hours stand for weeks: a bearing wears out in about 30 to 46 hours | Real wear takes weeks or months. The method does not depend on the scale, the thresholds would be tuned again |
-| **Prices, people, orders** | Invented, marked `illustrative` in every plant pack | From ERP, MES and maintenance system. No such interface is built |
-| **Work orders** | Exist only in the page | Written back into SAP PM, Maximo or another system |
-| **Lockout** | A game step that teaches the order | The company's own procedure, a real lock, the authorised person. Software never replaces it |
-| **Agents that act alone** | May order a spare and slow a machine down, in the simulation, after enough confirmed findings | Only with the plant's approval, only inside limits that the PLC enforces |
-| **Security** | No login, no roles on the server. The OPC UA server runs without security in the demo network | Users and rights, encrypted OPC UA, a zone model such as IEC 62443, an audit log |
-| **Availability** | One browser tab, or one Docker host | Redundancy, monitoring, updates without a stop |
+| **Data for the agents** | In the game: readings of a simulated plant, with noise, sensors that lie, products that change. On the page `?ops=live`: messages of a controller over **OPC UA** or MQTT. The agents listen day and night, also when no browser is open. **Tried from end to end with our own simulated controller only** | A real controller: one block in [enterprise.yaml](../config/enterprise.yaml), and a week in which the agents learn what is normal |
+| **Measured data** | Three checks, see section 3 | Months of readings from the plant itself, with known failures |
+| **Component library** | 12 standard parts, 16 ways to fail. Shapes follow maintenance practice, **numbers are assumptions**. A failure that is not in it is learned when a person finds it and gives it a name | Values from the maker and from the maintenance history |
+| **Time** | The game squeezes weeks into hours: a bearing lasts 30 to 46 hours. A plant file says how much longer parts really last (`life`). Without a word a real plant gets 24: an hour of the library is a day there. Section 4 has the numbers for both | The real speed of wear. The agents correct it with every part that comes out |
+| **Prices, people, orders** | Invented, marked `illustrative` in every plant pack. Stock, open orders and the shift plan can be read from Excel or CSV exports, with the column names of SAP and others in three languages. **Tried with sample files that we made ourselves** | The lists of the company, and two things that no list knows: who may lock out, and what a late order costs |
+| **Work orders** | In the game they exist only in the page. From the live page an approved order leaves once, and only once, for SAP, Maximo, MaintainX, Limble or Atlas ([mapping files](../config/outbox)). **None of these systems was ever asked: we tried it with our own stand-in** | Access, a test client, and somebody who checks every field |
+| **Lockout** | A step that teaches the order | The company's own procedure, a real lock, the authorised person. Software never replaces it |
+| **Agents that act alone** | They may write one thing to a controller: a lower speed, if the plant names the node for it, the manager has allowed it and the record of the agents is good enough. Back up only when a person says so. Everything else is an errand for a person | The plant's approval, and limits that the PLC enforces |
+| **Security** | Login with roles that may do as little as their work needs, encrypted OPC UA with certificates, a journal in which a changed entry shows. A second agent that had not written the code reviewed it and found fifteen faults, all repaired | Certificates for the web page, the user directory of the company, a zone model such as IEC 62443, a test by outsiders |
+| **Availability** | One program that starts again by itself and goes on where it stopped | Redundancy, monitoring, updates without a stop |
 | **Rules** | No certification of any kind | Machinery Regulation (EU) 2023/1230, AI Act, works council, legal advice |
 
 RootTwin stays **outside the safety chain** on purpose. It reads, calculates and advises. It never reads or writes a safety signal.
 
 ## 2. Assumptions behind the simulation
 
-- **Wear** grows by the same factor in the same time (exponential), faster at higher speed, with random jitter. Real damage
-  can pause or jump.
-- **Signals** follow the wear in proportion, with normal noise, one reading every five minutes, and ±20 % difference between machine and
-  library. Real signals drift with the product, the weather and the operator.
-- **A person on a round** notices a part when its damage passes a level set per failure mode, on two rounds per shift. Because time is
-  squeezed, four hours between two rounds weigh more than in reality. The lab therefore also shows when a person
-  *standing beside the machine all day* could notice.
-- **The two crews without agents are good crews.** They repair as fast, order express when it pays, and wait for a planned stop when the
-  damage allows it. One of them also has a dashboard with fixed limits.
+- **A person on a round** notices a part when its damage passes a level set per failure mode. Somebody who is beside the machine hears the last
+  stage (over 90 % damage) in any case. That is generous: section 4 shows what it is worth.
+- **All crews are good crews.** They repair equally fast, order express when it pays, and wait for a planned stop when the damage allows it.
 - **A breakdown** takes longer than a planned swap (1.7 times the work, 1.8 times the parts), because it damages its neighbours.
 - **The line** is a chain of stations with buffers. No branches, no rework loops, no quality model beyond a scrap share.
-- **The planner** tries 24 futures per option. Its risks are therefore steps of about 4 %.
+- **The planner** tries 24 futures per option, and takes the chance of a breakdown from 120 versions of the truth.
 - **Checks by hand** find a real fault in about 95 % of the cases once the damage is above 6 %, and give a false hit in 4 %.
 
 ## 3. What was checked on measured data
@@ -42,27 +36,71 @@ RootTwin stays **outside the safety chain** on purpose. It reads, calculates and
 | Check | Data | Result |
 |---|---|---|
 | **Does the bearing formula hold?** From size and speed alone it gives the frequency at which a damaged bearing knocks | Case Western Reserve University, bearing 6205 with a pit of 0.18 mm, about 1,797 rpm ([bearing_spectrum.py](../scripts/bearing_spectrum.py)) | Outer race: formula 106.9 Hz, measured 107.7 Hz. Inner race: 162.6 and 161.5 Hz. Within 0.7 %, and in both cases the highest line of the spectrum |
-| **Does the watcher work on a real machine?** The same agent, untouched, reads the four signals of a milling machine whose cutting edge wears | University of California, Berkeley, two tools ([recorded.ts](../frontend/src/ops/recorded.ts), page `?ops=connect`) | Tool with 17 runs: first signal in run 3, motor current in run 5, edge worn out (0.3 mm) in run 11. Tool with 6 runs: noticed in run 2, worn out in run 4. **An ordinary limit was passed in run 2 as well: no advantage there** |
+| **Does the watcher work on a real machine?** The same agent, untouched, reads the four signals of a milling machine whose cutting edge wears | University of California, Berkeley, two tools ([recorded.ts](../frontend/src/ops/recorded.ts), page `?ops=connect`) | Tool with 17 runs: noticed in run 3, edge worn out (0.3 mm) in run 11. Tool with 6 runs: noticed in run 2, worn out in run 4. **An ordinary limit was passed in run 2 as well: no advantage there** |
+| **Does the ear of the listening page work?** The same code that listens to the microphone (`?ops=listen`) gets the sound of a good bearing, then of a damaged one | The same bearings of Case Western Reserve University, three damaged ones | The change was heard after 3.9 seconds each time. No false alarm in the ten seconds before. **Never tried with a microphone at a real machine** |
 
-Two checks are an indication, not a proof. The diagnosis, the forecast and the planner were tested on simulated plants only.
+Three checks are an indication, not a proof. The diagnosis, the forecast and the planner were tested on simulated plants only.
 
-## 4. What is not built
+## 4. What we calculated, and what it is worth
 
-- The control room on live data. The missing piece is a source that fills the agents' observation from telemetry instead of
-  from the simulated plant.
-- Interfaces to ERP, MES and maintenance systems.
-- A language model in the control room. All sentences there come from templates, all decisions from tested code. The maintenance
-  copilot of the 3D factory can use one, see the README.
-- Learning of new failure modes. The learner corrects odds, it does not invent.
-- More than one line at a time, more than one user in the control room.
-- Phones. The pages are made for a screen of at least 1280 pixels.
+All of it is simulated, with invented prices. GitHub repeats it after every change of the agents ([numbers.yml](../.github/workflows/numbers.yml)).
 
-## 5. Known weak spots
+### 4.1 Plants that do not keep to the library
 
-- **Few sensors, no night crew:** in the city pumping station the agents help least. Without a signal nearby they are as blind as everybody.
-- **6 % of the simulated faults** were not seen by the agents before the stop (27 of 435, see [lead.json](../frontend/src/ops/lead.json)).
-  25 of them were on parts without any signal nearby.
-- **The simulator and the agents share one component library** (with ±20 % difference per machine). This flatters the agents. Only data
-  from a plant can show by how much.
+A simulator that shares its library with the agents flatters them. So the same 207 worn parts were run again in plants that go their own way.
+
+| The plant | Breakdowns: good crew | with alarm limits | with agents | Healthy parts swapped | Stop within the range given (80 % would be right) |
+|---|---|---|---|---|---|
+| As the library of the agents believes | 154 | 144 | 21 | 7 | 97 % |
+| Noise that remembers | 154 | 146 | 56 | 2 | 100 % |
+| Hall ±4 °C over the day | 154 | 149 | 17 | 8 | 98 % |
+| Four products | 154 | 145 | 20 | 9 | 94 % |
+| A fifth of the readings lost, outages | 154 | 149 | 21 | 9 | 97 % |
+| Effects off by up to a half, some with the other sign | 154 | 137 | 39 | 4 | 89 % |
+| Wear that runs away at the end | 167 | 171 | 20 | 5 | 97 % |
+| Wear that pauses and jumps | 167 | 157 | 41 | 10 | 72 % |
+| Parts last half as long | 181 | 180 | 47 | 5 | 72 % |
+| The load of one station changes for good | 154 | 147 | 14 | 22 | 97 % |
+| **A bit of everything** | 166 | 164 | **78** | 9 | 86 % |
+
+The agents hold up well when readings are lost, products change or a load changes. They suffer from **noise that remembers itself** and from **wear that
+rests and jumps**. "A bit of everything" is the line to quote.
+
+### 4.2 Does a good crew need agents at all?
+
+The jury's question, and the game does not answer it: two rounds a shift in squeezed time are like one look at every part every four days. So nothing is
+squeezed here: a bearing lasts 30 to 46 days, 207 worn parts in 120 stretches of 72 days. The first number holds when somebody always hears the last day
+of a part, the second when nobody does.
+
+| Who watches | Breakdowns of 207, plant as the library believes | A bit of everything |
+|---|---|---|
+| Somebody looks at every single part every four hours | 0 | 0 |
+| Somebody looks at every single part every day | 0 | 9 to 14 |
+| Somebody looks at every single part every week | 11 to 91 | 53 to 147 |
+| Somebody looks at every single part every four weeks | 19 to 168 | 58 to 176 |
+| Alarm limits, and a look every week | 2 | 15 |
+| Agents alone, nobody makes rounds | 5 | 6 |
+| **Agents, and a look every week** | **0** | **4** |
+
+**The jury is right: whoever really looks at every part every day misses next to nothing.** With agents one look a week was as good, and better in the plant with a bit of
+everything. Our lines have 16 to 22 parts, a plant has thousands, and nobody looks at all of them every day. The agents look every five minutes and called a person 2.3 times
+in 72 days per line. In the first column everything that broke with agents alone was a part without any sensor nearby: that is what the weekly look is for.
+
+## 5. What is not built, or was never tried
+
+- A real controller, a real maintenance system, a real ERP. All three doors are built and were opened with our own stand-ins only.
+- The live page on a phone in a real Wi-Fi, the starter files on a computer that has never seen the project, a GitHub Codespace.
+- A language model in the control room. All sentences there come from templates, all decisions from tested code. The maintenance copilot of the 3D factory
+  can use one, see the README.
+- More than one line per server.
+- Branches, rework loops and machines that two lines share.
+
+## 6. Known weak spots
+
+- **Without a signal nearby the agents are as blind as everybody.** 15 of 261 simulated faults were not seen before the stop, and all of them were on such
+  parts ([lead.json](../frontend/src/ops/lead.json)).
+- **They swap healthy parts too:** 7 in 120 stretches of three days, and 22 when the load of a machine changes for good and nobody says so. That is why the record is on
+  the screen and a person decides.
 - **Two causes with the same pattern** cannot be told apart without a check by hand. The agents then ask instead of guessing.
 - **Very fast failures,** faster than a few readings, are a job for the protection relay, not for agents.
+- **Forecasts are ranges.** For parts that last half as long as usual the real stop lay inside the range in 72 % of the cases, not in 80 %.

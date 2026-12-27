@@ -43,8 +43,8 @@ export function rounds(seed = 1, every = 0, heard = true): Policy {
 
 /** Usual alarm limits, relative to the normal value. */
 export const LIMIT: Record<Measure, [number, number]> = { vibration: [1.8, 0], temperature: [1.3, 0], current: [1.25, 0], cycle: [1.12, 0], pressure: [1.8, 0.75], flow: [9, 0.8], particles: [3, 0] };
-export function limits(seed = 1, every = 0): Policy {
-  const base = rounds(seed, every), hot = new Map<number, number>(), rng = new Rng(seed * 17 + 3), quiet = new Map<number, number>();
+export function limits(seed = 1, every = 0, heard = true): Policy {
+  const base = rounds(seed, every, heard), hot = new Map<number, number>(), rng = new Rng(seed * 17 + 3), quiet = new Map<number, number>();
   return (s) => {
     base(s);
     if (s.t % 5) return;

@@ -258,6 +258,56 @@ function chain(spec: DriveSpec): Model {
   ] };
 }
 
+/** Parallel gripper: two pistons in one bore push the jaws towards each other along a T-shaped guide. The bore is open in front. */
+function gripper(spec: DriveSpec): Model {
+  const rb = Math.max(0.016, Math.min(0.03, (spec.bore ?? 50) / 2000)), len = 0.44, c = len / 2, y0 = -0.092, half = 0.046, k = 0.004, top = y0 + half, reach = 0.108, stroke = 0.036, a = Math.PI - Math.asin(0.66);       // reach: from the middle to an open jaw, stroke: how far it closes
+  const across = (pts: P.P2[], s: number, z: number, bevel = 0.0015) => at(P.push(pts.map(([p, y]): P.P2 => [s * p, y]), -z, z, bevel), 0, 0, 0, 0, H);       // outline in the plane of the jaws, p counted towards the middle: s = -1 for the left jaw, 1 for the right one
+  const cover = (s: number) => P.join(P.push([[half, -half + k], [half, half - k], [half - k, half], [-half + k, half], [-half, half - k], [-half, -half + k], [-half + k, -half], [half - k, -half]], c + s * 0.148 - 0.0115, c + s * 0.148 + 0.0115, 0.002), ...[-1, 1].flatMap((sy) => [-1, 1].map((sz) => at(s > 0 ? P.screws(0, 1, 0.005) : P.screws(0, 1, 0.005).rotateY(Math.PI), c + s * 0.1595, sy * 0.034, sz * 0.034))));
+  const jaw = (s: number) => P.join(P.push([[0.0155, 0.0085], [0.036, 0.0085], [0.036, 0.042], [0.032, 0.046], [-0.032, 0.046], [-0.036, 0.042], [-0.036, 0.0085], [-0.0155, 0.0085], [-0.0155, 0.0135], [-0.0252, 0.0135], [-0.0252, 0.0268], [0.0252, 0.0268], [0.0252, 0.0135], [0.0155, 0.0135]], -0.0375, 0.0375, 0.0015), across([[-0.034, 0.045], [0.034, 0.045], [0.034, 0.052], [0.028, 0.058], [0.028, 0.113], [0.011, 0.113], [0.003, 0.107], [-0.03, 0.058], [-0.034, 0.052]], s, 0.023), ...[-0.012, 0.012].map((z) => at(P.screws(0, 1, 0.0042), -s * 0.002, 0.096, z, 0, s > 0 ? 0 : Math.PI)));
+  const pad = (s: number) => across([[0.028, 0.06], [0.0358, 0.06], ...Array.from({ length: 8 }, (_, i): P.P2[] => [[0.038, 0.0612 + i * 0.006], [0.038, 0.0644 + i * 0.006], [0.0358, 0.066 + i * 0.006]]).flat(), [0.028, 0.108]], s, 0.021, 0.0006);
+  const piston = (s: number) => P.join(P.turn([[-0.02, 0], [-0.02, rb - 0.003], [-0.018, rb - 0.0008], [-0.006, rb - 0.0008], [-0.0055, rb - 0.005], [0.0055, rb - 0.005], [0.006, rb - 0.0008], [0.018, rb - 0.0008], [0.02, rb - 0.003], [0.02, 0]], { seg: 40 }), at(new THREE.CylinderGeometry(0.0085, 0.0085, half + 0.014, 18), -s * 0.004, half / 2 + 0.007, 0));
+  const fit = (s: number) => at(P.join(P.push(P.circle(0.0095, 6), 0, 0.009, 0.001), ring(0.009, 0.02, 0.005, 0.0078, 0.001, { seg: 20 })), c + s * 0.148, y0, half, 0, -H), air = (s: number) => P.pipe(P.bent([[c + s * 0.148, y0, half + 0.012], [c + s * 0.148, y0, half + 0.052], [c + s * 0.148, -AXIS + 0.004, half + 0.052]], 0.03), 0, 0.0052, { around: 12, up: [1, 0, 0] });
+  const pieces: ModelPiece[] = [
+    { id: "body", name: `Cylinder body, ${Math.round(rb * 2000)} mm bore`, mat: "brushedAlu", g: P.push([[half, -half + k], [half, half - k], [half - k, half], [-half + k, half], [-half, half - k], [-half, rb * 0.66], ...P.arc(0, 0, rb, a, -a, 32), [-half, -rb * 0.66], [-half, -half + k], [-half + k, -half], [half - k, -half]], c - 0.136, c + 0.136, 0.0015), pos: [0, y0, 0], away: [0, 0, 0], housing: true },
+    { id: "coverA", name: "Left cover", mat: "graphite", g: cover(-1), pos: [0, y0, 0], away: [-0.09, 0, 0] }, { id: "coverB", name: "Right cover", mat: "graphite", g: cover(1), pos: [0, y0, 0], away: [0.09, 0, 0] },
+    { id: "pistonA", name: "Left piston", mat: "sheetGrey", g: piston(-1), pos: [c - reach, y0, 0], away: [0, 0, 0.15], slide: stroke }, { id: "pistonB", name: "Right piston", mat: "sheetGrey", g: piston(1), pos: [c + reach, y0, 0], away: [0, 0, 0.15], slide: -stroke },
+    { id: "sealA", name: "Piston seal, left", mat: "robotOrange", g: ring(-0.0053, 0.0053, rb - 0.0052, rb - 0.0003, 0.001, { seg: 40 }), pos: [c - reach, y0, 0], away: [0.04, 0, 0.15], slide: stroke }, { id: "sealB", name: "Piston seal, right", mat: "robotOrange", g: ring(-0.0053, 0.0053, rb - 0.0052, rb - 0.0003, 0.001, { seg: 40 }), pos: [c + reach, y0, 0], away: [-0.04, 0, 0.15], slide: -stroke },
+    { id: "guide", name: "Parallel guide", mat: "sheetGrey", g: P.push([[-0.034, 0], [0.034, 0], [0.034, 0.004], [0.032, 0.006], [0.014, 0.006], [0.014, 0.0145], [0.024, 0.0145], [0.024, 0.0245], [0.0225, 0.026], [-0.0225, 0.026], [-0.024, 0.0245], [-0.024, 0.0145], [-0.014, 0.0145], [-0.014, 0.006], [-0.032, 0.006], [-0.034, 0.004]], c - 0.152, c + 0.152, 0.001), pos: [0, top, 0], away: [0, 0.07, 0] },
+    { id: "jawA", name: "Left jaw", mat: "paintBlue", g: jaw(-1), pos: [c - reach, top, 0], away: [-0.07, 0.15, 0], slide: stroke }, { id: "jawB", name: "Right jaw", mat: "paintBlue", g: jaw(1), pos: [c + reach, top, 0], away: [0.07, 0.15, 0], slide: -stroke },
+    { id: "padA", name: "Left pad", mat: "rubber", g: pad(-1), pos: [c - reach, top, 0], away: [-0.025, 0.15, 0], slide: stroke }, { id: "padB", name: "Right pad", mat: "rubber", g: pad(1), pos: [c + reach, top, 0], away: [0.025, 0.15, 0], slide: -stroke },
+    { id: "rest", name: "Rest for the part", mat: "castIron", g: across([[-0.03, 0.0262], [0.03, 0.0262], [0.03, 0.062], [0.026, 0.0609], [0, 0.0349], [-0.026, 0.0609], [-0.03, 0.062]], 1, 0.02), pos: [c, top, 0], away: [0, 0.12, 0] },
+    { id: "part", name: "Part that is gripped", mat: "brushedAlu", g: at(ring(-0.03, 0.03, 0.019, 0.034, 0.002, { seg: 52 }), 0, 0, 0, 0, H), pos: [c, top + 0.083, 0], away: [0, 0.22, 0] },
+    { id: "fittings", name: "Air fittings", mat: "brass", g: P.join(fit(-1), fit(1)), away: [0, 0, 0.07] },
+    { id: "hoses", name: "Air hoses", mat: "plasticBlack", g: P.join(air(-1), air(1), ...[-1, 1].map((s) => at(ring(0, 0.012, 0.004, 0.012, 0.001, { seg: 20 }), c + s * 0.148, -AXIS, half + 0.052, 0, 0, H))), away: [0, 0, 0.11] },
+    { id: "stand", name: "Robot flange", mat: "castIron", g: at(P.join(P.turn([[0, 0], [0, 0.079], [0.002, 0.081], [0.012, 0.081], [0.014, 0.079], [0.0145, 0.05], [0.022, 0.042], [0.1, 0.042], [0.106, 0.048], [0.108, 0.06], [0.11, 0.062], [0.13, 0.062], [0.132, 0.06], [0.132, 0]], { seg: 52 }), at(P.screws(0.066, 6, 0.0055), 0.014)), c, -AXIS, 0, 0, 0, H), away: [0, 0, 0] },
+  ];
+  return { len, out: [0, 0], ratio: 1, focus: [c, -0.095, 0], span: 0.58, pieces };
+}
+
+/** Flow heater: six bent elements on a flange in a pipe that is cut open. Two elements belong to each of the three phases. */
+function heater(spec: DriveSpec): Model {
+  const len = 0.64, y0 = -0.05, R = 0.078, r = 0.072, x0 = 0.122, zs = [0.0465, 0.0279, 0.0093, -0.0093, -0.0279, -0.0465], high = (z: number) => Math.sqrt(0.0595 ** 2 - z * z), power = spec.kW ?? 18, open = { from: 118, sweep: 272, seg: 64 };
+  const loop = (z: number) => { const h = high(z), x1 = 0.548 - (0.0595 - h) * 0.6; return P.pipe(P.bent([[x0 - 0.024, h, z], [x1, h, z], [x1, -h, z], [x0 - 0.024, -h, z]], h * 0.999, 9), 0, 0.0056, { around: 14 }); }, phase = (i: number) => P.join(loop(zs[i * 2]), loop(zs[i * 2 + 1]));
+  const stud = (y: number, z: number) => P.join(at(ring(0.056, 0.092, 0, 0.0028, 0.0005, { seg: 10 }), 0, y, z), at(P.screws(0, 1, 0.0056).rotateY(Math.PI), 0.074, y, z)), strap = (a: [number, number], b: [number, number]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return at(P.push([[-0.0045, -0.0055], [0.0045, -0.0055], [0.0045, l + 0.0055], [-0.0045, l + 0.0055]], 0.0745, 0.0772, 0.0004), 0, a[0], a[1], Math.atan2(b[1] - a[1], b[0] - a[0])); };
+  const nozzle = (x: number) => at(P.join(P.turn([[0.068, 0.02], [0.068, 0.0255], [0.118, 0.0255], [0.12, 0.028], [0.12, 0.046], [0.1215, 0.0475], [0.1305, 0.0475], [0.132, 0.046], [0.132, 0.02]], { seg: 36 }), at(P.screws(0.0375, 4, 0.0048, 0, 45), 0.132)), x, 0, 0, 0, 0, H), saddle = (x: number) => P.push([[-0.09, -AXIS], [0.09, -AXIS], [0.09, -AXIS + 0.014], ...P.arc(0, y0, R + 0.0005, -0.36, -Math.PI + 0.36, 16), [-0.09, -AXIS + 0.014]], x - 0.015, x + 0.015, 0.002);
+  const pieces: ModelPiece[] = [
+    { id: "vessel", name: "Pipe with two nozzles", mat: "paintBlue", g: P.join(ring(0.126, 0.146, r, 0.108, 0.002, { seg: 60 }), P.turn([[0.146, r], [0.146, R], [0.185, R], [0.185, r]], { seg: 60 }), P.turn([[0.185, r], [0.185, R], [0.505, R], [0.505, r]], open), P.turn([[0.505, r], [0.505, R], [0.56, R], [0.5735, R * 0.976], [0.586, R * 0.905], [0.5965, R * 0.79], [0.6045, R * 0.63], [0.61, R * 0.43], [0.613, R * 0.2], [0.6135, 0], [0.604, 0], [0.598, r * 0.5], [0.588, r * 0.8], [0.565, r]], { seg: 60 }), nozzle(0.225), nozzle(0.5)), away: [0.47, 0, 0], housing: true },
+    { id: "loopA", name: `Elements of phase 1, ${Math.round(power / 3)} kW`, mat: "brushedAlu", g: phase(0), away: [0, 0, 0] }, { id: "loopB", name: "Elements of phase 2", mat: "brushedAlu", g: phase(1), away: [0, 0, 0] }, { id: "loopC", name: "Elements of phase 3", mat: "brushedAlu", g: phase(2), away: [0, 0, 0] },
+    { id: "plates", name: "Support plates", mat: "sheetGrey", g: P.join(...[0.265, 0.405].map((x) => P.push(P.circle(0.0675, 48), x, x + 0.003, 0.0005))), away: [0, 0, 0] },
+    { id: "probe", name: "Temperature probe", mat: "brass", g: P.join(ring(0.07, 0.35, 0, 0.0036, 0.001, { seg: 14 }), P.push(P.circle(0.009, 6), 0.084, 0.1, 0.001)), away: [0, 0, 0] },
+    { id: "flange", name: "Element flange", mat: "sheetGrey", g: P.join(ring(0.1, 0.122, 0, 0.108, 0.002, { seg: 60 }), at(P.screws(0.095, 8, 0.0072, 0, 22.5).rotateY(Math.PI), 0.1), ring(0.122, 0.126, 0.066, 0.086, 0.0005, { seg: 48 })), away: [0, 0, 0] },
+    { id: "ceramic", name: "Ceramic insulators", mat: "sheetWhite", g: P.join(...zs.flatMap((z) => [-1, 1].map((s) => at(ring(0.083, 0.1, 0, 0.0074, 0.0012, { seg: 18 }), 0, s * high(z), z)))), away: [0, 0, 0], inside: true },
+    { id: "bridges", name: "Terminals with copper bridges", mat: "copper", g: P.join(...zs.flatMap((z, i) => [...i < 2 ? [] : [stud(high(z), z)], stud(-high(z), z)]), strap([high(zs[2]), zs[2]], [high(zs[3]), zs[3]]), strap([high(zs[4]), zs[4]], [high(zs[5]), zs[5]]), ...zs.slice(1).map((z, i) => strap([-high(zs[i]), zs[i]], [-high(z), z]))), away: [-0.05, 0, 0], inside: true },
+    { id: "loose", name: "Terminal of phase 1", mat: "copper", g: P.join(stud(high(zs[0]), zs[0]), stud(high(zs[1]), zs[1]), strap([high(zs[0]), zs[0]], [high(zs[1]), zs[1]])), away: [-0.05, 0, 0], inside: true },
+    { id: "box", name: "Terminal box", mat: "graphite", g: P.join(P.turn([[0.022, 0.0765], [0.022, 0.082], [0.094, 0.082], [0.094, 0.086], [0.1, 0.086], [0.1, 0.0765]], { seg: 52 }), at(P.join(P.push(P.circle(0.017, 6), 0.078, 0.092, 0.0015), ring(0.092, 0.106, 0.008, 0.0145, 0.002, { seg: 24 })), 0.058, 0, 0, 0, 0, -H)), away: [-0.13, 0, 0], housing: true },
+    { id: "lid", name: "Lid", mat: "graphite", g: P.join(P.turn([[0.006, 0], [0.006, 0.074], [0.01, 0.082], [0.012, 0.0845], [0.022, 0.0845], [0.022, 0]], { seg: 52 }), at(P.screws(0.066, 4, 0.0045, 0, 45).rotateY(Math.PI), 0.0065)), away: [-0.2, 0, 0], housing: true },
+    { id: "cable", name: "Supply cable", mat: "rubber", g: P.pipe(P.bent([[0.058, -0.096, 0], [0.058, -0.185, 0], [0.058, -0.2145, -0.12]], 0.022), 0, 0.0085, { around: 16 }), away: [-0.13, 0, 0] },
+    { id: "saddles", name: "Two saddles", mat: "castIron", g: P.join(...[0.2, 0.52].map((x) => P.join(saddle(x), ...[-0.078, 0.078].map((z) => at(P.screws(0, 1, 0.0055), x, -AXIS + 0.014, z, 0, 0, H))))), away: [0.47, 0, 0] },
+  ];
+  for (const p of pieces) if (p.id !== "saddles") p.pos = [0, y0, 0];
+  return { len, out: [0, 0], ratio: 1, focus: [0.32, -0.06, 0], span: 0.68, pieces };
+}
+
 /** High-pressure hose in an arch from one block to the other. In the middle it is cut open step by step: rubber cover, two layers of
  *  wire, inner tube, oil. The walls are thicker than in reality, so that the layers can be told apart. */
 function hose(spec: DriveSpec): Model {
@@ -285,7 +335,7 @@ function hose(spec: DriveSpec): Model {
   ] };
 }
 
-const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw, fan, chain, brake, hose };
+const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw, fan, chain, brake, gripper, heater, hose };
 const known = new Map<string, Model>();
 /** The model of a component; the same specification is built once. */
 const keyOf = (s: DriveSpec) => JSON.stringify([s.type, s.kW, s.ratio, s.teeth, s.bearing, s.vanes, s.bore]);
@@ -304,4 +354,4 @@ export function reachOf(m: Model): [number, number] {
 /** Takes a size that nobody shows any more out of the memory. */
 export function drop(s: DriveSpec) { for (const [k, m] of known) if (k === keyOf(s)) { known.delete(k); return m; } return null; }
 /** Components that sit beside the drive line instead of on it. */
-export const BESIDE: PartType[] = ["cylinder", "valve", "filter", "screw", "hose"];
+export const BESIDE: PartType[] = ["cylinder", "valve", "filter", "screw", "gripper", "heater", "hose"];

@@ -29,6 +29,8 @@ export const SPOT: Record<string, Spot> = {
   "FAN-DUST": { at: [0.2, 0.01, 0], span: 0.56, look: "xray", dir: [1, 0.4, 0.95], close: { at: [0.2, 0.02, 0.02], span: 0.38, dir: [0.22, 0.42, 1] } }, "FAN-BLADE": { at: [0.42, 0.02, 0], span: 0.5, look: "apart", dir: [0.62, 0.55, 1], close: { at: [0.4, 0.09, 0.05], span: 0.2, dir: [0.3, 0.75, 0.9] } },
   "CHN-WEAR": { at: [0.085, 0.01, 0.17], span: 0.56, look: "whole", dir: [1, 0.3, 0.4] }, "CHN-DRY": { at: [0.085, -0.045, 0.17], span: 0.66, look: "whole", dir: [1, 0.42, 0.5] },
   "HSE-CHAFE": { at: [0.4, -0.07, 0], span: 0.5, look: "whole", dir: [0.55, 0.4, 1], close: { at: [0.44, -0.06, 0.01], span: 0.24, dir: [0.75, 0.32, 1] } },
+  "GRP-PAD": { at: [0.2, 0.1, 0], span: 0.42, look: "apart", dir: [0.7, 0.42, 1], close: { at: [0.13, 0.18, 0], span: 0.2, dir: [1, 0.32, 0.85] } }, "GRP-DUST": { at: [0.22, 0.0, 0], span: 0.42, look: "whole", dir: [0.25, 0.42, 1], close: { at: [0.22, 0.01, 0], span: 0.34, dir: [0.2, 0.5, 1] } },
+  "HTR-OPEN": { at: [0.35, -0.03, 0], span: 0.5, look: "whole", dir: [0.25, 0.55, 1], close: { at: [0.36, -0.02, 0.03], span: 0.27, dir: [0.15, 0.6, 1] } }, "HTR-LOOSE": { at: [0.1, -0.04, 0], span: 0.42, look: "xray", dir: [-1, 0.4, 0.8], close: { at: [0.075, -0.03, 0.02], span: 0.24, dir: [-1, 0.35, 0.6] } },
   "BRK-WEAR": { at: [0.12, 0.16, 0], span: 0.5, look: "apart", dir: [0.7, 0.4, 1], close: { at: [0.13, 0.19, 0.01], span: 0.4, dir: [0.75, 0.42, 1] } }, "BRK-DRAG": { at: [0.14, 0.01, 0], span: 0.5, look: "whole", dir: [1, 0.4, 0.95] },
 };
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1);
@@ -108,7 +110,7 @@ export function heatTint(d: number) {
   return heat.copy(HEAT[HEAT.length - 1][1]);
 }
 const rgb = (hex: string) => new THREE.Color(hex);
-const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008"), DUST = rgb("#6b6250"), GLOW = rgb("#d8330a"), RUST = rgb("#7d3412");
+const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008"), DUST = rgb("#6b6250"), GLOW = rgb("#d8330a"), RUST = rgb("#7d3412"), LIME = rgb("#8d7f66");
 /** Puts a piece back where it was, in its full size, when the damage goes. */
 const back = (p: RigPiece | undefined) => { const home = p?.home.clone(); return { dispose: () => { if (p && home) { p.home.copy(home); p.mesh.scale.set(1, 1, 1); } } }; };
 
@@ -195,6 +197,24 @@ export function damageFor(mode: string, rig: PartRig): Damage {
       const leak = keep(new Leak(rig, [0.479, -0.086, 0.006]));
       return done((d, t) => { marks.set(d); wire.set(d); leak.set(d, t); });
     }
+    case "GRP-PAD": {
+      // the ribs tear away from the upper edge down; both pads wear, the camera sees the face of the left one
+      const torn = (id: string, s: number) => keep(new Pits(rig.get(id), Array.from({ length: 44 }, (_, i) => { const f = i / 43; return { p: [s * 0.0375, 0.106 - f * 0.043 + (r.next() - 0.5) * 0.006, (r.next() - 0.5) * 0.04], size: 0.0034 + r.next() * 0.0036, at: 0.02 + f * 0.68 }; }), 520)), a = torn("padA", 1), b = torn("padB", -1);
+      const crumbs = keep(new Bits(rig, "", Array.from({ length: 34 }, (_, i) => ({ p: [0.22 + (r.next() - 0.5) * 0.24, -AXIS + 0.004, 0.03 + r.next() * 0.12] as [number, number, number], n: [0, 1, 0.2] as [number, number, number], size: 0.003 + r.next() * 0.004, at: 0.12 + i * 0.024 })), new THREE.MeshStandardMaterial({ color: "#0f1114", roughness: 0.95 })));
+      return done((d) => { a.set(d); b.set(d); crumbs.set(d); for (const id of ["padA", "padB"]) rig.tint(id, DUST, d * 0.35); });
+    }
+    case "GRP-DUST": {
+      const left = new THREE.Euler(), right = new THREE.Euler(); for (const id of ["jawA", "padA"]) rig.bend.set(id, left); for (const id of ["jawB", "padB"]) rig.bend.set(id, right);
+      const marks = keep(new Pits(rig.get("guide"), Array.from({ length: 48 }, (_, i) => { const k = i % 3; return { p: [0.22 + (Math.floor(i / 3) / 15 - 0.5) * [0.16, 0.24, 0.2][k] + (r.next() - 0.5) * 0.006, 0.026, [0.018, 0.006, -0.012][k]], size: 0.0042 + r.next() * 0.0022, at: 0.03 + r.next() * 0.55 }; }), 560));
+      const chips = keep(new Bits(rig, "", Array.from({ length: 120 }, (_, i) => { const x = 0.22 + (r.next() - 0.5) * 0.27, low = i % 2; return { p: [x, low ? -0.0395 : -0.0195, low ? 0.026 + r.next() * 0.008 : (r.next() - 0.5) * 0.044] as [number, number, number], n: [0, 1, 0.1] as [number, number, number], size: 0.0024 + r.next() * 0.0042, at: 0.03 + i * 0.006 }; }), new THREE.MeshStandardMaterial({ color: "#8a7a5e", roughness: 1 })));
+      return done((d, t) => { marks.set(d); chips.set(d); left.z = 0.085 * d; right.z = -0.085 * d; rig.hesitate = d * (0.6 + 0.4 * Math.sin(t * 5)); });
+    }
+    case "HTR-OPEN": {
+      // in the upper legs of the two elements in front: first one place, then a second
+      const burnt = keep(new Pits(rig.get("loopA"), Array.from({ length: 46 }, (_, i) => { const two = i % 5 > 2, z = two ? 0.0279 : 0.0465, h = Math.sqrt(0.0595 ** 2 - z * z), k = Math.floor(i / 5) + (i % 5) / 5, x = (two ? 0.442 : 0.335) + (i % 2 ? 1 : -1) * k * (two ? 0.0032 : 0.0046); return { p: [x, h + 0.004, z + 0.003], size: 0.0058 + r.next() * 0.002, at: (two ? 0.42 : 0.02) + k * 0.05 }; }), 480, 0.4));
+      return done((d) => { burnt.set(d); for (const id of ["loopA", "loopB", "loopC"]) rig.tint(id, LIME, d * 0.62); });
+    }
+    case "HTR-LOOSE": { const hot = new THREE.Color(), lean = new THREE.Euler(); rig.bend.set("loose", lean); return done((d, t) => { const e = clamp((d - 0.35) / 0.55); hot.copy(heatTint(d)).lerp(EMBER, e); rig.tint("loose", hot, clamp(d * 1.2) * 0.9, e * (0.75 + 0.3 * Math.sin(t * 8))); lean.z = 0.05 * d; rig.tint("ceramic", SOOT, d * 0.45); rig.tint("bridges", heatTint(d * 0.6), d * 0.5); }); }
     case "BRK-WEAR": {
       const sides = [["padA", 1], ["backA", 1], ["padB", -1], ["backB", -1]] as const, home = sides.map(([id]) => { const p = rig.get(id); keep(back(p)); return p?.home.x ?? 0; });
       // grooves that follow the turn, in the face of the disc that one sees, and cracks in the pad that ran on it

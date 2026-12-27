@@ -10,7 +10,7 @@ export type Measure = "vibration" | "temperature" | "current" | "cycle" | "press
 export type Skill = "mechanical" | "electrical";
 export type Tool = "pen" | "camera" | "meter" | "watch" | "oil" | "look";
 export type PartType = "motor" | "coupling" | "gearbox" | "belt" | "shaft" | "bearing" | "pump" | "seal" | "cylinder" | "valve" | "filter" | "screw"
-  | "fan" | "chain" | "brake" | "hose";
+  | "fan" | "chain" | "brake" | "gripper" | "heater" | "hose";
 
 export interface Mode {
   code: string;
@@ -133,6 +133,20 @@ export const LIBRARY: Record<PartType, Component> = {
     { code: "BRK-DRAG", name: "Dragging brake", cause: "The rectifier gives the magnet too little voltage, the calliper stays half closed and the pads rub all the time.", share: 0.3, hours: [12, 20], stress: 2,
       gain: { temperature: 0.8, current: 0.35, cycle: 0.05 }, notice: 0.5, sense: "a hot disc", minutes: 35, skill: "electrical", tool: "meter", finding: "a coil voltage that is too low",
       steps: ["Prove that the terminals are dead", "Support the load", "Swap the rectifier", "Measure the coil", "Test release and stop"] }] },
+  gripper: { type: "gripper", name: "Parallel gripper", does: "Takes parts between two jaws, holds them and sets them down.", rate: 3, modes: [
+    { code: "GRP-PAD", name: "Worn jaw pads", cause: "The pads wear smooth and tear. Parts slip and have to be gripped twice.", share: 0.7, hours: [16, 28], stress: 1,
+      gain: { cycle: 0.24, flow: 0.2 }, notice: 0.55, sense: "parts that sit askew", scrap: 0.07, minutes: 15, skill: "mechanical", tool: "look", finding: "torn pads without their ribs",
+      steps: ["Switch off the air and let the rest out", "Open the jaws by hand and take the part out", "Undo the pads and clean their seats", "Fit the new pair", "Grip one part over a mat"] },
+    { code: "GRP-DUST", name: "Dust in the jaw guide", cause: "Chips and dust get under the jaws and grind the guide. They tilt, jam and close late.", share: 0.3, hours: [14, 24], stress: 1,
+      gain: { vibration: 0.35, cycle: 0.2 }, notice: 0.6, sense: "a scraping and jaws that jerk", scrap: 0.05, minutes: 40, skill: "mechanical", tool: "watch", finding: "jaws that close late and in jerks",
+      steps: ["Switch off the air and let the rest out", "Pull both jaws off the guide", "Clean the guide and swap its worn strips", "Grease it and move the jaws by hand", "Check the play and time one grip"] }] },
+  heater: { type: "heater", name: "Flow heater", does: "Turns electricity into heat for water, oil or air.", rate: 2.5, modes: [
+    { code: "HTR-OPEN", name: "Burnt-out element", cause: "Scale makes one spot too hot, and one element after the other burns through.", share: 0.6, hours: [12, 22], stress: 0,
+      gain: { current: -0.36, cycle: 0.14, temperature: -0.1 }, notice: 0.65, sense: "goods that stay cold", scrap: 0.12, minutes: 65, skill: "electrical", tool: "meter", finding: "one phase with less current",
+      steps: ["Prove that the terminals are dead", "Wait until it is below 40 °C, close the valves and drain it", "Mark and disconnect the element", "Swap it with a new seal", "Measure resistance and insulation", "Fill, vent and heat up slowly"] },
+    { code: "HTR-LOOSE", name: "Loose terminal", cause: "Heat and cold work the screw loose, the joint gets hot and burns.", share: 0.4, hours: [10, 18], stress: 0,
+      gain: { temperature: 0.6, current: -0.12 }, notice: 0.6, sense: "a smell from the terminal box", minutes: 25, skill: "electrical", tool: "camera", finding: "one terminal hotter than its neighbours",
+      steps: ["Prove that the terminals are dead", "Cut off the burnt end", "Fit a new terminal", "Tighten it with the torque screwdriver", "Look again with the camera under load"] }] },
   hose: { type: "hose", name: "Hose", does: "Carries oil, air or water to a part that moves.", rate: 3, modes: [
     { code: "HSE-CHAFE", name: "Chafed hose", cause: "It rubs on an edge until the cover and the wire below are through.", share: 1, hours: [22, 36], stress: 1,
       gain: { pressure: -0.32, cycle: 0.12, flow: 0.18 }, notice: 0.45, sense: "a wet film under the machine", minutes: 35, skill: "mechanical", tool: "look", finding: "bare wire or a blister on the hose",

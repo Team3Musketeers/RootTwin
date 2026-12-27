@@ -42,7 +42,7 @@ type Tab = "room" | "live" | "listen" | "lab" | "connect";
 const Listen = lazy(() => import("./Listen"));
 interface Run { g: Game; demo: boolean; n: number; shared: Shared | null }
 const query = new URLSearchParams(location.search), first = (): Tab => { const v = query.get("ops"); return v === "lab" || v === "connect" || v === "live" || v === "listen" ? v : "room"; };
-const STATE: Record<NonNullable<Desk["state"]>, [string, string]> = { open: ["live", "var(--color-hmi-muted)"], quiet: ["quiet", "var(--color-warn)"], lost: ["no server", "var(--color-alarm)"] };
+const STATE: Record<NonNullable<Desk["state"]>, [string, string]> = { open: ["live", "var(--color-hmi-muted)"], quiet: ["quiet", "var(--color-warn)"], asleep: ["agents down", "var(--color-warn)"], lost: ["no server", "var(--color-alarm)"] };
 // ?ops=show starts the one-minute show by itself (&scenario=two-at-once for another one, &loop to run it again and again on a stand)
 const show = query.get("ops") === "show", loop = query.has("loop");
 export default function Ops() {

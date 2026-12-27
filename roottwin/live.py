@@ -12,7 +12,9 @@
     POST /live/hand      {"do": "Swap", "args": ["PRS.bearing"]}: hands and bad luck, only with the simulated PLC
 
 What the agents may never do: write to a controller. The one exception is a lower speed, if the plant names a node for it
-(`speed_node`) and the plant manager has raised the ceiling to "Act within limits". The PLC keeps its own limits anyway.
+(`speed_node`) and the plant manager has raised the ceiling to "Act within limits". Back up again only when a person says so. The PLC
+keeps its own limits anyway. Whatever no program can do here (buy the spare, turn the machine down) becomes an errand on the page: the
+agents count on it when somebody has said that it is done.
 """
 from __future__ import annotations
 
@@ -42,6 +44,7 @@ log = logging.getLogger("roottwin.live")
 ROOT = Path(__file__).resolve().parents[1]
 DATA, BRAIN = ROOT / "data" / "live", ROOT / "frontend" / "dist-brain" / "brain.mjs"
 router = APIRouter(prefix="/live")
+PULSE, SKEW, AGAIN = 5.0, 120.0, 10.0                            # seconds between two signs of life for the pages; a clock that is further off is not believed; may this page still look?
 HANDS = {"Lock", "Swap", "Probe", "Look", "NewSensor", "Trouble", "Creep", "Jump", "Pace"}
 
 
@@ -106,7 +109,11 @@ class Live:
         self.factor = 300.0                                  # how much faster than the clock on the wall it runs
         self.now = 0.0                                       # clock of the plant, seconds since 1970
         self.coming: list[tuple[float, str]] = []            # simulated plant: spares on their way, (when, which)
-        self.write_speed = None
+        self.write_speed = None                              # (station, speed): one after the other, see speeds()
+        self.speeds: asyncio.Queue = asyncio.Queue()
+        self.unwritten: list[tuple[dict, str, str]] = []     # entries for the journal that could not be written yet
+        self.wrong_clocks: dict[str, int] = {}               # station -> minutes its clock is off
+        self.trouble: str | None = None                      # what the night watch cannot do at the moment, in words
         self.outbox = None                                   # enterprise/outbox.py: work orders for the maintenance system of the company
 
     # ------------------------------------------------------------ the night watch speaks
@@ -127,32 +134,56 @@ class Live:
                 if x["agent"] != "Person":                   # what people did is in the journal with their name already
                     self.note(dict(do="say", agent=x["agent"], station=x["station"], text=x["text"], plant_time=x["at"]), "agents", "agents")
         elif k == "out":
+            try:                                             # first the deed, then the diary: a full disk must not swallow an approved order
+                self.carry_out(m)
+            except Exception as e:                           # noqa: BLE001
+                log.exception("%s could not be carried out", m["do"])
+                self.trouble = f"{dict(work='An approved work order', order='An order for a spare').get(m['do'], 'Something')} could not be handed over: {e}"
+                self.show(json.dumps(dict(k="pulse", **self.health())))
+                self.note(dict(do="failed", what=m["do"], why=f"{type(e).__name__}: {e}"), "server", "agents")
             self.note({**m, "do": f"out:{m['do']}"} if m["do"] != "work" else dict(do="out:work", **m["order"]), "agents", "agents")
-            if m["do"] == "speed" and self.write_speed:
-                asyncio.ensure_future(self.write_speed(m["station"], m["speed"]))
-            if m["do"] == "order" and self.demo:             # its store: the part comes when the plant file says
-                self.coming.append((self.now + 3600 * m["hours"], m["part"]))
-            if self.outbox and m["do"] == "work":
-                case = m["order"]["key"].rsplit("/", 2)[0]   # plant / case: a newer plan for the same case replaces the older one
-                self.outbox.put(m["order"], [r["key"] for r in self.outbox.all() if r["key"].rsplit("/", 2)[0] == case])
-            if self.outbox and m["do"] in ("hold", "cause"):  # what has left the building only a person can take back or change
-                for r in self.outbox.all():
-                    if r["key"].split("/")[2:3] == [str(m["job"])]:
-                        if m["do"] == "hold":
-                            self.outbox.hold(r["key"], "The agents doubt the reason for it: stop it there too")
-                        else:
-                            self.outbox.amend(r["key"], m["cause"].lower())
-            if self.outbox and m["do"] in ("work", "hold", "cause"):
-                self.show(self.orders())
         elif k == "ready" and self.demo:                     # the first morning went by quickly, from now on people can follow
             asyncio.ensure_future(self.demo("Pace", self.factor))
         elif k == "hands" and self.demo:
             asyncio.ensure_future(self.hands(m))
         elif k == "log":
             log.info("night watch: %s", m["text"])
+        elif k == "trouble":
+            self.trouble = m["text"]
+            self.show(json.dumps(dict(k="pulse", **self.health())))
+            if self.trouble:
+                log.error("night watch: %s", self.trouble)
+
+    def carry_out(self, m: dict) -> None:
+        if m["do"] == "speed" and self.write_speed:
+            self.speeds.put_nowait((m["station"], m["speed"]))
+        if m["do"] == "order" and self.demo:                 # its store: the part comes when the plant file says
+            self.coming.append((self.now + 3600 * m["hours"], m["part"]))
+        if not self.outbox or m["do"] not in ("work", "hold", "cause"):
+            return
+        if m["do"] == "work":                                # the number of an order: plant / mark of this state / case / job / start
+            case = m["order"]["key"].rsplit("/", 2)[0]       # a newer plan for the same case replaces the older one
+            self.outbox.put(m["order"], [r["key"] for r in self.outbox.all() if r["key"].rsplit("/", 2)[0] == case])
+        else:                                                # what has left the building only a person can take back or change
+            for r in self.outbox.all():
+                part = r["key"].split("/")
+                if (part[1], part[3]) == (m["mark"], str(m["job"])):
+                    if m["do"] == "hold":
+                        self.outbox.hold(r["key"], f"{m['why']}: stop it there too")
+                    else:
+                        self.outbox.amend(r["key"], m["cause"].lower())
+        self.show(self.orders())
 
     def note(self, a: dict, who: str, role: str) -> None:
-        self.journal.add({x: v for x, v in a.items() if x != "k"}, who, role)
+        """Into the journal, in this order. What cannot be written now (a full disk) waits here and is tried again with the next entry."""
+        self.unwritten.append(({x: v for x, v in a.items() if x != "k"}, who, role))
+        while self.unwritten:
+            try:
+                self.journal.add(*self.unwritten[0])
+            except Exception as e:                           # noqa: BLE001
+                log.error("the journal cannot be written, %d entries wait: %s", len(self.unwritten), e)
+                return
+            self.unwritten.pop(0)
 
     def show(self, line: str, to: str | None = None) -> None:
         for name, q in list(self.eyes.items()):
@@ -160,6 +191,7 @@ class Live:
                 if q.full():                                 # too slow: start again from the whole picture instead of a gap
                     while not q.empty():
                         q.get_nowait()
+                    q.put_nowait(self.orders())
                     self.brain.say(dict(k="sync", id=name))
                 else:
                     q.put_nowait(line)
@@ -175,10 +207,51 @@ class Live:
             try:
                 if await asyncio.to_thread(self.outbox.work):
                     self.show(self.orders())
-            except (LookupError, ValueError) as e:           # an address or a password is missing in the environment
-                log.warning("work orders wait: %s", e)
-                await asyncio.sleep(28)
+            except Exception as e:                           # noqa: BLE001 - whatever it is, the next order must still find somebody at work
+                log.warning("work orders wait: %s: %s", type(e).__name__, e)
+                await asyncio.sleep(8)
             await asyncio.sleep(2)
+
+    async def turn(self, stop: asyncio.Event) -> None:
+        """Speeds for the controller, one after the other: the last word is the one that counts."""
+        while not stop.is_set():
+            try:
+                station, v = await asyncio.wait_for(self.speeds.get(), 1)
+            except asyncio.TimeoutError:
+                continue
+            try:
+                await self.write_speed(station, max(0.5, min(1.0, float(v))))
+            except Exception as e:                           # noqa: BLE001 - the plant goes on without it, and a person has to turn the machine by hand
+                why = f"{type(e).__name__}: {e}"[:200]
+                self.note(dict(do="failed", what=f"speed of {station}", why=why), "server", "agents")
+                await self.act(dict(do="refused", station=station, why=why), "server")
+
+    async def pulse(self, stop: asyncio.Event) -> None:
+        """A sign of life for every page: do the agents run, and when did the plant speak last?"""
+        while not stop.is_set():
+            self.show(json.dumps(dict(k="pulse", **self.health())))
+            await asyncio.sleep(PULSE)
+
+    def health(self) -> dict:
+        return dict(watching=bool(self.brain and self.brain.alive), silent=round(time.time() - self.heard, 1) if self.heard else None, clocks=self.wrong_clocks, trouble=self.trouble)
+
+    def on_time(self, station: str, body: dict) -> dict:
+        """The right time of a reading from a real plant. A controller whose clock is wrong (a dead battery, summer time) would make the
+        agents deaf: further off than two minutes it is not believed, the clock of this computer counts, and people are told."""
+        if self.demo or self.cfg.get("trust_clocks"):
+            return body
+        try:
+            off = datetime.fromisoformat(str(body["ts"])).timestamp() - time.time()
+        except (KeyError, ValueError):
+            off = float("inf")
+        if abs(off) <= SKEW:
+            self.wrong_clocks.pop(station, None)
+            return body
+        if station not in self.wrong_clocks:
+            log.warning("the clock of %s is wrong by %s: the time of this computer counts", station, f"{off / 60:.0f} minutes" if off != float("inf") else "an unknown time")
+            self.note(dict(do="clock", station=station, minutes=round(off / 60) if off != float("inf") else None), "server", "agents")
+        self.wrong_clocks[station] = round(off / 60) if off != float("inf") else 0
+        return {**body, "ts": datetime.now().astimezone().isoformat()}
 
     async def act(self, a: dict, who: str) -> str | None:
         """Null: done. A sentence: why not."""
@@ -195,19 +268,20 @@ class Live:
 
     async def hands(self, m: dict) -> None:
         """For a stand without people (--autopilot): the hands that the agents ask for, at the simulated machine."""
+        who = m.get("who") or "autopilot"
         if m["do"] == "probe" and m["open"]:
             part, text, far = await self.demo("Look", m["station"])
             keys = [f"{s['id']}.{d['id']}" for s in self.pack["stations"] for d in s["drive"]]
-            await self.act(dict(do="explain", task=m["task"], comp=keys.index(part), name=text, worn=far) if part else dict(do="settle", task=m["task"], what=text), "autopilot") if part or text else await self.act(dict(do="answer", task=m["task"], positive=False), "autopilot")
+            await self.act(dict(do="explain", task=m["task"], comp=keys.index(part), name=text, worn=far) if part else dict(do="settle", task=m["task"], what=text), who) if part or text else await self.act(dict(do="answer", task=m["task"], positive=False), who)
         elif m["do"] == "probe":
-            await self.act(dict(do="answer", task=m["task"], positive=await self.demo("Probe", m["comp"], m["tool"])), "autopilot")
+            await self.act(dict(do="answer", task=m["task"], positive=await self.demo("Probe", m["comp"], m["tool"])), who)
         elif m["do"] == "lock":
             await self.demo("Lock", m["comp"])
         elif m["do"] == "swap":
             worn, far, other = await self.demo("Swap", m["comp"])
-            await self.act(dict(do="finish", job=m["job"], worn=worn, other=other, far=round(far, 2)), "autopilot")
+            await self.act(dict(do="finish", job=m["job"], worn=worn, other=other, far=round(far, 2)), who)
         elif m["do"] == "sensor":
-            await self.act(dict(do="sensor", case=m["case"], bad=await self.demo("NewSensor", m["tag"])), "autopilot")
+            await self.act(dict(do="sensor", case=m["case"], bad=await self.demo("NewSensor", m["tag"])), who)
 
     # ------------------------------------------------------------ everything together
     async def run(self, stop: asyncio.Event, simulate: dict | None = None, extra: tuple[str, ...] = ()) -> None:
@@ -220,7 +294,12 @@ class Live:
             self.folder.mkdir(parents=True, exist_ok=True)
             self.outbox = Outbox(self.folder / f"{self.id}.outbox.db", {**mapping(box), **(simulate or {}).get("mapping", {})}, tell=lambda e: loop.call_soon_threadsafe(self.note, e, "outbox", "agents"))
             tasks.append(asyncio.create_task(self.deliver(stop)))
-        self.brain = Brain(["--pack", str(ROOT / self.cfg["pack"]), "--file", str(self.folder / f"{self.id}.state.json"), *extra], self.hear)
+        turns = bool(self.cfg.get("speed_node") and source.get("endpoint"))
+        if self.cfg.get("speed_node") and not turns:
+            log.warning("speed_node is ignored: it needs the block opcua. People turn the machines.")
+        can = "store,speed" if simulate is not None else "speed" if turns else ""
+        self.brain = Brain(["--pack", str(ROOT / self.cfg["pack"]), "--file", str(self.folder / f"{self.id}.state.json"), "--can", can, *extra], self.hear)
+        tasks += [asyncio.create_task(self.pulse(stop)), asyncio.create_task(self.turn(stop))]
         try:
             if simulate is not None:
                 from asyncua import Client, ua
@@ -241,7 +320,7 @@ class Live:
                 self.write_speed = speed
                 self.factor = simulate.get("factor", 300.0)
                 await self.demo("Pace", max(self.factor, 1500.0))
-            elif self.cfg.get("speed_node"):
+            elif turns:
                 self.write_speed = self._speed
             self.brain.start()
             if source.get("endpoint"):
@@ -255,9 +334,10 @@ class Live:
                     continue
                 changed.clear()
                 for topic, body in readings.messages("line1"):
-                    self.heard = time.time()
+                    station = topic.split("/")[2]
+                    body, self.heard = self.on_time(station, body), time.time()
                     self.now = datetime.fromisoformat(body["ts"]).timestamp()
-                    self.brain.say(dict(k="tel", station=topic.split("/")[2], m=body))
+                    self.brain.say(dict(k="tel", station=station, m=body))
                 for x in [x for x in self.coming if x[0] <= self.now]:
                     self.coming.remove(x)
                     asyncio.ensure_future(self.act(dict(do="arrived", part=x[1]), "store"))
@@ -271,17 +351,18 @@ class Live:
             await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _speed(self, station: str, v: float) -> None:
-        """Asks the real controller for a lower speed, through the one node that the plant has named for it."""
-        from asyncua import Client
+        """Asks the real controller for a speed, through the one node that the plant has named for it, in the type of that node."""
+        from asyncua import Client, ua
         from roottwin.enterprise.security import secure
         src = self.cfg["opcua"]
         client = Client(url=src["endpoint"], timeout=4)
-        try:
-            await secure(client, src)
-            async with client:
-                await client.get_node(self.cfg["speed_node"].format(station=station)).write_value(max(0.5, min(1.0, float(v))))
-        except Exception as e:                               # noqa: BLE001 - the plant goes on without it, a person sees it in the journal
-            self.note(dict(do="failed", what=f"speed of {station}", why=f"{type(e).__name__}: {e}"), "server", "agents")
+        await secure(client, src)
+        async with client:
+            node = client.get_node(self.cfg["speed_node"].format(station=station))
+            kind = await node.read_data_type_as_variant_type()
+            if kind not in (ua.VariantType.Float, ua.VariantType.Double):
+                raise TypeError(f"the node is a {kind.name}, it cannot hold {v}")
+            await node.write_value(ua.Variant(v, kind))
 
     def _listen(self, changed: asyncio.Event, _readings):
         """Another connector publishes the plant on the broker already: factory/<pack id>/<STATION>/telemetry."""
@@ -294,8 +375,9 @@ class Live:
                 body = json.loads(msg.payload)
             except ValueError:
                 return
-            self.heard = time.time()
-            loop.call_soon_threadsafe(self.brain.say, dict(k="tel", station=msg.topic.split("/")[2], m=body))
+            if isinstance(body, dict):
+                station, self.heard = msg.topic.split("/")[2], time.time()
+                loop.call_soon_threadsafe(lambda: self.brain.say(dict(k="tel", station=station, m=self.on_time(station, body))))
         c.on_message = on_message
         c.connect_async(os.getenv("MQTT_HOST", "localhost"), int(os.getenv("MQTT_PORT", "1883")))
         c.loop_start()
@@ -317,7 +399,7 @@ def about(request: Request) -> dict:
     if live is None or live.brain is None:
         return dict(on=False)
     p = auth.person(request)
-    return dict(on=True, plant=live.id, pack=live.pack if p else None, simulated=live.demo is not None, source=(live.cfg.get("opcua") or {}).get("endpoint", "simulated PLC" if live.demo else "MQTT"), watching=live.brain.alive, silent=round(time.time() - live.heard, 1) if live.heard else None, me=auth.me_of(p), login=bool(auth.people.all()))
+    return dict(on=True, plant=live.id, pack=live.pack if p else None, simulated=live.demo is not None, source=(live.cfg.get("opcua") or {}).get("endpoint", "simulated PLC" if live.demo else "MQTT"), **live.health(), me=auth.me_of(p), login=bool(auth.people.all()))
 
 
 @router.get("/stream")
@@ -326,30 +408,36 @@ async def stream(request: Request) -> StreamingResponse:
     x = plant()
 
     async def feed():
-        name, q = f"e{next(x.count)}", asyncio.Queue(maxsize=48)
+        name, q, asked = f"e{next(x.count)}", asyncio.Queue(maxsize=48), time.monotonic()
         x.eyes[name] = q
         try:
             yield f"data: {json.dumps(dict(k='hello', plant=x.id))}\n\ndata: {x.orders()}\n\n"
             x.brain.say(dict(k="sync", id=name))
-            quiet = 0
-            while True:
+            while live is x:                                 # the server closes: the page tries again by itself
                 try:
                     yield f"data: {(await asyncio.wait_for(q.get(), 1)).strip()}\n\n"
                 except asyncio.TimeoutError:
                     if await request.is_disconnected():
                         return
-                    quiet += 1
-                    if quiet % 10 == 0:
-                        yield ": here\n\n"
+                if time.monotonic() - asked > AGAIN:         # still somebody who may look? A session ends, a person is removed
+                    asked, p = time.monotonic(), auth.person(request)
+                    if p is None or not p.may("see"):
+                        return
         finally:
             x.eyes.pop(name, None)
     return StreamingResponse(feed(), media_type="text/event-stream", headers={"cache-control": "no-store", "x-accel-buffering": "no"})
 
 
-async def body_of(request: Request) -> dict:
-    raw = await request.body()
+async def body_of(request: Request, most: int = 4000) -> dict:
+    """What was sent, as far as it is JSON of a usual size. Not read any further than that."""
+    raw = b""
+    async for piece in request.stream():
+        raw += piece
+        if len(raw) > most:
+            raise HTTPException(413, f"This is too much at once: {most // 1000} kilobytes are the limit.")
     try:
-        m = json.loads(raw) if len(raw) <= 4000 else None
+        m = json.loads(raw)
+        json.dumps(m, ensure_ascii=False).encode()           # half a character can be sent as JSON, but nobody can write it down
     except ValueError:
         m = None
     if not isinstance(m, dict):
@@ -359,7 +447,8 @@ async def body_of(request: Request) -> dict:
 
 @router.post("/act")
 async def act(request: Request) -> dict:
-    x, m = plant(), await body_of(request)
+    x, first = plant(), auth.need(request, "see")
+    m = await body_of(request, 400_000 if first.may("import") else 4000)                 # the lists of a company are long
     a = m.get("a")
     if not isinstance(a, dict) or not isinstance(a.get("do"), str):
         raise HTTPException(422, "not understood")
@@ -368,7 +457,8 @@ async def act(request: Request) -> dict:
     if p.role == "technician" and "who" in a:
         a["who"] = p.name
     why = await x.act(a, who or p.name)
-    x.note({**a, "ok": why is None, **({"why": why} if why else {})}, who or p.name, p.role)
+    long = {k: f"{len(v)} rows" for k, v in a.items() if isinstance(v, list) and len(v) > 20}
+    x.note({**a, **long, "ok": why is None, **({"why": why} if why else {})}, who or p.name, p.role)
     if why:
         raise HTTPException(409, why)
     return {}
@@ -376,11 +466,12 @@ async def act(request: Request) -> dict:
 
 @router.post("/hand")
 async def hand(request: Request) -> dict:
-    x, m = plant(), await body_of(request)
+    x = plant()
     if x.demo is None:
         raise HTTPException(404, "This is a real plant: only people have hands here.")
     if auth.need(request, "see").role == "viewer":
         raise HTTPException(403, "Only from this computer.")
+    m = await body_of(request)
     if m.get("do") not in HANDS or not isinstance(m.get("args"), list) or len(m["args"]) > 3 or not all(isinstance(a, (str, int, float)) for a in m["args"]):
         raise HTTPException(422, "not understood")
     return dict(result=await x.demo(m["do"], *m["args"]))
@@ -395,8 +486,8 @@ def orders(request: Request) -> dict:
 @router.post("/orders")
 async def again(request: Request) -> dict:
     """A person has looked, or corrected the mapping: try once more."""
-    x, m = plant(), await body_of(request)
-    p = auth.need(request, "outbox")
+    x, p = plant(), auth.need(request, "outbox")
+    m = await body_of(request)
     if x.outbox is None or not isinstance(m.get("key"), str):
         raise HTTPException(404, "There is no such order.")
     x.outbox.again(m["key"])
@@ -437,9 +528,10 @@ def settings(path: Path = ROOT / "config" / "enterprise.yaml") -> dict:
 
 
 @asynccontextmanager
-async def running(simulate: bool, pack: str | None = None, factor: float = 300.0, autopilot: bool = False, fresh: bool = False, plc: int = 8050, here: str = ""):
+async def running(simulate: bool, pack: str | None = None, factor: float = 300.0, autopilot: bool = False, keep: bool = False, plc: int = 8050, here: str = ""):
     """The live plant, as long as the server around it runs. Used by main() below and by roottwin/api.py (ROOTTWIN_LIVE).
-    `here`: address of this server; a simulated plant sends its work orders to the stand-in there."""
+    `here`: address of this server; a simulated plant sends its work orders to the stand-in there. `keep`: go on with what the agents of
+    a simulated plant knew last time. Usually they start anew, because the simulated controller does too: its worn parts are other ones."""
     global live
     cfg = {"pack": pack or "config/plants/roottwin-line.json"} if simulate else settings()
     if not cfg.get("pack"):
@@ -447,7 +539,9 @@ async def running(simulate: bool, pack: str | None = None, factor: float = 300.0
     folder = DATA / "simulated" if simulate else DATA
     if not simulate:
         os.environ.pop("ROOTTWIN_OPEN", None)                # a real plant is never open to everybody
-    if simulate and fresh:
+    if autopilot and not simulate:
+        raise RuntimeError("--autopilot says yes to every plan. It is for a simulated plant only.")
+    if simulate and not keep:
         for f in [*folder.glob("*.state.json"), *folder.glob("*.outbox.db")]:
             f.unlink()
     box = dict(outbox="maintainx", mapping=dict(system="stand-in for a maintenance system", base=f"{here}/standin", auth="none")) if here else {}
@@ -473,8 +567,11 @@ def main() -> None:
     p.add_argument("--pack", help="plant file for --simulate (default: config/plants/roottwin-line.json)")
     p.add_argument("--factor", type=float, default=300.0, help="--simulate: minutes of the plant per minute of ours")
     p.add_argument("--autopilot", action="store_true", help="--simulate: somebody who says yes when the Guard is content, for a stand")
-    p.add_argument("--fresh", action="store_true", help="--simulate: forget what the agents learned last time")
+    p.add_argument("--keep", action="store_true", help="--simulate: go on with what the agents knew last time (usually they start anew, like the simulated controller)")
+    p.add_argument("--fresh", action="store_true", help=argparse.SUPPRESS)               # what --simulate does anyway now
     p.add_argument("--network", action="store_true", help="let other devices in the network look (without people entered, only this computer gives orders)")
+    p.add_argument("--certificate", help="for --network: file with the certificate of this server (PEM), so that passwords do not travel readable")
+    p.add_argument("--key", help="file with the key of the certificate (PEM)")
     p.add_argument("--port", type=int, default=8040)
     p.add_argument("--open", action="store_true")
     a = p.parse_args()
@@ -482,12 +579,16 @@ def main() -> None:
     logging.getLogger("asyncua").setLevel(logging.ERROR)
     if not a.simulate and not settings().get("pack"):
         raise SystemExit("No plant: fill in the block `live` of config/enterprise.yaml, or start with --simulate.")
+    if a.autopilot and not a.simulate:
+        raise SystemExit("--autopilot says yes to every plan. It is for a simulated plant only.")
     if not BRAIN.is_file():
         raise SystemExit("The night watch is not built yet: cd frontend, then npm run build")
+    if a.network and not a.certificate and auth.people.all():
+        print("Careful: without --certificate and --key the passwords of other devices travel readable through the network.")
 
     @asynccontextmanager
     async def lifespan(_app):
-        async with running(a.simulate, a.pack, a.factor, a.autopilot, a.fresh, a.port + 10, f"http://127.0.0.1:{a.port}"):
+        async with running(a.simulate, a.pack, a.factor, a.autopilot, a.keep, a.port + 10, f"http://127.0.0.1:{a.port}" if not a.certificate else ""):
             yield
     app = FastAPI(lifespan=lifespan)
     app.include_router(router)
@@ -497,12 +598,12 @@ def main() -> None:
     app.include_router(rooms_router)
     app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True))
     host = os.environ["ROOTTWIN_HOST"] = "0.0.0.0" if a.network else "127.0.0.1"
-    url = f"http://127.0.0.1:{a.port}/?ops=live"
+    url = f"http{'s' if a.certificate else ''}://127.0.0.1:{a.port}/?ops=live"
     print(f"Live control room   {url}" + (f"   (simulated plant, {a.factor:g} times faster)" if a.simulate else ""))
     if a.open:
         import webbrowser
         threading.Timer(3, webbrowser.open, (url,)).start()
-    uvicorn.run(app, host=host, port=a.port, log_level="warning")
+    uvicorn.run(app, host=host, port=a.port, log_level="warning", timeout_graceful_shutdown=3, ssl_certfile=a.certificate, ssl_keyfile=a.key)       # open pages do not hold up the end
 
 
 if __name__ == "__main__":

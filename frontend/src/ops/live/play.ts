@@ -2,7 +2,7 @@
 // a new state. The six steps of the lockout stay on this device: they are a checklist for the person at the machine, and only
 // their end ("locked out, work begins") is reported.
 import { Board, handsOf, LOCKOUT, type Act, type Connected, type Shift, type Work } from "../game";
-import { low } from "../library";
+import { low, MODES } from "../library";
 import type { Bench, Source } from "./source";
 import type { LiveAct } from "./live";
 
@@ -48,6 +48,10 @@ export class LivePlay implements Shift {
     this.version++;
     return true;
   }
+  /** Who has logged in, if that is somebody of the crew. */
+  get me() { const { name } = this.live.me; return this.plant.pack.crew.find((p) => p.id === name || p.name === name); }
+  /** The lists of the company. Null: the agents plan with them now. */
+  async bring(a: Extract<Act, { do: "import" }>) { const why = await this.source.act(a, "The lead"); this.trouble = why ?? ""; this.version++; this.source.rev++; return why; }
   private fresh(k: string) { const x = !this.called.has(k); this.called.add(k); return x; }
   /** Stops of the last days, from the readings: the page may have been opened long after them. */
   private recall() {
@@ -59,20 +63,24 @@ export class LivePlay implements Shift {
   act(a: Act) {
     const lead = "The lead", w = this.work, task = "task" in a ? this.session.tasks.find((k) => k.id === a.task) : undefined;
     switch (a.do) {
-      case "approve": case "decline": case "risk": case "ceiling": case "arrived": case "normal": case "broke": case "import": this.send(a, a.do === "risk" || a.do === "ceiling" ? "The manager" : lead); return;
+      case "approve": case "decline": case "risk": case "ceiling": case "arrived": case "normal": case "broke": case "import": case "withdraw": case "done": this.send(a, a.do === "risk" || a.do === "ceiling" ? "The manager" : lead); return;
       case "check": this.send({ do: "send", case: a.case, who: a.who, comp: a.comp, tool: a.tool }, a.who); return;
       case "answer": case "explain": case "settle": this.send(a, task?.who ?? lead); return;
       case "sensor": { const c = this.agents.open().find((x) => x.id === a.case), tag = c && this.plant.signals[c.suspects[0].signal]?.tag; void (tag && this.live.hand ? this.live.hand("NewSensor", tag) : Promise.resolve(true)).then((bad) => this.send({ do: "sensor", case: a.case, bad: bad !== false }, a.who)); return; }
       case "begin": {
         const job = this.session.world.jobs.find((j) => j.id === a.job); if (!job) return;
-        this.who = job.who && this.hands().some((p) => p.id === job.who) ? job.who : this.live.me.name ?? this.hands().find((p) => p.authorised)?.id ?? job.who ?? "";
+        this.trouble = "";
+        const mine = this.me, free = this.hands().filter((p) => p.authorised);                              // who has logged in signs for nobody else; without a login the planned person, or whoever is there and may
+        this.who = job.state === "working" ? job.who ?? "" : mine?.id ?? (free.some((p) => p.id === job.who) ? job.who! : free.find((p) => p.skills.includes(MODES[job.mode]?.skill))?.id ?? free[0]?.id ?? job.who ?? "");
+        if (!this.who) { this.trouble = "Nobody who may lock out is on duty."; this.version++; return; }
         this.work = { job: { ...job }, stage: job.state === "working" ? "swap" : "lock", done: 0, wrong: 0, order: shuffled(LOCKOUT.length), hurt: false }; this.out = null; this.version++; return;
       }
       case "lock":
         if (!w || w.stage !== "lock") return;
         if (a.step !== w.done) { w.wrong++; this.version++; return; }
-        if (++w.done === LOCKOUT.length) { void this.live.hand?.("Lock", this.plant.comps[w.job.comp].key); void this.source.act({ do: "start", job: w.job.id }, this.who).then((why) => { if (why) { this.trouble = why; this.work = null; } else w.stage = "swap"; this.version++; }); }
+        if (++w.done === LOCKOUT.length) { void this.source.act({ do: "start", job: w.job.id }, this.who).then((why) => { if (why) { this.trouble = why; this.work = null; } else { w.stage = "swap"; void this.live.hand?.("Lock", this.plant.comps[w.job.comp].key); } this.version++; }); }
         this.version++; return;
+      case "takeover": this.send(a, this.me?.id ?? this.who); return;
       case "swapped": if (w?.stage === "swap") { w.stage = "report"; void this.live.hand?.("Swap", this.plant.comps[w.job.comp].key).then((x) => { this.out = x as Bench; this.version++; }); } this.version++; return;
       case "report": if (!w) return; this.send({ do: "finish", job: w.job.id, worn: a.worn, other: a.other ?? "", far: this.out?.[1] ?? a.far ?? 0.4 }, this.who); this.work = null; this.out = null; this.version++; return;
       default: return;                                   // clocks, speeds and shortcuts belong to the game

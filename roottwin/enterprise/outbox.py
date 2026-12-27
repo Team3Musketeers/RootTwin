@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import json
 import os
 import random
@@ -39,6 +40,8 @@ from typing import Any, Callable
 import yaml
 
 FIRST, LONGEST, TRIES, TIMEOUT = 5.0, 900.0, 12, 20.0            # seconds: first pause, longest pause; 12 tries are about two hours
+ASKED = 6 * 3600.0                                               # the longest pause that another system may ask for
+CAUSE = "The cause is another one now"                           # a note that leaves the order as it is
 LATER, MAYBE = {408, 425, 429, 503}, {500, 502, 504}             # come back later; it may have happened
 NEEDS = ("key", "approvedBy", "title", "text", "station", "start", "end", "minutes")
 
@@ -159,7 +162,7 @@ class Wire:
             return Answer(e.code, _json(e.read(100_000)), _small(e.headers))
         except urllib.error.URLError as e:                           # refused or no such host: it never arrived. A timeout while waiting: perhaps it did
             return Answer(0, why=str(e.reason), reached=isinstance(e.reason, TimeoutError))
-        except (TimeoutError, OSError) as e:
+        except (TimeoutError, OSError, http.client.HTTPException) as e:            # also an answer that breaks off in the middle
             return Answer(0, why=str(e) or type(e).__name__, reached=True)
 
 
@@ -202,7 +205,10 @@ class Outbox:
                 there.append(old["ref"] + (f" (no. {old['remote']})" if old["remote"] else ""))
         if there:
             order = {**order, "text": f"Replaces {', '.join(there)}. {order['text']}"}
-        self.db.execute("INSERT OR IGNORE INTO orders VALUES (?,?,'ready',0,0,NULL,'',?,?)", (order["key"], reference(order["key"]), self.clock(), json.dumps(order, ensure_ascii=False)))
+        if not self.db.execute("INSERT OR IGNORE INTO orders VALUES (?,?,'ready',0,0,NULL,'',?,?)", (order["key"], reference(order["key"]), self.clock(), json.dumps(order, ensure_ascii=False))).rowcount:
+            known = self.get(order["key"])["body"]
+            if (known["title"], known["start"]) != (order["title"], order["start"]):              # two different jobs under one number: never swallow one
+                raise ValueError(f"the number {order['key']} belongs to another order: {known['title']}")
         return self.get(order["key"])
 
     def hold(self, key: str, why: str) -> bool:
@@ -217,11 +223,11 @@ class Outbox:
     def amend(self, key: str, cause: str) -> None:
         """The same work for another reason. What is still here says so by itself, what has left is marked for a person."""
         r = self.get(key)
-        if r["state"] in {"ready", "waiting"}:
+        if r["state"] in {"ready", "waiting", "unsure", "refused"}:
             r["body"]["text"] = f"The cause is {cause} by now. {r['body']['text']}"
             self.db.execute("UPDATE orders SET body = ? WHERE key = ?", (json.dumps(r["body"], ensure_ascii=False), key))
-        elif r["state"] not in {"withdrawn", "refused"}:
-            self.db.execute("INSERT OR REPLACE INTO holds VALUES (?, ?)", (key, f"The cause is another one now, {cause}: change it there too"))
+        if r["state"] in {"unsure", "sending", "sent", "look"}:
+            self.db.execute("INSERT OR REPLACE INTO holds VALUES (?, ?)", (key, f"{CAUSE}, {cause}: change it there too"))
 
     def get(self, key: str) -> dict:
         return next(r for r in self.all() if r["key"] == key)
@@ -232,15 +238,33 @@ class Outbox:
         return [{**dict(zip(names, r)), "body": json.loads(r[8]), "hold": held.get(r[0], ""), "system": self.mapping["system"], "tested": self.mapping.get("tested", "never")} for r in self.db.execute("SELECT * FROM orders ORDER BY made")]
 
     def again(self, key: str) -> None:
-        """A person looked, or corrected the mapping: try once more, asking first."""
-        self.db.execute("UPDATE orders SET state = 'unsure', tries = 0, next = 0 WHERE key = ? AND state IN ('refused', 'look')", (key,))
+        """A person looked, or corrected the mapping: try once more. What was refused is not there. What may be there is asked for first,
+        and where nobody can be asked the person has looked."""
+        state = "unsure" if self.mapping.get("find") else "ready"
+        self.db.execute("UPDATE orders SET state = CASE state WHEN 'refused' THEN 'ready' ELSE ? END, tries = 0, next = 0 WHERE key = ? AND state IN ('refused', 'look')", (state, key))
 
     def work(self) -> int:
-        """Sends what is due. Call it every second or so from one thread. Returns how many orders it touched."""
+        """Sends what is due. Call it every second or so from one thread. Returns how many orders it touched. Whatever goes wrong with one
+        order is written to that order, and the next one has its turn."""
         due = [r for r in self.all() if r["state"] in {"ready", "waiting", "unsure"} and r["next"] <= self.clock()]
         for r in due:
-            self._one(r)
+            try:
+                self._one(r)
+            except sqlite3.Error:                                     # nothing can be written down: then nothing may be sent either
+                raise
+            except Exception as e:                                    # noqa: BLE001 - a missing password, a mapping that does not fit
+                state = next((x["state"] for x in self.all() if x["key"] == r["key"]), "")
+                if state in {"ready", "waiting", "unsure", "sending"}:
+                    self._later(r, "unsure" if state in {"unsure", "sending"} else "waiting", str(e) or type(e).__name__)
         return len(due)
+
+    def _take(self, r: dict) -> bool:
+        """This order goes out now, if it still may: somebody can have taken it back since the list was read."""
+        if self.db.execute("UPDATE orders SET state = 'sending' WHERE key = ? AND state = ?", (r["key"], r["state"])).rowcount != 1:
+            return False
+        r["body"] = self.get(r["key"])["body"]                        # it may say something new by now
+        self.tell(dict(do="outbox", order=r["ref"], system=self.mapping["system"], state="sending", result="open", why="", remote=None, by=r["body"]["approvedBy"]))
+        return True
 
     # -------------------------------------------------------------- one order
     def _set(self, r: dict, state: str, why: str = "", remote: str | None = None, pause: float = 0.0) -> None:
@@ -251,7 +275,7 @@ class Outbox:
         if r["tries"] >= TRIES:
             return self._set(r, "look", f"{why}. Given up after {TRIES} tries")
         pause = min(LONGEST, FIRST * 2 ** (r["tries"] - 1)) * random.uniform(0.5, 1.0)
-        self._set(r, state, why, pause=max(pause, float(wait)) if wait and wait.isdigit() else pause)
+        self._set(r, state, why, pause=max(pause, min(ASKED, float(wait))) if wait and wait.isdigit() else pause)
 
     def _headers(self, fields: dict) -> dict:
         return {**fill(self.mapping.get("headers", {}), fields), **({self.mapping["token"]["header"]: self._token} if self._token else {})}
@@ -276,21 +300,30 @@ class Outbox:
         return True, None if x is None else str(x), a
 
     def _one(self, r: dict) -> None:
-        m, r["tries"] = self.mapping, r["tries"] + 1
-        fields = {**r["body"], "ref": r["ref"], "guid": hashlib.sha256(r["key"].encode()).hexdigest()[:32], "made": datetime.fromtimestamp(r["made"], timezone.utc).isoformat(timespec="seconds")}
+        m, r["tries"], wire = self.mapping, r["tries"] + 1, self.wire          # without an address or a password it ends here, before anything is on its way
+        more = {"ref": r["ref"], "guid": hashlib.sha256(r["key"].encode()).hexdigest()[:32], "made": datetime.fromtimestamp(r["made"], timezone.utc).isoformat(timespec="seconds")}
+        fields = {**r["body"], **more}
         if r["state"] == "unsure":
             asked, known, a = self._find(r, fields)
             if known:
                 return self._set(r, "sent", "it had arrived after all", known)
             if not asked:
                 return self._later(r, "unsure", f"cannot ask for {r['ref']}: {a}") if a is not None and (a.status == 0 or a.status in LATER | MAYBE) else self._set(r, "look", f"it may have arrived: look for {r['ref']} in {m['system']}")
-        self._set(r, "sending")
+            why = self.get(r["key"])["hold"]                          # it never arrived
+            if why:
+                self.db.execute("DELETE FROM holds WHERE key = ?", (r["key"],))
+            if why and not why.startswith(CAUSE):                     # and in the meantime somebody has taken it back
+                return self._set(r, "withdrawn", why)
         if m.get("token") and not self._token:
             self._fetch()
-        a = self.wire(fill(m["create"]["send"], fields), self._headers(fields), fill(m["create"]["body"], fields))
+        fill(m["create"]["body"], fields), fill(m["create"]["send"], fields), self._headers(fields)            # a mapping that does not fit shows now
+        if not self._take(r):
+            return None
+        fields = {**r["body"], **more}
+        a = wire(fill(m["create"]["send"], fields), self._headers(fields), fill(m["create"]["body"], fields))
         if a.status == 403 and m.get("token") and str(a.headers.get(m["token"]["header"].lower(), "")).lower() == "required":
             self._fetch()                                             # the token has run out: a new one, once
-            a = self.wire(fill(m["create"]["send"], fields), self._headers(fields), fill(m["create"]["body"], fields))
+            a = wire(fill(m["create"]["send"], fields), self._headers(fields), fill(m["create"]["body"], fields))
         if 200 <= a.status < 300:
             x = pick(a.body, m["create"]["id"]) or a.headers.get("location")
             return self._set(r, "sent", "" if x else "no number in the answer", None if x is None else str(x))

@@ -22,7 +22,9 @@ live:
   #   security: Basic256Sha256                       # and user, clock: as for the sources below
   # mqtt: true                                       # or: another connector publishes the plant on the broker already
   # outbox: sap-notification                         # approved work orders go there once: a file of config/outbox, addresses and passwords from the environment
-  # speed_node: "ns=2;s={station}.SpeedSetpoint"     # the only thing the agents may ever write, 0.5 to 1, and only with the ceiling "Act within limits"
+  # speed_node: "ns=2;s={station}.SpeedSetpoint"     # the only thing the agents may ever write: lower than now, 0.5 at the least, and only with the ceiling
+  #                                                  # "Act within limits". Back up again only when a person says so. Without it people turn the machine
+  # trust_clocks: true                               # believe every time stamp. Else a clock that is more than two minutes off does not count, this computer's does
 server:
   endpoint: opc.tcp://0.0.0.0:4840/roottwin/
   security: none            # demo network only. Basic256Sha256: encrypted, only known programs and people (roottwin/enterprise/security.py)

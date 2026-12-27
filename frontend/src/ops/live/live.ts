@@ -51,12 +51,17 @@ export type LiveAct =
   | { do: "start"; job: number } | { do: "finish"; job: number; worn: boolean; other: string; far: number }      // locked out and at work; done. far: how far gone the old part was
   | { do: "sensor"; case: number; bad: boolean } | { do: "normal"; signal: number }
   | { do: "arrived"; part: string } | { do: "broke"; station: number; comp: number }
+  | { do: "withdraw"; job: number; why: string } | { do: "takeover"; job: number } | { do: "done"; errand: number }        // the lead takes a work order back; another person takes over a lockout; an errand has been run
+  | { do: "refused"; station: string; why: string }      // only from the server: the controller did not take the speed
   | { do: "risk"; value: number } | { do: "ceiling"; value: Level }
   | { do: "import"; anchor: number; spares?: Spare[]; orders?: Order[]; crew?: Person[] };        // the lists of the company (erp.ts), hours counted from the wall clock time `anchor`
 /** A work order for the maintenance system of the company (roottwin/enterprise/outbox.py). */
 export interface WorkOrder { key: string; approvedBy: string; title: string; text: string; station: string; part: string; start: string; end: string; minutes: number; person: string; asset?: string; priority: 1 | 2 | 3; down: boolean }
 /** What the outside has to do. Nothing of it touches a machine without a person. */
-export type Out = { do: "speed"; station: string; speed: number } | { do: "order"; part: string; express: boolean; hours: number } | { do: "work"; order: WorkOrder } | { do: "hold"; job: number; station: string; part: string } | { do: "cause"; job: number; cause: string };
+export type Out = { do: "speed"; station: string; speed: number } | { do: "order"; part: string; express: boolean; hours: number } | { do: "work"; order: WorkOrder } | { do: "hold"; job: number; mark: string; why: string; station: string; part: string } | { do: "cause"; job: number; mark: string; cause: string };
+/** What a person has to do because no program can or may: buy a spare, turn a machine down, and back up again. The agents count on it
+ *  when somebody has said that it is done, not before. */
+export interface Errand { id: number; do: "buy" | "speed"; station: number; comp: number; case: number | null; since: number; part: string; express: boolean; need: number; speed: number; back: boolean; why: string }
 
 class Signals implements Readings {
   times: number[] = []; r: number[][]; x: number[][]; ran: number[][]; mean: number[]; sd: number[]; phi: number[]; creep: number[] = [];
@@ -78,10 +83,17 @@ export class LiveSession {
   hallNormal = 22; productNormal = "";
   /** What has replaced the plant file since: people and spares from the lists of the company. */
   company: { spares: Spare[] | null; crew: Person[] | null; from: string } = { spares: null, crew: null, from: "" };
+  /** What the outside does by itself. A simulated plant buys its spares and turns its machines, a real one at most the speed, if it names a node for it. */
+  can = { store: false, speed: false };
+  errands: Errand[] = [];
+  /** Part of every number that leaves the house: after a new start the agents count from one again, and must not meet their old numbers. */
+  mark = Math.random().toString(36).slice(2, 7);
+  /** Per station: since when it has said nothing at all, null = it speaks. */
+  silent: (number | null)[];
   /** Counts how often past readings were changed: a browser then needs the whole picture, not only the new rows. */
   rewritten = 0;
   private queue: ({ slot: Slot } | { act: LiveAct; who: string; done: (why: string | null) => void })[] = []; private wishes: Wish[] = [];
-  private seq = 1; private slowed = new Map<number, Case>(); private still: number[]; private cold = new Map<number, number>(); private old = new Map<number, number>();
+  private seq = 1; private slowed = new Map<number, { c: Case; from: number }>(); private still: number[]; private cold = new Map<number, number>(); private old = new Map<number, number>();
   constructor(readonly plant: Plant, readonly learn = LEARN) {
     this.feed = new Feed(plant); this.world = new Shadow(plant, 1); this.world.t = NaN;
     const names = new Map<string, string>(), { clock } = this.feed;
@@ -91,7 +103,7 @@ export class LiveSession {
       if (!names.has(key)) names.set(key, new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...(near ? { weekday: "short" } : { day: "numeric", month: "short" }) }).format(clock.epoch + (d * 1440 - plant.start + 720) * 60_000));
       return names.get(key)!;
     };
-    this.sensors = new Signals(plant, () => this.observe()); this.learned = plant.signals.map(() => 0); this.fresh = plant.signals.map(() => 0); this.stage = plant.signals.map(() => 0); this.known = plant.signals.map(() => LEARN); this.still = plant.stations.map(() => 0);
+    this.sensors = new Signals(plant, () => this.observe()); this.learned = plant.signals.map(() => 0); this.fresh = plant.signals.map(() => 0); this.stage = plant.signals.map(() => 0); this.known = plant.signals.map(() => LEARN); this.still = plant.stations.map(() => 0); this.silent = plant.stations.map(() => null);
     this.agents = new Agents(this.observe()); this.agents.patient = true;
   }
   get t() { return this.world.t; }
@@ -105,7 +117,7 @@ export class LiveSession {
   observe(): Observation {
     const s = this.sensors, w = this.world.copy(0), blind = (j: number) => this.learned[j] < this.learn || this.feed.lost(this.plant.signals[j].station);
     w.jobs = this.world.jobs;
-    return door(w, { times: s.times, r: s.r, ran: s.ran, mean: s.mean, phi: s.phi, sd: s.sd.map((v, j) => (blind(j) ? BLIND : v)) }, { hall: { now: s.hall, normal: this.hallNormal, felt: !this.plant.pack.ambient }, product: { now: s.product, normal: this.productNormal }, known: this.known });
+    return door(w, { times: s.times, r: s.r, ran: s.ran, mean: s.mean, phi: s.phi, sd: s.sd.map((v, j) => (blind(j) ? BLIND : v)) }, { hall: { now: s.hall, normal: this.hallNormal, felt: !this.plant.pack.ambient }, product: { now: s.product, normal: this.productNormal }, known: this.known, silent: this.silent.map((x) => x !== null) });
   }
 
   /** A message from the plant, an act of a person. Both wait in one line: the next one is taken when the agents have finished thinking about the last. */
@@ -116,27 +128,49 @@ export class LiveSession {
   pump(ms = 20): boolean {
     const until = performance.now() + ms;
     do {
-      if (this.agents.busy) { this.agents.think(Math.max(1, until - performance.now())); if (!this.agents.busy) this.allow(); continue; }
+      if (this.agents.busy) { this.guarded(() => { this.agents.think(Math.max(1, until - performance.now())); if (!this.agents.busy) this.allow(); }, () => this.agents.drop()); continue; }
       const x = this.queue.shift();
       if (!x) return false;
-      if ("slot" in x) this.read(x.slot); else x.done(this.perform(x.act, x.who));
+      if ("slot" in x) this.guarded(() => this.read(x.slot)); else { let why: string | null = "This could not be carried out: the agents did not understand it."; this.guarded(() => (why = this.perform(x.act, x.who))); x.done(why); }
     } while (performance.now() < until);
     return this.queue.length > 0 || this.agents.busy;
   }
+  /** One odd message or act must not end a night watch. What went wrong is kept for the people who look after it. */
+  errors: string[] = [];
+  private guarded(f: () => void, after?: () => void) { try { f(); } catch (e) { this.errors.push(`${this.world.cal.label(this.t)} ${(e as Error).stack?.split("\n").slice(0, 2).join(" ") ?? String(e)}`); this.errors.splice(0, this.errors.length - 20); after?.(); } }
 
   // ------------------------------------------------------------ the plant speaks
   private read(n: Slot) {
     const w = this.world, s = this.sensors;
+    if (n.t <= (s.times.at(-1) ?? -Infinity)) this.rewind(n.t);
     w.follow(n);
+    this.listenFor(n.t);
     this.warmUp(n);
     s.hall.push(this.plant.pack.ambient ? n.hall : 22 + this.felt(n)); s.product.push(n.product);
     s.times.push(n.t); n.r.forEach((v, j) => { s.r[j].push(v); s.x[j].push(n.x[j]); }); n.ran.forEach((v, i) => s.ran[i].push(v));
     if (s.times.length > keep(this.plant)) for (const a of [s.times, s.hall, s.product, ...s.r, ...s.x, ...s.ran]) a.shift();
     n.r.forEach((v, j) => { if (!Number.isNaN(v) && this.learned[j] < this.learn && (this.old.has(j) || n.product === (this.productNormal ||= n.product)) && ++this.learned[j] === this.learn) this.settle(j); else if (!Number.isNaN(v) && this.learned[j] >= this.learn) this.refine(j); });
-    for (const [st, c] of this.slowed) { const j = this.jobOf(c); if (c.state === "closed" || !j || j.state !== "planned") { this.setSpeed(st, 1); this.slowed.delete(st); } }
+    // the reason for the lower speed is gone, or the work is done: a person says when the machine may run as before
+    for (const [st, x] of this.slowed) if (x.c.state === "closed" || !this.jobOf(x.c)) { this.slowed.delete(st); this.errand({ do: "speed", station: st, comp: x.c.suspects[0]?.comp ?? this.plant.stations[st].comps[0], speed: x.from, back: true }); }
+    this.errands = this.errands.filter((e) => { const c = e.case === null ? null : this.agents.cases.find((k) => k.id === e.case); return e.back || !c || (c.state !== "closed" && !!this.jobOf(c)); });      // nobody needs it any more
     n.ran.forEach((v, i) => { this.still[i] = v === 0 && w.halt[i] && n.heard[i] && !w.cal.inStop(n.t - 1) ? this.still[i] + 1 : 0; });
     const odd = this.unexplained; if (odd >= 0 && this.still[odd] === 3) this.stopped(odd);
     if (n.heard.some(Boolean)) { this.wishes = this.agents.tick(this.observe()); if (!this.agents.busy) this.allow(); }
+  }
+  /** The clock of the plant went back: what it had said about the hours after that does not count. */
+  private rewind(t: number) {
+    const s = this.sensors, k = s.times.findIndex((x) => x >= t), by = (s.times.at(-1) ?? t) - t;
+    for (const a of [s.times, s.hall, s.product, ...s.r, ...s.x, ...s.ran]) a.length = k;
+    this.world.t = Math.min(this.world.t, t - SAMPLE); this.rewritten++; this.agents.rewound(t);
+    this.agents.log.push({ t, agent: "Watcher", station: 0, text: `The clock of the plant went back by ${Math.round(by)} minutes. I go on from there.` });
+  }
+  /** Who has stopped talking? People have to know: the agents see nothing there, and leave everything as it is. */
+  private listenFor(t: number) {
+    this.plant.stations.forEach((s, i) => {
+      const lost = this.feed.lost(i), was = this.silent[i], say = (text: string) => this.agents.log.push({ t, agent: "Watcher", station: i, text });
+      if (lost && was === null) { this.silent[i] = t - 3 * SAMPLE; say(`No word from the ${low(s.name)} since ${this.world.cal.label(t - 3 * SAMPLE)}. I cannot see it. What is planned there stays as it is.`); }
+      else if (!lost && was !== null) { this.silent[i] = null; say(`The ${low(s.name)} speaks again, after ${Math.round(t - was)} minutes.`); }
+    });
   }
   /** Without a thermometer in the hall: what all housings have in common is the hall, not a fault. In °C against the time of learning. */
   private felt(n: Slot) {
@@ -192,13 +226,29 @@ export class LiveSession {
   private allow() {
     const level = this.agents.ledger.level(this.agents.settings.ceiling), w = this.world;
     for (const x of this.wishes.splice(0)) {
-      if (x.do === "cause") { const j = w.recause(x.comp, x.mode); if (j) this.out.push({ do: "cause", job: j.id, cause: MODES[x.mode].name }); }
-      else if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) { w.cancel(j); this.out.push({ do: "hold", job: j.id, station: this.plant.stations[x.station].id, part: this.plant.comps[x.comp].id }); } }
-      else if (x.do === "buy" && level >= 2 && w.partFor(x.comp) === Infinity) { this.order(this.plant.comps[x.comp].spare, x.express); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${this.plant.comps[x.comp].spare} without asking: the record allows it.` }); }
-      else if (x.do === "slow" && level >= 3 && w.speed[x.station] > x.speed) { this.setSpeed(x.station, x.speed); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Asked the controller for ${Math.round(x.speed * 100)} % at the ${low(this.plant.stations[x.station].name)}: it can be undone.` }); }
+      if (x.do === "cause") { const j = w.recause(x.comp, x.mode); if (j) this.out.push({ do: "cause", job: j.id, mark: this.mark, cause: MODES[x.mode].name }); }
+      else if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) this.takeBack(j, "The agents doubt the reason for it"); }
+      else if (x.do === "buy" && level >= 2 && w.partFor(x.comp) === Infinity) {
+        const part = this.plant.comps[x.comp].spare, c = this.agents.open(x.station)[0] ?? null;
+        if (this.can.store) { this.order(part, x.express); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${part} without asking: the record allows it.` }); }
+        else if (this.errand({ do: "buy", station: x.station, comp: x.comp, part, express: x.express })) this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Somebody has to order the ${part}: none is on the shelf, and whatever plan is chosen needs one.` });
+        if (c) { const e = this.errands.find((k) => k.do === "buy" && k.comp === x.comp); if (e) e.case = null; }       // wanted without a plan: it stays until it is bought
+      }
+      else if (x.do === "slow" && level >= 3 && this.can.speed && w.speed[x.station] > x.speed && !this.slowed.has(x.station)) { const c = this.agents.open(x.station)[0]; if (c) { this.slowed.set(x.station, { c, from: w.speed[x.station] }); this.setSpeed(x.station, x.speed); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Asked the controller for ${Math.round(x.speed * 100)} % at the ${low(this.plant.stations[x.station].name)}: it can be undone.` }); } }
     }
   }
-  private setSpeed(station: number, speed: number) { this.feed.asked[station] = speed; this.out.push({ do: "speed", station: this.plant.stations[station].id, speed }); }
+  /** One errand for the same thing is enough. False: somebody has been asked already. */
+  private errand(e: Pick<Errand, "do" | "station" | "comp"> & Partial<Errand>): boolean {
+    const same = this.errands.find((x) => x.do === e.do && x.station === e.station && (e.do === "speed" || x.comp === e.comp)); if (same && same.back === !!e.back && same.speed === (e.speed ?? 1)) return false;
+    this.errands = [...this.errands.filter((x) => x !== same), { id: this.seq++, case: null, since: this.t, part: "", express: false, need: NaN, speed: 1, back: false, why: "", ...e }]; return true;
+  }
+  /** A planned work order does not count any more, here and in the maintenance system. */
+  private takeBack(j: Job, why: string) {
+    const { comps, stations } = this.plant, c = comps[j.comp];
+    this.world.cancel(j); this.out.push({ do: "hold", job: j.id, mark: this.mark, why, station: stations[c.station].id, part: c.id });
+  }
+  /** The speed from now on. Written to the controller only if the plant has named a node for it, else somebody has turned the machine. */
+  private setSpeed(station: number, speed: number) { this.feed.asked[station] = speed; if (this.can.speed) this.out.push({ do: "speed", station: this.plant.stations[station].id, speed }); }
   private order(part: string, express: boolean) { const s = this.plant.spares[part]; this.world.buy(part, express); this.out.push({ do: "order", part, express, hours: express ? s.expressHours : s.leadHours }); }
 
   // ------------------------------------------------------------ people decide and report
@@ -211,13 +261,36 @@ export class LiveSession {
         if (c.state === "approved") return "Somebody has approved this case already.";
         this.approve(c, x, who); return null;
       }
-      case "decline": { const c = find(a.case); if (!c) return "This case is closed."; this.agents.declined(this.observe(), c, a.why, who); return null; }
+      case "decline": { const c = find(a.case); if (!c) return "This case is closed."; const j = c.state === "approved" ? this.jobOf(c) : undefined; if (j?.state === "working") return "The work has begun."; if (j) this.takeBack(j, `${this.name(who)} has taken it back`); this.agents.declined(this.observe(), c, a.why, this.name(who)); return null; }
+      case "withdraw": {
+        const j = w.jobs.find((x) => x.id === a.job); if (!j || j.state !== "planned" || j.kind === "breakdown") return "This work order is not waiting.";
+        const c = this.agents.open(plant.comps[j.comp].station).find((x) => x.state === "approved" && this.jobOf(x) === j);
+        this.takeBack(j, `${this.name(who)} has taken it back`); if (c) this.agents.declined(this.observe(), c, a.why.trim().slice(0, 100) || "taken back", this.name(who)); return null;
+      }
+      case "done": {
+        const e = this.errands.find((x) => x.id === a.errand); if (!e) return "This has been done already.";
+        this.errands = this.errands.filter((x) => x !== e);
+        const what = e.do === "buy" ? `ordered: ${e.part}${e.express ? ", express" : ""}` : `the ${low(plant.stations[e.station].name)} runs at ${Math.round(e.speed * 100)} %`;
+        this.agents.log.push({ t: w.t, agent: "Person", station: e.station, text: `${this.name(who)}: ${what}.` });
+        if (e.do === "buy") { if (this.can.store) this.order(e.part, e.express); else w.buy(e.part, e.express); return null; }
+        const c = this.agents.cases.find((x) => x.id === e.case);
+        if (!e.back && c) this.slowed.set(e.station, { c, from: this.slowed.get(e.station)?.from ?? w.speed[e.station] });
+        if (e.why) this.feed.asked[e.station] = e.speed; else this.setSpeed(e.station, e.speed);             // refused once: turned by hand
+        return null;
+      }
+      case "refused": {
+        const i = plant.stations.findIndex((s) => s.id === a.station); if (i < 0) return "There is no such station.";
+        const speed = this.feed.asked[i], x = this.slowed.get(i); this.feed.asked[i] = x?.from ?? 1; this.slowed.delete(i);
+        this.errand({ do: "speed", station: i, comp: x?.c.suspects[0]?.comp ?? plant.stations[i].comps[0], case: x?.c.id ?? null, speed, back: !x, why: a.why });
+        this.agents.log.push({ t: w.t, agent: "Watcher", station: i, text: `The controller of the ${low(plant.stations[i].name)} did not take the speed. Somebody has to set it by hand.` }); return null;
+      }
       case "send":
+        if (!TOOL[a.tool] || !plant.comps[a.comp]) return "There is no such check.";
         if (this.tasks.some((k) => k.who === a.who || (k.comp === a.comp && k.tool === a.tool))) return "Somebody is on the way already.";
         this.tasks.push({ id: this.seq++, who: a.who, comp: a.comp, tool: a.tool, left: TOOL[a.tool].minutes + 5, caseId: a.case }); return null;
       case "answer": case "explain": case "settle": {
         const k = this.tasks.find((x) => x.id === a.task); if (!k) return "This check is done already.";
-        const c = find(k.caseId), positive = a.do === "explain" || (a.do === "answer" && a.positive), name = this.name(k.who);
+        const c = find(k.caseId), positive = a.do === "explain" || (a.do === "answer" && a.positive), name = this.name(who);                  // signed by who reports, not by who was sent
         this.tasks = this.tasks.filter((x) => x !== k); this.checks++; w.money.labour += ((TOOL[k.tool].minutes + 5) / 60) * money.labourPerHour; this.result = { t: this.t, comp: a.do === "explain" ? a.comp : k.comp, tool: k.tool, positive };
         if (c && a.do === "settle") this.agents.settled(this.observe(), c, a.what.trim().slice(0, 100) || "something was changed, the machine is fine", name);
         else if (c && a.do === "explain") this.agents.explained(this.observe(), c, a.comp, a.name.trim().slice(0, 60), a.worn, name);
@@ -229,10 +302,19 @@ export class LiveSession {
         if (!j || !part || j.state !== "planned") return "This work order is not waiting.";
         if (!p?.authorised) return "Only an authorised person of the crew may lock out.";
         if ((w.stock[part] ?? 0) < 1) return `No ${part} on the shelf.`;
+        if (w.jobs.some((x) => x !== j && x.state === "working" && x.who === p.id)) return `${p.name} is at work at another machine.`;
         w.stock[part]--; j.who = p.id; j.state = "working"; j.left = j.minutes; w.money.parts += plant.spares[part].price * (j.kind === "breakdown" ? 1.8 : 1); return null;
+      }
+      case "takeover": {
+        const j = w.jobs.find((x) => x.id === a.job), p = plant.pack.crew.find((x) => x.id === who || x.name === who);
+        if (!j || j.state !== "working") return "This job has not begun.";
+        if (!p?.authorised) return "Only an authorised person of the crew may take over a lockout.";
+        if (p.id !== j.who) this.agents.log.push({ t: w.t, agent: "Person", station: plant.comps[j.comp].station, text: `${p.name} takes over the lockout from ${this.name(j.who ?? "")}. Both have seen the lock.` });
+        j.who = p.id; return null;
       }
       case "finish": {
         const j = w.jobs.find((x) => x.id === a.job); if (!j || j.state !== "working") return "This job has not begun.";
+        if (j.who && who !== j.who && who !== this.name(j.who)) return `${this.name(j.who)} has locked this machine out. Only who holds the lock can say that it is free. Take over first.`;
         const st = plant.comps[j.comp].station;
         j.finding = a.worn ? "confirmed" : "nothing"; j.state = "done"; if (!a.worn) w.wasted++; if (w.down[st] === j.comp) w.down[st] = -1; w.money.labour += (j.minutes / 60) * money.labourPerHour;
         if (j.kind === "planned") this.agents.found(this.observe(), j.comp, a.worn, this.name(j.who ?? who), a.other, a.far);
@@ -269,11 +351,14 @@ export class LiveSession {
   settleIn() { const { crew, spares } = this.company; if (crew) this.plant.pack.crew = crew; if (spares) shelve(this.plant, spares); }
   private approve(c: Case, x: Option, who: string) {
     const w = this.world, f = c.forecast!, m = MODES[f.mode], comp = this.plant.comps[f.comp], st = this.plant.stations[comp.station], start = Math.max(this.t, x.start), iso = (t: number) => this.feed.clock.iso(t);
-    if ((x.buy === "normal" || x.buy === "express") && w.partFor(f.comp) > x.eta + 30) this.order(comp.spare, x.buy === "express");
+    const buy = (x.buy === "normal" || x.buy === "express") && w.partFor(f.comp) > x.eta + 30, slow = x.speed < w.speed[c.station] - 0.005;
+    if (buy && this.can.store) this.order(comp.spare, x.buy === "express"); else if (buy) this.errand({ do: "buy", station: c.station, comp: f.comp, case: c.id, part: comp.spare, express: x.buy === "express", need: start });
     const j = w.schedule(f.comp, f.mode, start, x.who?.id ?? null);
-    if (x.speed < 1) { this.setSpeed(c.station, x.speed); this.slowed.set(c.station, c); }
+    // the agents write a lower speed only with the ceiling "Act within limits". Else a person turns the machine, or says yes to that too
+    if (slow && this.can.speed && this.agents.settings.ceiling >= 3) { this.slowed.set(c.station, { c, from: this.slowed.get(c.station)?.from ?? w.speed[c.station] }); this.setSpeed(c.station, x.speed); }
+    else if (slow) this.errand({ do: "speed", station: c.station, comp: f.comp, case: c.id, speed: x.speed });
     this.agents.approved(this.observe(), c, x, who);
-    this.out.push({ do: "work", order: { key: `${this.plant.pack.id}/${c.id}/${j.id}/${Math.round(start)}`, approvedBy: who, title: `Swap the ${low(comp.name)}, ${low(st.name)}`, station: st.id, part: comp.id, start: iso(start), end: iso(start + m.minutes + 14), minutes: m.minutes + 14, person: x.who?.name ?? "", asset: comp.spec.asset ?? st.asset, priority: f.likely - this.t < 720 ? 1 : f.likely - this.t < 2880 ? 2 : 3, down: w.down[st.index] >= 0,
-      text: `${m.name} (${Math.round(c.suspects[0].p * 100)} % sure). Likely to stop ${w.cal.label(f.likely)}, between ${w.cal.label(f.early)} and ${w.cal.label(f.late)}. Lock out first. ${m.steps.map((q, i) => `${i + 1}. ${q}`).join(" ")}` } });
+    this.out.push({ do: "work", order: { key: `${this.plant.pack.id}/${this.mark}/${c.id}/${j.id}/${Math.round(start)}`, approvedBy: who, title: `Swap the ${low(comp.name)}, ${low(st.name)}`, station: st.id, part: comp.id, start: iso(start), end: iso(start + m.minutes + 14), minutes: m.minutes + 14, person: x.who?.name ?? "", asset: comp.spec.asset ?? st.asset, priority: f.likely - this.t < 720 ? 1 : f.likely - this.t < 2880 ? 2 : 3, down: w.down[st.index] >= 0,
+      text: `${m.name} (${Math.round(c.suspects[0].p * 100)} % sure). Likely to stop ${w.cal.label(f.likely)}, between ${w.cal.label(f.early)} and ${w.cal.label(f.late)}.${buy ? ` The spare is not on the shelf: order it${x.buy === "express" ? " by express" : ""}, it is needed at the start.` : ""}${slow ? ` Until then the ${low(st.name)} runs at ${Math.round(x.speed * 100)} %.` : ""} Lock out first. ${m.steps.map((q, i) => `${i + 1}. ${q}`).join(" ")}` } });
   }
 }

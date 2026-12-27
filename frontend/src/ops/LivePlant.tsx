@@ -8,7 +8,7 @@ import { LiveGate } from "./ui/Live";
 
 export function LivePlant({ onDesk }: { onDesk: (d: Desk | null) => void }) {
   const [source, setSource] = useState<Source | null>(null), [needs, setNeeds] = useState<"wait" | "login" | "nothing">("wait"), away = useCallback(() => setSource(null), []);
-  const look = useCallback(() => void about().then((a) => { if (a?.on && a.pack) setSource(new ServerSource(a)); else setNeeds(a?.on && a.login ? "login" : "nothing"); }), []);
+  const look = useCallback(() => void about().then((a) => { if (a?.on && a.pack) { const s = new ServerSource(a); s.onOut = () => { setSource(null); setNeeds("login"); }; setSource(s); } else setNeeds(a?.on && a.login ? "login" : "nothing"); }), []);
   useEffect(look, [look]);
   useEffect(() => { source?.open(); return () => source?.close(); }, [source]);
   const play = useMemo(() => source && new LivePlay(source), [source]);

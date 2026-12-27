@@ -66,6 +66,7 @@ export function people(who: () => LiveSession, plant: Pretend, delay = 15) {
     const live = who(), t = plant.t, w = live.world, wait = (k: string, min = delay) => { if (!ready.has(k)) ready.set(k, t + min); return t >= ready.get(k)!; }, act = (a: Parameters<LiveSession["act"]>[0], p: string) => void live.act(a, p);
     for (const o of live.out.splice(0)) { if (o.do === "speed") plant.world.setSpeed(live.plant.stations.findIndex((s) => s.id === o.station), o.speed); else if (o.do === "order") coming.push({ part: o.part, at: t + o.hours * 60 }); }
     for (const a of [...coming]) if (t >= a.at) { coming.splice(coming.indexOf(a), 1); act({ do: "arrived", part: a.part as never }, "store"); }
+    for (const e of live.errands) if (wait(`errand${e.id}`)) { if (e.do === "buy") coming.push({ part: e.part, at: t + live.plant.spares[e.part][e.express ? "expressHours" : "leadHours"] * 60 }); else plant.world.setSpeed(e.station, e.speed); act({ do: "done", errand: e.id }, "store"); }      // somebody phones the supplier, somebody turns the knob
     for (const k of live.tasks) if (wait(`task${k.id}`, TOOL[k.tool].minutes + 5)) {
       const c = live.agents.open().find((x) => x.id === k.caseId), at = c?.ask?.open ? live.plant.stations[c.station].comps.find((x) => isStranger(plant.world.wear[x]?.mode)) : undefined;
       if (at !== undefined) act({ do: "explain", task: k.id, comp: at, name: MODES[plant.world.wear[at]!.mode].name, worn: byEye(plant.world.wear[at]!.d) }, k.who); else act({ do: "answer", task: k.id, positive: plant.probe(k.comp, k.tool) }, k.who);

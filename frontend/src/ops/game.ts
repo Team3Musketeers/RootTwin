@@ -35,6 +35,7 @@ export type Act =
   // only on a live plant (live/play.ts), where no simulation knows the answer
   | { do: "answer"; task: number; positive: boolean } | { do: "explain"; task: number; comp: number; name: string; worn: number } | { do: "settle"; task: number; what: string }
   | { do: "begin"; job: number } | { do: "arrived"; part: string } | { do: "normal"; signal: number } | { do: "broke"; station: number; comp: number }
+  | { do: "withdraw"; job: number; why: string } | { do: "takeover"; job: number } | { do: "done"; errand: number }
   | { do: "import"; anchor: number; spares?: Spare[]; orders?: Order[]; crew?: Person[] };
 
 export const PACE = { slow: 4, normal: 16, fast: 60 };      // plant minutes per second
@@ -102,8 +103,8 @@ export interface Connected {
   /** Hands and eyes at a simulated machine; null on a real one, where people have their own. */
   readonly hand: ((what: string, ...args: (string | number)[]) => Promise<unknown>) | null;
   readonly me: { name: string | null; role: string | null; may: string[] }; readonly source: string; readonly simulated: boolean;
-  /** open: readings come in · quiet: the plant has not spoken for a while · lost: no way to the server. */
-  readonly state: "open" | "quiet" | "lost";
+  /** open: readings come in · quiet: the plant has not spoken for a while · asleep: the agents do not run · lost: no way to the server. */
+  readonly state: "open" | "quiet" | "asleep" | "lost";
 }
 /** People who could walk to a machine now. */
 export const handsOf = (s: Look) => { const w = s.world; return s.plant.pack.crew.filter((p) => w.cal.onDuty(p, s.t) && !w.isAway(p.id) && !s.tasks.some((k) => k.who === p.id) && !w.jobs.some((j) => j.who === p.id && /ing$/.test(j.state))); };

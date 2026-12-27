@@ -71,3 +71,39 @@ def test_nothing_readable_is_stored(people):
     for bad in (("max", "boss", "a long secret 1"), ("max", "everything", "a long secret 1"), ("max", "lead", "short")):
         with pytest.raises(ValueError):
             people.add(*bad)
+
+
+def test_who_is_out_is_out_at_once(people):
+    people.add("tom", "lead", "a long secret 3")
+    people.add("lea", "lead", "a long secret 2")
+    c = client("127.0.0.1")
+    for change in (lambda: auth.People(people.path).remove("tom"), lambda: auth.People(people.path).add("tom", "viewer", "a long secret 3"), lambda: auth.People(people.path).add("tom", "lead", "another secret 4")):
+        people.add("tom", "lead", "a long secret 3")
+        assert c.post("/auth/login", json={"name": "tom", "password": "a long secret 3"}).status_code == 200 and c.post("/do/approve").status_code == 200
+        change()                                                                     # the command line, while the server runs
+        assert c.post("/do/approve").status_code == 401
+    assert people.remove("nobody of this name") is False
+
+
+def test_a_typo_now_and_then_locks_nobody_out(people):
+    people.add("amal", "technician", "a long secret 1")
+    people.add("lea", "lead", "a long secret 2")
+    for day in range(60):                                                            # one computer in the control room, one typo a day
+        with pytest.raises(PermissionError, match="wrong"):
+            people.login("amal", "a long secrte 1", "10.0.0.5", now=86_400.0 * day)
+        people.login("lea", "a long secret 2", "10.0.0.5", now=86_400.0 * day + 5)
+    for i in range(auth.TRIES * 4):                                                  # but one address that tries many names does get slow
+        with pytest.raises(PermissionError, match="wrong"):
+            people.login(f"name{i}", "guess", "10.0.0.6", now=1e7 + i)
+    with pytest.raises(PermissionError, match="Wait"):
+        people.login("lea", "a long secret 2", "10.0.0.6", now=1e7 + 30)
+
+
+def test_a_cookie_is_not_enough_for_a_foreign_page(people, monkeypatch):
+    people.add("lea", "lead", "a long secret 2")
+    c = client("127.0.0.1")
+    c.post("/auth/login", json={"name": "lea", "password": "a long secret 2"})
+    assert c.post("/do/approve", headers={"origin": "http://127.0.0.1:8040"}).status_code == 200
+    assert c.post("/do/approve", headers={"origin": "http://127.0.0.1:9999"}).status_code == 403                 # another program on the same computer
+    monkeypatch.setenv("ROOTTWIN_ORIGIN", "https://plant.example.com")
+    assert c.post("/do/approve", headers={"origin": "https://plant.example.com"}).status_code == 200

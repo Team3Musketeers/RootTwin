@@ -98,9 +98,12 @@ class Readings:
             if raw is None or not good:
                 return False
             try:
-                box["run"][m["run"]] = bool(raw) if m["run"] == "on" else str(raw) if m["run"] == "product" else float(raw)
+                v = bool(raw) if m["run"] == "on" else str(raw) if m["run"] == "product" else float(raw)
             except (TypeError, ValueError):
                 return False
+            if isinstance(v, float) and not math.isfinite(v):               # "not a number" would spoil the whole message
+                return False
+            box["run"][m["run"]] = v
             return True
         try:
             v = float(raw)

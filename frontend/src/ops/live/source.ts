@@ -19,8 +19,11 @@ export interface Source {
   readonly live: LiveSession; readonly simulated: boolean; readonly from: string; readonly me: Me;
   /** Counts the states that came in: the page looks when it changes. */
   rev: number;
-  /** open: messages come in · quiet: the plant has not spoken for ten seconds · lost: no way to the server, tries again by itself. */
-  readonly state: "open" | "quiet" | "lost"; readonly wire: Wire[];
+  /** open: messages come in · quiet: the plant has not spoken for a while · asleep: the agents do not run, the server starts them again ·
+   *  lost: no way to the server, tries again by itself. */
+  readonly state: "open" | "quiet" | "asleep" | "lost"; readonly wire: Wire[];
+  /** Stations whose clock is wrong, and by how many minutes; what else the people who look after it should know. */
+  readonly clocks: Record<string, number>; readonly trouble: string | null;
   act(a: LiveAct, who: string): Promise<string | null>;
   hand: ((what: string, ...args: (string | number)[]) => Promise<unknown>) | null;
   /** Work orders for the maintenance system; null: none is connected, they stay here. */
@@ -39,6 +42,7 @@ export const TROUBLE: { kind: string; mode: string; type: string; name: string }
 ].map(([kind, mode]) => { const m = Object.values(LIBRARY).flatMap((c) => c.modes.map((x) => ({ ...x, type: c.type }))).find((x) => x.code === mode) ?? STRANGERS.find((x) => x.code === mode)!; return { kind, mode, type: m.type, name: m.name }; });
 
 // ------------------------------------------------------------ the server
+interface Pulse { watching: boolean; silent: number | null; clocks: Record<string, number>; trouble: string | null }
 export interface About { on: boolean; pack: PlantPack | null; simulated: boolean; source: string; me: Me; login: boolean; watching: boolean }
 export async function about(): Promise<About | null> {
   if (WEB) return null;
@@ -52,7 +56,9 @@ const post = async (path: string, body: object) => { const r = await fetch(path,
 
 export class ServerSource implements Source {
   rev = 0; readonly wire: Wire[] = []; readonly simulated: boolean; readonly from: string; readonly me: Me; hand: Source["hand"];
-  private mirror: Mirror; private ear: EventSource | null = null; private last = Date.now(); private down = false;
+  private mirror: Mirror; private ear: EventSource | null = null; private down = false; private pulse: Pulse = { watching: true, silent: 0, clocks: {}, trouble: null };
+  /** The session has ended: somebody has to log in again. */
+  onOut: (() => void) | null = null;
   constructor(a: About) {
     this.mirror = new Mirror(complete(a.pack!)); this.simulated = a.simulated; this.from = a.source; this.me = a.me;
     this.hand = a.simulated ? async (what, ...args) => (await post("/live/hand", { do: what, args })).result : null;
@@ -60,22 +66,25 @@ export class ServerSource implements Source {
   get live() { return this.mirror.live; }
   readonly warming = false; orders: Sent[] | null = null;
   async resend(key: string) { const r = await post("/live/orders", { key }); return r.ok ? null : r.why; }
-  get state() { return this.down ? "lost" : Date.now() - this.last > 10_000 ? "quiet" : "open"; }
+  get clocks() { return this.pulse.clocks ?? {}; } get trouble() { return this.pulse.trouble; }
+  get state() { return this.down ? "lost" : !this.pulse.watching ? "asleep" : (this.pulse.silent ?? 0) > (this.simulated ? 15 : 60) ? "quiet" : "open"; }
   open() {
     this.ear?.close();
     const ear = this.ear = new EventSource("/live/stream");
     ear.onmessage = (e) => {
       if (this.ear !== ear) return;
-      const m = read(e.data as string) as State | { k: "hello" } | { k: "orders"; rows: Sent[]; connected: boolean };
+      const m = read(e.data as string) as State | { k: "hello" } | { k: "orders"; rows: Sent[]; connected: boolean } | ({ k: "pulse" } & Pulse);
       this.down = false;
+      if (m.k === "pulse") { const was = this.state; this.pulse = m; if (this.state !== was) this.rev++; return; }
       if (m.k === "orders") { this.orders = m.connected ? m.rows : null; this.rev++; return; }
       if (m.k !== "state") return;
       if (!this.mirror.take(m)) { this.open(); return; }                       // a gap: the server sends the whole picture to who comes new
-      if (m.after !== null) this.last = Date.now();
       this.rev++; this.log(m);
     };
-    ear.onerror = () => { if (this.ear !== ear) return; this.down = true; this.rev++; if (ear.readyState === EventSource.CLOSED) setTimeout(() => { if (this.ear === ear) this.open(); }, 3000); };
+    ear.onerror = () => { if (this.ear !== ear) return; this.down = true; this.rev++; if (ear.readyState === EventSource.CLOSED) setTimeout(() => void this.again(ear), 3000); };
   }
+  /** The server is there but does not let this page in: the login has run out, or somebody was removed. */
+  private async again(ear: EventSource) { const a = await about(); if (this.ear !== ear) return; if (a?.on && !a.pack && this.onOut) this.onOut(); else this.open(); }
   /** The newest row, as it came over the wire: for those who want to see that it is not a film. */
   private log(m: State) { const { plant, sensors: s } = this.live, i = s.times.length - 1; if (i < 0 || m.after === null) return; for (const st of plant.stations) this.wire.push({ at: s.times[i], topic: `factory/${plant.pack.id}/${st.id}/telemetry`, body: plant.signals.map((g, j) => ({ g, j })).filter(({ g, j }) => g.station === st.index && !Number.isNaN(s.x[j][i])).map(({ g, j }) => `${g.tag} ${s.x[j][i].toPrecision(4)} ${g.unit}`).join("  ") }); this.wire.splice(0, this.wire.length - LINES); }
   async act(a: LiveAct, who: string) { const r = await post("/live/act", { a, who }); return r.ok ? null : r.why; }
@@ -88,7 +97,7 @@ export class PageSource implements Source {
   rev = 0; readonly wire: Wire[] = []; readonly simulated = true; readonly from = "a simulated plant in this page"; readonly me: Me = { name: null, role: "everything", may: ["*"] }; readonly live: LiveSession;
   private truth: Pretend; private pace = 300; private timer = 0; private due = 0; private coming: { part: string; at: number }[] = [];
   constructor(pack: PlantPack = PACKS[0]) {
-    const plant = complete(structuredClone(pack)); this.live = new LiveSession(plant); this.truth = new Pretend(plant, 1 + Math.floor(Math.random() * 1e6), [], { every: 1, day: 2 });
+    const plant = complete(structuredClone(pack)); this.live = new LiveSession(plant); this.live.can = { store: true, speed: true }; this.truth = new Pretend(plant, 1 + Math.floor(Math.random() * 1e6), [], { every: 1, day: 2 });
   }
   /** The first morning, quickly: the agents learn the normal. */
   get warming() { return this.truth.t < 390; }
@@ -98,7 +107,7 @@ export class PageSource implements Source {
     while (this.warming && performance.now() < until) { if (!this.live.pump(6)) for (const { station, m } of this.truth.step()) this.live.tell(station, m); }
     this.rev++;
   }
-  readonly state = "open" as const; readonly orders = null; resend() { return Promise.resolve(null); }
+  readonly state = "open" as const; readonly orders = null; readonly clocks = {}; readonly trouble = null; resend() { return Promise.resolve(null); }
   private beat() {
     if (document.hidden) return;
     const from = this.live.t, { plant } = this.live;

@@ -17,6 +17,7 @@ export interface Slot { t: number; r: number[]; x: number[]; ran: number[]; hear
 
 /** Minutes after a restart until a measure is itself again (assumption). Iron warms up slowly: temperatures have their own rule in live.ts. */
 const SETTLE: Record<Measure, number> = { vibration: 10, temperature: 0, current: 10, cycle: 5, pressure: 10, flow: 10, particles: 30 };
+const AHEAD = 12, OLDER = 3;                             // windows (an hour) that a station may be ahead of the others; messages in a row from the past until that is the time now
 const LATE = 2, SILENT = 3;                              // windows that wait for the slowest station; windows without a word until a station counts as lost
 export const sensorName = (p: Plant, j: number) => { const s = p.signals[j]; return s.component === null ? s.measure : `${p.comps[s.component].id}.${s.measure}`; };
 /** Logarithm of a ratio; for values that may be zero or negative the relative difference, which is the same for small changes. */
@@ -52,17 +53,18 @@ interface Window { sum: number[]; raw: number[]; n: number[]; on: number[]; off:
 export class Feed {
   readonly clock: PlantClock;
   readonly unknown = new Set<string>();                  // names in messages that the pack does not have
-  counts = { read: 0, late: 0, repeated: 0, bad: 0, gaps: 0 };
+  counts = { read: 0, late: 0, repeated: 0, bad: 0, gaps: 0, odd: 0 };         // odd: from a clock that nobody else confirms
   now = -Infinity;                                       // newest moment heard of, plant minutes
   readonly asked: number[];                              // speed that somebody has set: used when the controller does not tell it
   private readonly names: Map<string, number>[];         // per station: name in the message -> signal
   private last: number[]; private slot = NaN; private open = new Map<number, Window>();
   private runs: boolean[]; private since: number[]; private quiet: number[]; private meter: (number | null)[]; private speed: number[]; private product = "";
+  private far: number[]; private older: number[];         // per station: the moment ahead that it claims; messages in a row that are older than what is known
   constructor(readonly plant: Plant) {
     const all = <T>(v: T) => Array(plant.stations.length).fill(v) as T[];
     this.clock = new PlantClock(plant);
     this.names = plant.stations.map(() => new Map()); plant.signals.forEach((s, j) => { if (!s.virtual) this.names[s.station].set(sensorName(plant, j), j); });
-    this.asked = all(1); this.last = all(-Infinity); this.runs = all(true); this.since = all(-1e9); this.quiet = all(0); this.meter = all(null); this.speed = all(1);
+    this.asked = all(1); this.last = all(-Infinity); this.runs = all(true); this.since = all(-1e9); this.quiet = all(0); this.meter = all(null); this.speed = all(1); this.far = all(NaN); this.older = all(0);
   }
   private window(k: number): Window {
     let w = this.open.get(k);
@@ -71,16 +73,17 @@ export class Feed {
   }
   /** Takes one message in, gives back the windows that are complete now, oldest first. `station`: its id. */
   push(station: string, m: Telemetry): Slot[] {
-    const t = this.clock.t(m.ts), k = Math.floor(t / SAMPLE), v = m.sensors ?? {};
+    if (!m || typeof m !== "object" || (m.sensors && typeof m.sensors !== "object")) { this.counts.bad++; return []; }
+    const t = this.clock.t(m.ts), k = Math.floor(t / SAMPLE), v = m.sensors ?? {}, bad = Array.isArray(m.bad) ? m.bad : [];
     if (!Number.isFinite(t)) { this.counts.bad++; return []; }
     if (Number.isNaN(this.slot)) this.slot = k;
     if (station === HALL) { if (k >= this.slot && Number.isFinite(v.hall)) { const w = this.window(k); w.hall += v.hall; w.halls++; } return []; }
     const i = this.plant.stations.findIndex((s) => s.id === station);
     if (i < 0) { this.unknown.add(station); return []; }
-    if (t <= this.last[i]) { this.counts.repeated++; return []; }                                          // the same or an older message once more
-    if (k < this.slot) { this.counts.late++; return []; }
-    this.last[i] = t; this.now = Math.max(this.now, t); this.counts.read++;
-    const w = this.window(k), run = m.run ?? {};
+    if ((t <= this.last[i] || k < this.slot) && !this.back(i, k)) { if (t <= this.last[i]) this.counts.repeated++; else this.counts.late++; return []; }      // the same or an older message once more
+    if (k > this.slot + AHEAD && !this.jump(i, t, k)) { this.counts.odd++; return []; }
+    this.far[i] = NaN; this.older[i] = 0; this.last[i] = t; this.now = Math.max(this.now, t); this.counts.read++;
+    const w = this.window(k), run = m.run && typeof m.run === "object" ? m.run : {};
     w.heard[i] = true;
     if (typeof run.count === "number") w.count[i] = run.count;
     if (run.product !== undefined) w.product = this.product = String(run.product);
@@ -90,7 +93,7 @@ export class Feed {
     for (const [name, value] of Object.entries(v)) {
       const j = this.names[i].get(name);
       if (j === undefined) { this.unknown.add(`${station}.${name}`); continue; }
-      if (typeof value !== "number" || !Number.isFinite(value) || m.bad?.includes(name)) { this.counts.bad++; continue; }
+      if (typeof value !== "number" || !Number.isFinite(value) || bad.includes(name)) { this.counts.bad++; continue; }
       const s = this.plant.signals[j];
       if (!on || t - this.since[i] < SETTLE[s.measure]) continue;
       w.sum[j] += ratio(value, expected(s.measure, s.normal, speed)); w.raw[j] += value; w.n[j]++;
@@ -98,6 +101,19 @@ export class Feed {
     const out: Slot[] = [], ready = Math.min(...this.last.map((x, q) => (this.quiet[q] >= SILENT ? Infinity : x)));      // the slowest station that still talks
     while (this.slot < k - LATE || (this.slot < k && ready >= (this.slot + 1) * SAMPLE)) out.push(this.close(this.slot++));
     return out;
+  }
+  private get talking() { return Math.max(1, this.last.filter((x, i) => x > -Infinity || this.far[i] === this.far[i] || this.older[i] > 0).length); }
+  /** A moment far ahead. One station alone has a wrong clock; when most of them say it the plant has jumped: a weekend without a word. */
+  private jump(i: number, t: number, k: number): boolean {
+    this.far[i] = t;
+    if (this.far.filter((x) => Math.abs(x - t) < AHEAD * SAMPLE).length * 2 <= this.talking) return false;
+    this.open.clear(); this.slot = k; this.far.fill(NaN); return true;
+  }
+  /** A moment that has passed already. One station alone repeats itself or is late; when most of them do, again and again, that is the time now. */
+  private back(i: number, k: number): boolean {
+    this.older[i]++;
+    if (this.older.filter((n) => n >= OLDER).length * 2 <= this.talking) return false;
+    this.open.clear(); this.slot = k; this.last.fill(-Infinity); this.older.fill(0); this.now = -Infinity; return true;
   }
   /** Does the machine run? What the controller says; else whether anything that needs motion is there. */
   private isRunning(i: number, v: Record<string, number>, run: Run): boolean {

@@ -77,7 +77,7 @@ export class Agents {
       c.drifts.push(d);
       this.say(o, "Watcher", s.station, `${s.tag} left its normal at ${o.cal.label(d.since)}: ${pct(d.size)}. No limit is reached yet.`);
     }
-    for (const c of this.open()) this.follow(o, c, wishes);
+    for (const c of this.open()) if (!o.silent?.[c.station]) this.follow(o, c, wishes);              // no word from there: what was known stays as it is
     return wishes;
   }
 
@@ -207,6 +207,10 @@ export class Agents {
     this.present(o, c, f, list, wishes);
   }
 
+  /** A plan that cannot be made is given up. */
+  drop() { this.work.shift(); }
+  /** The clock went back to `t`: nothing can have happened later than now. */
+  rewound(t: number) { for (const c of this.cases) { c.opened = Math.min(c.opened, t); c.looked = Math.min(c.looked, t); c.plannedAt = Math.min(c.plannedAt, t); c.quietUntil = Math.min(c.quietUntil, t + 120); for (const d of c.drifts) d.since = Math.min(d.since, t); } for (const l of this.log) l.t = Math.min(l.t, t); }
   /** The normal of a signal has been learned (again): see live/live.ts. */
   relearned(signal: number) { this.watcher.relearn(signal); this.watcher.forget([signal]); }
   /** Nothing moves: what is normal, from more readings than before. */
@@ -251,7 +255,7 @@ export class Agents {
     this.say(o, "Person", c.station, `${who} approved: ${x.label}.`);
   }
   declined(o: Observation, c: Case, why: string, who: string) {
-    c.quietUntil = o.t + 120 * o.plant.life; c.state = "watching"; c.options = [];
+    c.quietUntil = o.t + 120 * o.plant.life; c.state = "watching"; c.options = []; c.chosen = null;
     this.say(o, "Person", c.station, `${who} said no: ${why}. The agents look again in ${o.plant.life === 1 ? "two hours" : o.plant.life < 24 ? `${Math.round(2 * o.plant.life)} hours` : `${days(120 * o.plant.life)} days`}.`);
   }
   /** What the technician found when the part was on the bench. `other`: the right part, but another reason than expected; `worn`: how far gone. */

@@ -47,6 +47,7 @@ export interface Observation {
   readonly phi: readonly number[];                       // memory of the noise, see normalOf()
   readonly ran: readonly number[][];                     // per station: speed at each reading, 0 = stood still
   readonly known?: readonly number[];                    // per signal: from how many readings its normal was learned, 72 if not said
+  readonly silent?: readonly boolean[];                  // per station: it has stopped talking
   /** What some plants tell besides: air temperature in the hall (°C), the product that runs. `normal`: while the agents learned.
    *  `felt`: worked out from the housings themselves, so they are not an hour behind it. */
   readonly hall?: { readonly now: readonly number[]; readonly normal: number; readonly felt?: boolean }; readonly product?: { readonly now: readonly (string | number)[]; readonly normal: string | number };
@@ -68,7 +69,7 @@ export interface Readings {
   update(): boolean; replace(signal: number): void; probe(comp: number, tool: Tool): boolean; observe(): Observation;
 }
 /** The door for the agents. */
-export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" | "sd" | "phi">, more: Pick<Observation, "hall" | "product" | "known"> = {}): Observation => ({
+export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" | "sd" | "phi">, more: Pick<Observation, "hall" | "product" | "known" | "silent"> = {}): Observation => ({
   t: w.t, plant: w.plant, cal: w.cal, r: s.r, times: s.times, mean: s.mean, sd: s.sd, phi: s.phi, ran: s.ran, ...more,
   speed: w.speed, jobs: w.jobs, deliveries: w.deliveries, supplierDelay: w.supplierDelay, rate: w.rate,
   stock: (part) => w.stock[part] ?? 0,

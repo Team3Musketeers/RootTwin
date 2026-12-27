@@ -28,12 +28,13 @@ from pydantic import BaseModel, Field
 
 FILE = Path(os.getenv("ROOTTWIN_PEOPLE", Path(__file__).resolve().parents[1] / "data" / "live" / "people.json"))
 WATCH = {"see"}
-TECHNICIAN = WATCH | {"send", "answer", "explain", "settle", "start", "finish", "sensor", "broke", "arrived"}
-LEAD = WATCH | {"approve", "decline", "send", "settle", "normal", "arrived", "broke", "import", "outbox"}
+TECHNICIAN = WATCH | {"send", "answer", "explain", "settle", "start", "takeover", "finish", "sensor", "broke", "arrived", "done"}
+LEAD = WATCH | {"approve", "decline", "withdraw", "send", "settle", "normal", "arrived", "broke", "import", "outbox", "done"}
 MANAGER = WATCH | {"risk", "ceiling", "import", "audit"}
 MAY = {"viewer": WATCH, "technician": TECHNICIAN, "lead": LEAD | {"audit"}, "manager": MANAGER, "agents": WATCH | {"say", "order"},
        "everything": TECHNICIAN | LEAD | MANAGER}               # this computer, as long as nobody is entered
 HOURS, TRIES, PAUSE = 10, 5, 30                                  # a shift with its handover; wrong passwords before a pause (s) that doubles
+QUIET = 900                                                      # seconds without a wrong try, after its pause: then the count begins anew
 COOKIE = "roottwin"
 COST = 2 ** 15                                                   # scrypt with r = 8, p = 3: 32 MB and a quarter of a second for each guess (OWASP)
 
@@ -54,8 +55,8 @@ class Person:
 class People:
     def __init__(self, path: Path = FILE):
         self.path = path
-        self._sessions: dict[str, tuple[Person, float]] = {}     # hash of the token -> who, until when
-        self._wrong: dict[str, tuple[int, float]] = {}           # name or address -> wrong tries, blocked until
+        self._sessions: dict[str, tuple[Person, float, str]] = {}           # hash of the token -> who, until when, hash of the password at that time
+        self._wrong: dict[str, tuple[int, float, float]] = {}    # name or address -> wrong tries, blocked until, the last one
 
     def all(self) -> dict[str, dict]:
         return json.loads(self.path.read_text(encoding="utf-8")) if self.path.is_file() else {}
@@ -74,9 +75,13 @@ class People:
         salt = secrets.token_bytes(16)
         self._save({**self.all(), name: dict(role=role, salt=salt.hex(), hash=digest(password, salt).hex())})
 
-    def remove(self, name: str) -> None:
-        self._save({k: v for k, v in self.all().items() if k != name})
-        self._sessions = {k: v for k, v in self._sessions.items() if v[0].name != name}
+    def remove(self, name: str) -> bool:
+        """False: there is nobody of this name."""
+        people = self.all()
+        if name not in people:
+            return False
+        self._save({k: v for k, v in people.items() if k != name})
+        return True
 
     def check(self, name: str, password: str) -> Person | None:
         """The person, if the password is right. An unknown name takes as long as a known one."""
@@ -87,19 +92,21 @@ class People:
     def login(self, name: str, password: str, address: str = "", now: float | None = None) -> str:
         """A token for the cookie. Raises PermissionError with a sentence for the person."""
         now = time.monotonic() if now is None else now
+        self._wrong = {k: v for k, v in self._wrong.items() if max(v[1], v[2]) + QUIET > now}
         for key in (f"n:{name}", f"a:{address}"):
-            if self._wrong.get(key, (0, 0.0))[1] > now:
+            if self._wrong.get(key, (0, 0.0, 0.0))[1] > now:
                 raise PermissionError(f"Too many tries. Wait {self._wrong[key][1] - now:.0f} seconds.")
         p = self.check(name, password)
         if p is None:
             for key, tries in ((f"n:{name}", TRIES), (f"a:{address}", TRIES * 4)):
-                n = self._wrong.get(key, (0, 0.0))[0] + 1
-                self._wrong[key] = (n, now + PAUSE * 2 ** min(6, n - tries) if n >= tries else 0.0)
+                n = self._wrong.get(key, (0, 0.0, 0.0))[0] + 1
+                self._wrong[key] = (n, now + PAUSE * 2 ** min(6, n - tries) if n >= tries else 0.0, now)
             raise PermissionError("Name or password is wrong.")
         self._wrong.pop(f"n:{name}", None)
+        self._wrong.pop(f"a:{address}", None)                    # one computer for a whole control room: a typo now and then is no attack
         token = secrets.token_urlsafe(32)
         self._sessions = {k: v for k, v in self._sessions.items() if v[1] > now}
-        self._sessions[self._key(token)] = (p, now + HOURS * 3600)
+        self._sessions[self._key(token)] = (p, now + HOURS * 3600, self.all()[name]["hash"])
         return token
 
     @staticmethod
@@ -107,8 +114,16 @@ class People:
         return hashlib.sha256(token.encode()).hexdigest()
 
     def who(self, token: str | None, now: float | None = None) -> Person | None:
-        p, until = self._sessions.get(self._key(token or ""), (None, 0.0))
-        return p if until > (time.monotonic() if now is None else now) else None
+        """The person of this session. The file has the last word: somebody who was removed there, has another role or a new password
+        is out at the next request, also when it was changed by another program."""
+        p, until, secret = self._sessions.get(self._key(token or ""), (None, 0.0, ""))
+        if p is None or until <= (time.monotonic() if now is None else now):
+            return None
+        entry = self.all().get(p.name)
+        if entry and entry["role"] == p.role and entry["hash"] == secret:
+            return p
+        self.logout(token)
+        return None
 
     def logout(self, token: str | None) -> None:
         self._sessions.pop(self._key(token or ""), None)
@@ -130,9 +145,14 @@ def here(request: Request) -> bool:
     ROOTTWIN_OPEN=1 trusts everybody. It is for a simulated plant in a container or a codespace; live.py takes it back for a real one."""
     if os.getenv("ROOTTWIN_OPEN") == "1":
         return True
-    host, origin = request.headers.get("host", ""), request.headers.get("origin")
-    local = request.client is not None and request.client.host in {"127.0.0.1", "::1"} and urlsplit(f"//{host}").hostname in {"127.0.0.1", "localhost", "::1"}
-    return local and (origin is None or urlsplit(origin).netloc == host)
+    host = request.headers.get("host", "")
+    return request.client is not None and request.client.host in {"127.0.0.1", "::1"} and urlsplit(f"//{host}").hostname in {"127.0.0.1", "localhost", "::1"} and ours(request)
+
+
+def ours(request: Request) -> bool:
+    """A page of this server asks. Behind a proxy that changes the host name: put the address people type into ROOTTWIN_ORIGIN."""
+    origin = request.headers.get("origin")
+    return origin is None or urlsplit(origin).netloc == request.headers.get("host", "") or origin == os.getenv("ROOTTWIN_ORIGIN")
 
 
 def need(request: Request, what: str) -> Person:
@@ -140,6 +160,8 @@ def need(request: Request, what: str) -> Person:
     p = person(request)
     if p is None:
         raise HTTPException(401, "Please log in.")
+    if people.all() and not ours(request):                       # the cookie travels to every port of this computer, a page from there does not count
+        raise HTTPException(403, "Only from a page of this server.")
     if not p.may(what):
         raise HTTPException(403, f"This is not for the role {p.role}.")
     return p
@@ -181,8 +203,9 @@ def main(argv: list[str]) -> int:
         print("\n".join(f"{n:20} {p['role']}" for n, p in people.all().items()) or "nobody yet: only this computer may give orders")
         return 0
     if len(argv) == 2 and argv[0] == "remove":
-        people.remove(argv[1])
-        return 0
+        gone = people.remove(argv[1])
+        print(f"{argv[1]} is out, from now on." if gone else f"There is nobody called {argv[1]}. Entered are: {', '.join(people.all()) or 'nobody'}")
+        return 0 if gone else 1
     if len(argv) == 3 and argv[0] == "add":
         first = getpass.getpass("Password (10 characters or more): ")
         if first != getpass.getpass("Again: "):

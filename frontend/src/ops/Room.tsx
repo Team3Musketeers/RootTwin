@@ -132,7 +132,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
           </div>
           {!narrow && <Talk g={g} few={focus !== null} />}
           {g instanceof LivePlay && !narrow && <div className="absolute bottom-14 right-3 z-20 w-[min(430px,46%)]"><LiveTools g={g} /></div>}
-          {g.live && g.live.state !== "open" && <p role="status" className="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-[4px] border border-warn bg-hmi-bg/95 px-4 py-2 text-body text-hmi-text">{g.live.state === "quiet" ? "The plant has not spoken for a while. This is the last it said." : "No connection to the server. It tries again by itself."}</p>}
+          {g.live && g.live.state !== "open" && <p role="status" className="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-[4px] border border-warn bg-hmi-bg/95 px-4 py-2 text-body text-hmi-text">{g.live.state === "quiet" ? "The plant has not spoken for a while. This is the last it said." : g.live.state === "asleep" ? "The agents do not run at the moment. The server starts them again." : "No connection to the server. It tries again by itself."}</p>}
         </Window>
         <aside aria-label={ROLE[role]} className="relative z-10 flex w-[404px] shrink-0 flex-col overflow-y-auto border-l border-hmi-line bg-hmi-panel max-[820px]:w-full max-[820px]:shrink max-[820px]:flex-1 max-[820px]:border-l-0 max-[820px]:border-t" onClickCapture={() => setTimeout(redraw, 0)}>
           {role === "lead" ? <Lead g={g} chosen={chosen} choose={(c) => setCase(c.id)} focus={go} /> : role === "manager" ? <Manager g={g} chosen={chosen} /> : <Technician g={g} focus={go} comp={focus} auto={demo} onSwap={(s) => press(() => { setSwap(s); if (s < 0) go(null); })} />}

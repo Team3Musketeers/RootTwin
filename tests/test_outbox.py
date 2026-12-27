@@ -216,3 +216,99 @@ def test_unreachable_waits_with_growing_pauses(tmp_path, monkeypatch):
         pauses.append(r["next"] - now[0])
         now[0] = r["next"]
     assert r["state"] == "look" and 2.5 <= pauses[0] <= 5 and max(pauses) <= ob.LONGEST and pauses[3] > pauses[0] and pauses[4] == 0        # given up: nothing is planned any more
+
+
+def scripted(answers, seen):
+    """A wire that answers from a list. What is in the list may also be a function, or an error."""
+    def wire(send, _headers, body=None):
+        seen.append((send.split(" ")[0], (body or {}).get("externalId") or send.rsplit("/", 1)[-1]))
+        x = answers.pop(0) if answers else ob.Answer(201, {"id": 9})
+        x = x() if callable(x) else x
+        if isinstance(x, Exception):
+            raise x
+        return x
+    return wire
+
+
+def test_taken_back_while_another_one_hangs(tmp_path):
+    seen, b = [], None
+    old, new = {**ORDER, "key": "line/m/7/2/900"}, {**ORDER, "key": "line/m/7/3/400", "title": "A newer plan"}
+
+    def slow():                                                       # twenty seconds without an answer. Meanwhile the lead approves a newer plan
+        b.put(new, [old["key"]])
+        return ob.Answer(201, {"id": 1})
+    b, now, _ = box(tmp_path, "maintainx", wire=scripted([slow], seen))
+    b.put({**ORDER, "key": "line/m/6/1/800"})
+    b.put(old)
+    b.work()
+    b.work()
+    assert [r["state"] for r in b.all()] == ["sent", "withdrawn", "sent"] and len(seen) == 2 and "Replaces" not in b.get(new["key"])["body"]["text"]
+
+
+@pytest.mark.parametrize("why, left", [("Replaced by a newer plan: stop it there too", False), (None, True)])
+def test_the_answer_was_lost_and_so_was_the_order(tmp_path, why, left):
+    seen, answers = [], [ob.Answer(504), ob.Answer(404), ob.Answer(201, {"id": 5})]
+    b, now, _ = box(tmp_path, "maintainx", wire=scripted(answers, seen))
+    b.put(ORDER)
+    b.work()
+    assert b.hold(ORDER["key"], why) if why else b.amend(ORDER["key"], "worn seal") is None
+    now[0] += 1000
+    b.work()
+    r = b.get(ORDER["key"])
+    assert r["state"] == ("sent" if left else "withdrawn") and r["hold"] == "" and [s[0] for s in seen] == ["POST", "GET", "POST"][: 3 if left else 2]
+    assert left is ("worn seal" in r["body"]["text"])
+
+
+def test_one_bad_order_does_not_stop_the_others(tmp_path, monkeypatch):
+    seen = []
+    b, _, _ = box(tmp_path, "maintainx", wire=scripted([RuntimeError("something nobody thought of"), ob.Answer(201, {"id": 1})], seen))
+    b.put(ORDER)
+    b.put({**ORDER, "key": "line/m/8/1/1", "title": "Another"})
+    b.work()
+    assert [(r["state"], r["why"]) for r in b.all()] == [("unsure", "something nobody thought of"), ("sent", "")]
+
+    monkeypatch.delenv("MAINTAINX_TOKEN", raising=False)              # nobody has filled in the password yet: the order says so and waits
+    c = ob.Outbox(tmp_path / "c.db", ob.load("maintainx", ROOT / "config" / "outbox"), clock=lambda: 1000.0)
+    c.put(ORDER)
+    c.work()
+    assert c.get(ORDER["key"])["state"] == "waiting" and "MAINTAINX_TOKEN" in c.get(ORDER["key"])["why"]
+
+
+def test_an_answer_that_breaks_off(tmp_path, monkeypatch):
+    class Half(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(201)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b'1f\r\n{"id"')
+            self.close_connection = True
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Half)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("MAINTAINX_URL", f"http://127.0.0.1:{srv.server_port}")
+    monkeypatch.setenv("MAINTAINX_TOKEN", "t")
+    b, _, _ = box(tmp_path, "maintainx")
+    b.put(ORDER)
+    b.work()
+    assert b.get(ORDER["key"])["state"] == "unsure" and "IncompleteRead" in b.get(ORDER["key"])["why"]
+    srv.shutdown()
+
+
+def test_numbers_pauses_and_a_second_try(tmp_path):
+    b, now, _ = box(tmp_path, "maintainx", wire=scripted([ob.Answer(503, headers={"retry-after": "86400000"})], []))
+    b.put(ORDER)
+    with pytest.raises(ValueError, match="belongs to another order"):
+        b.put({**ORDER, "title": "Conveyor: a new belt"})             # the agents have begun to count from one again
+    b.work()
+    assert b.get(ORDER["key"])["next"] <= now[0] + ob.ASKED
+    a, _, _ = box(tmp_path, "atlas", wire=scripted([ob.Answer(400), ob.Answer(201, {"id": 3})], []))         # a system that cannot be asked
+    a.put(ORDER)
+    a.work()
+    a.again(ORDER["key"])
+    a.work()
+    assert a.get(ORDER["key"])["state"] == "sent"

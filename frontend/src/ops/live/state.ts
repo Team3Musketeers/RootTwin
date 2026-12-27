@@ -12,16 +12,16 @@ export const read = (s: string): unknown => JSON.parse(s, (_, v: unknown) => (v 
 
 type Bag = Record<string, unknown>;
 const without = (o: object, not: string[]): Bag => Object.fromEntries(Object.entries(o).filter(([k, v]) => !not.includes(k) && typeof v !== "function"));
-const inside = (l: LiveSession) => l as unknown as { slowed: Map<number, Case> } & Bag;
+const inside = (l: LiveSession) => l as unknown as { slowed: Map<number, { c: Case; from: number }> } & Bag;
 const crew = (l: LiveSession) => l.agents as unknown as { seq: number; watcher: Bag & { drifts: Map<number, unknown> } };
-const PARTS = ["plant", "feed", "world", "sensors", "agents", "queue", "wishes", "slowed", "out", "learn", "end", "over"];
+const PARTS = ["plant", "feed", "world", "sensors", "agents", "queue", "wishes", "slowed", "out", "learn", "end", "over", "errors", "can"];
 
 /** Everything that is needed to go on as if nothing had happened. Only between two readings: a plan in the making is not kept. */
 export function dump(l: LiveSession) {
   const a = l.agents;
   return {
     v: 2, pack: l.plant.pack.id, epoch: l.feed.clock.epoch, feed: without(l.feed, ["plant", "clock", "names", "unknown"]), unknown: [...l.feed.unknown], sensors: without(l.sensors, []),
-    live: without(l, PARTS), slowed: [...inside(l).slowed].map(([s, c]) => [s, c.id] as const), world: { ...without(l.world, ["plant", "cal", "rng", "log"]), seed: l.world.rng.s },
+    live: without(l, PARTS), slowed: [...inside(l).slowed].map(([s, x]) => [s, x.c.id, x.from] as const), can: l.can, world: { ...without(l.world, ["plant", "cal", "rng", "log"]), seed: l.world.rng.s },
     agents: { cases: a.cases, log: a.log.slice(-400), rows: a.ledger.rows, own: a.ledger.own, life: a.ledger.life, settings: a.settings, seq: crew(l).seq, watcher: without(crew(l).watcher, []) },
   };
 }
@@ -31,7 +31,7 @@ function put(l: LiveSession, d: Omit<Doc, "v" | "pack" | "sensors">) {
   l.feed.clock.epoch = d.epoch; Object.assign(l.feed, d.feed); l.feed.unknown.clear(); d.unknown.forEach((x) => l.feed.unknown.add(x));
   Object.assign(l, d.live); l.settleIn(); Object.assign(l.world, world); l.world.rng.s = seed;
   Object.assign(a, { cases: d.agents.cases, log: d.agents.log, settings: d.agents.settings }); Object.assign(a.ledger, { rows: d.agents.rows, own: d.agents.own, life: d.agents.life }); a.ledger.remember();
-  inside(l).slowed = new Map(d.slowed.map(([s, id]) => [s, a.cases.find((c) => c.id === id)!]));
+  inside(l).slowed = new Map(d.slowed.map(([s, id, from]) => [s, { c: a.cases.find((c) => c.id === id)!, from: from ?? 1 }])); if (d.can) l.can = d.can;
 }
 export function restore(plant: Plant, d: Doc, learn?: number): LiveSession {
   if (d.v !== 2 || d.pack !== plant.pack.id) throw new Error("made for another plant or by another version");
@@ -46,7 +46,7 @@ const SERIES = ["r", "x", "ran"] as const;
 /** What travels: the small blocks whole, of the long series only the rows after `after` (null: from the beginning). */
 export function view(l: LiveSession, rev: number, after: number | null) {
   const d = dump(l), s = l.sensors, i = after === null ? 0 : s.times.findIndex((t) => t > after), from = i < 0 ? s.times.length : i, cut = <T>(a: T[]) => a.slice(from);
-  return { k: "state" as const, rev, after, epoch: d.epoch, feed: { ...d.feed, open: new Map() }, unknown: d.unknown, live: d.live, slowed: d.slowed, world: d.world,
+  return { k: "state" as const, rev, after, epoch: d.epoch, feed: { ...d.feed, open: new Map() }, unknown: d.unknown, live: d.live, slowed: d.slowed, can: d.can, world: d.world,
     normal: { mean: s.mean, sd: s.sd, phi: s.phi }, rows: { times: cut(s.times), hall: cut(s.hall), product: cut(s.product), r: s.r.map(cut), x: s.x.map(cut), ran: s.ran.map(cut) },
     agents: { ...d.agents, log: d.agents.log.slice(-200), watcher: {} } };
 }

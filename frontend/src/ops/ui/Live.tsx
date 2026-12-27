@@ -37,16 +37,40 @@ function Answer({ g, k }: { g: LivePlay; k: Task }) {
     </Section>
   );
 }
+/** What no program can or may do here. The agents count on it when somebody says that it is done. */
+function Errands({ g }: { g: LivePlay }) {
+  const l = g.source.live, { stations } = g.plant, pc = (v: number) => `${Math.round(v * 100)} %`;
+  return <>{l.errands.map((e) => { const st = low(stations[e.station].name), turn = l.can.speed && !e.why; return (
+    <Section key={e.id} title={e.do === "buy" ? `Order the ${low(g.plant.comps[e.comp].name)}${e.express ? " by express" : ""}` : e.back ? `Run the ${st} as before, at ${pc(e.speed)}` : `Turn the ${st} down to ${pc(e.speed)}`} right={g.t - e.since > 60 ? `for ${span(g.t - e.since)}` : undefined}>
+      <p className="text-body text-hmi-muted">{e.do === "buy" ? `None is on the shelf.${Number.isNaN(e.need) ? "" : ` It is needed ${when(g, e.need)}.`} The agents count on it when it is ordered.` : e.why ? `The controller did not take it (${e.why}). Set it at the machine.` : e.back ? "The reason for the lower speed is gone. Nobody turns a machine up without you." : "The plan counts on it until the work begins."}</p>
+      <button className={`${primary} mt-2`} onClick={() => g.act({ do: "done", errand: e.id })}>{e.do === "buy" ? "It is ordered" : turn ? `Set it to ${pc(e.speed)}` : "Done"}</button>
+    </Section>); })}</>;
+}
+/** Who does not speak, whose clock is wrong, what the agents cannot do at the moment. */
+function Warnings({ g }: { g: LivePlay }) {
+  const l = g.source.live, { stations } = g.plant, clocks = Object.entries(g.source.clocks), { cal } = l.world, mute = l.silent.map((t, i) => [t, i] as const).filter(([t]) => t !== null);
+  if (!g.trouble && !mute.length && !clocks.length && !g.source.trouble) return null;
+  return (
+    <Section className="border-l-2 border-l-warn"><ul className="space-y-1.5 text-body text-warn">
+      {g.trouble && <li role="alert">{g.trouble}</li>}
+      {mute.map(([t, i]) => <li key={i}>No word from the {low(stations[i].name)} since {cal.label(t!)}. The agents cannot see it, look at it yourself.</li>)}
+      {clocks.map(([id, min]) => <li key={id}>The clock of the {low(stations.find((s) => s.id === id)?.name ?? id)} is wrong{min ? ` by ${span(Math.abs(min))}` : ""}. The time of the server counts until it is set.</li>)}
+      {g.source.trouble && <li>{g.source.trouble}</li>}
+    </ul></Section>
+  );
+}
 /** At the technician's desk: answers that are waited for, and work that may begin. */
 export function LiveTechnician({ g }: { g: LivePlay }) {
-  const w = g.session.world, due = w.jobs.filter((j) => j.state === "planned" || j.state === "working");
+  const w = g.session.world, due = w.jobs.filter((j) => j.state === "planned" || j.state === "working"), { me } = g;
   return <>
-    {g.trouble && <Section><p role="alert" className="text-body text-warn">{g.trouble}</p></Section>}
+    <Warnings g={g} /><Errands g={g} />
     {g.session.tasks.map((k) => <Answer key={k.id} g={g} k={k} />)}
     {due.map((j) => { const c = g.plant.comps[j.comp], spare = (w.stock[c.spare] ?? 0) > 0, now = j.at <= g.t + 30; return (
       <Section key={j.id} title={`${j.kind === "planned" ? "Swap" : "Repair"} the ${low(c.name)}`} right={j.state === "working" ? "at work" : j.at > g.t ? when(g, j.at) : "now"}>
         <p className="text-body text-hmi-muted">{g.plant.stations[c.station].name}. {j.state === "working" ? `${g.session.name(j.who ?? "")} has locked it out.` : !spare ? "The spare is not here yet." : now ? "The spare is here. Begin with the lockout." : `In ${span(j.at - g.t)}.`}</p>
-        <button className={`${now && spare ? primary : plain} mt-2`} disabled={!spare && j.state === "planned"} onClick={() => g.act({ do: "begin", job: j.id })}>{j.state === "working" ? "Go on" : "Lock out and begin"}</button>
+        {j.state === "working" && me && me.id !== j.who
+          ? <button className={`${plain} mt-2`} onClick={() => g.act({ do: "takeover", job: j.id })}>Take over the lock from {g.session.name(j.who ?? "")}</button>
+          : <button className={`${now && spare ? primary : plain} mt-2`} disabled={!spare && j.state === "planned"} onClick={() => g.act({ do: "begin", job: j.id })}>{j.state === "working" ? "Go on" : "Lock out and begin"}</button>}
       </Section>); })}
   </>;
 }
@@ -64,12 +88,13 @@ function Halted({ g, first }: { g: LivePlay; first: number }) {
 export function LiveLead({ g }: { g: LivePlay }) {
   const l = g.source.live, w = l.world, learning = g.plant.stations.filter((s) => !l.ready(s.index));
   return <>
-    {g.trouble && <Section><p role="alert" className="text-body text-warn">{g.trouble}</p></Section>}
+    <Warnings g={g} /><Errands g={g} />
     {learning.length > 0 && <Section title="The agents are still learning"><p className="text-body text-hmi-muted">They need six hours of normal work of each station before they judge. Missing: {learning.map((s) => low(s.name)).join(", ")}.</p></Section>}
     {l.unexplained >= 0 && <Halted key={l.unexplained} g={g} first={l.unexplained} />}
     {[...l.odd].map(([j, m]) => <Section key={j} title={`${g.plant.signals[j].tag} is not at its usual value`}><p className="text-body text-hmi-muted">Since the agents watch it is {Math.abs(Math.round((Math.exp(m) - 1) * 100))} % {m > 0 ? "above" : "below"} what the plant file says. They treat it as a sign, not as normal.</p><button className={`${plain} mt-2`} onClick={() => g.act({ do: "normal", signal: j })}>It is always like that</button></Section>)}
     {g.source.orders && g.source.orders.length > 0 && <Orders g={g} rows={g.source.orders} />}
     <FromErp g={g} />
+    {w.jobs.some((j) => j.state === "planned" && j.kind === "planned") && <Section title="Planned work"><ul className="space-y-1.5 text-body">{w.jobs.filter((j) => j.state === "planned" && j.kind === "planned").map((j) => <li key={j.id} className="flex items-center justify-between gap-3"><span className="min-w-0 truncate text-hmi-text">Swap the {low(g.plant.comps[j.comp].name)}, {when(g, j.at)}</span><button className={`${plain} h-7 shrink-0 px-2 text-meta`} onClick={() => g.act({ do: "withdraw", job: j.id, why: "" })}>Take it back</button></li>)}</ul></Section>}
     {w.deliveries.length > 0 && <Section title="On its way"><ul className="space-y-1.5 text-body">{w.deliveries.map((d, i) => <li key={i} className="flex items-center justify-between gap-3"><span className="text-hmi-text">{d.part}{d.express ? ", express" : ""}</span><button className={`${plain} h-7 px-2 text-meta`} onClick={() => g.act({ do: "arrived", part: d.part })}>It is here</button></li>)}</ul></Section>}
   </>;
 }
@@ -91,7 +116,7 @@ function FromErp({ g }: { g: LivePlay }) {
   return (
     <details className="shrink-0 border-b border-hmi-line px-4 py-3"><summary className="cond cursor-pointer text-body font-semibold text-hmi-text">Orders, stock and shifts of the company{l.company.from ? <span className="ml-2 font-normal text-hmi-dim">by {low(l.company.from)}</span> : ""}</summary>
       <div className="mt-2"><Company c={c} note="As your ERP exports them. The agents plan with them at once." />
-        {lists && <button className={`${primary} mt-3`} disabled={!!lists.crew && !lists.crew.rows.some((p) => p.authorised)} onClick={() => { g.act({ do: "import", anchor: c.anchor, spares: lists.stock?.rows, orders: lists.orders?.rows, crew: lists.crew?.rows }); c.clear(); }}>Use these lists</button>}</div>
+        {lists && <button className={`${primary} mt-3`} disabled={!!lists.crew && !lists.crew.rows.some((p) => p.authorised)} onClick={() => void g.bring({ do: "import", anchor: c.anchor, spares: lists.stock?.rows, orders: lists.orders?.rows, crew: lists.crew?.rows }).then((why) => { if (!why) c.clear(); })}>Use these lists</button>}</div>
     </details>
   );
 }

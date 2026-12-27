@@ -27,8 +27,8 @@ from pydantic import BaseModel, Field
 
 FILE = Path(os.getenv("ROOTTWIN_PEOPLE", Path(__file__).resolve().parents[1] / "data" / "live" / "people.json"))
 WATCH = {"see"}
-TECHNICIAN = WATCH | {"answer", "start", "finish", "sensor", "broke", "arrived"}
-LEAD = WATCH | {"approve", "decline", "send", "normal", "arrived", "broke", "import"}
+TECHNICIAN = WATCH | {"send", "answer", "explain", "settle", "start", "finish", "sensor", "broke", "arrived"}
+LEAD = WATCH | {"approve", "decline", "send", "settle", "normal", "arrived", "broke", "import", "outbox"}
 MANAGER = WATCH | {"risk", "ceiling", "import", "audit"}
 MAY = {"viewer": WATCH, "technician": TECHNICIAN, "lead": LEAD | {"audit"}, "manager": MANAGER, "agents": WATCH | {"say", "order"},
        "everything": TECHNICIAN | LEAD | MANAGER}               # this computer, as long as nobody is entered

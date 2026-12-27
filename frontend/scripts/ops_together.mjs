@@ -9,6 +9,10 @@ write("ops_benchmark.json", usual.length && { ...usual[0], plants: Object.assign
 write("ops_rough.json", rough.length && { note: rough[0].note, first: rough[0].first, kinds });
 write("lead.json", files.includes("lead-usual.json") && read("lead-usual.json"));
 write("ops_rough_lead.json", Object.assign({}, ...files.filter((f) => f.startsWith("lead-") && f !== "lead-usual.json").map(read)));
+const weeks = files.filter((f) => f.startsWith("weeks-")).map(read), spans = {};
+for (const x of weeks) for (const [k, v] of Object.entries(x.kinds)) spans[k] = { name: v.name, plants: { ...spans[k]?.plants, ...v.plants } };
+write("ops_weeks.json", weeks.length && { ...weeks[0], kinds: spans });
 // one line per kind of plant, for the log
 const sum = (plants, crew, key) => Object.values(plants).reduce((a, p) => a + p[crew][key], 0);
 for (const [name, plants] of [["usual", Object.assign({}, ...usual.map((x) => x.plants))], ...Object.entries(kinds).map(([k, v]) => [k, v.plants])]) console.log(name.padEnd(9), `faults ${Object.values(plants).reduce((a, p) => a + p.faults, 0)}`, ...["rounds", "limits", "agents"].map((c) => `| ${c}: breakdowns ${sum(plants, c, "breakdowns")}, healthy parts swapped ${sum(plants, c, "wastedJobs")}, checks ${sum(plants, c, "checks")}, cost ${Object.values(plants).map((p) => p[c].costPerShift).join("/")}`));
+for (const [name, { plants }] of Object.entries(spans)) for (const crew of Object.keys(Object.values(plants)[0]).filter((k) => typeof Object.values(plants)[0][k] === "object")) console.log(`weeks, ${name}`.padEnd(14), crew.padEnd(17), `worn ${Object.values(plants).reduce((a, p) => a + p.faults, 0)} | breakdowns ${sum(plants, crew, "breakdowns")} | healthy parts swapped ${sum(plants, crew, "swapped")} | checks ${sum(plants, crew, "checks")} | cost ${Object.values(plants).map((p) => p[crew].cost).join("/")}`);

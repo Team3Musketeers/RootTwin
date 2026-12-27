@@ -5,7 +5,7 @@
 import { LIBRARY, MEASURE, MODES, TOOL, type Tool, low } from "../library";
 import { reach, type Observation } from "../sensors";
 import type { Ledger, Own } from "./ledger";
-import { recent } from "./watcher";
+import { level } from "./watcher";
 
 export interface Suspect { kind: "part" | "sensor" | "none" | "unknown"; comp: number; mode: string; signal: number; p: number; d: number }      // d: damage that fits best
 export interface Test { comp: number; tool: Tool; positive: boolean; t: number }
@@ -18,8 +18,6 @@ const MODEL_ERROR = 0.22;                                // real machines differ
 const SURE = 0.93, FALSE = 0.05;                         // how often a check is right / wrong (assumption); early damage hides better
 const STRANGE = 0.07, ANYWHERE = 0.35;                   // odds of a cause that is not in the library, and how far it may move a signal (ln)
 const SECOND = 0.1;                                      // how readily a signal is put down to a second fault at the same station, once a person has found the first one (assumption)
-/** Scatter of the mean of six readings that remember each other. phi = 0: the usual one over the root, five instead of six to be careful. */
-const six = (phi: number) => { let v = 1; for (let k = 1; k < 6; k++) v += 2 * (1 - k / 6) * phi ** k; return Math.sqrt(v / 5); };
 const gauss = (x: number, s: number) => Math.exp(-0.5 * (x / s) ** 2) / s;
 
 /** A signal of which nothing is known: it may have stayed quiet or moved anywhere. */
@@ -27,7 +25,7 @@ const anywhere = (x: { y: number; s: number }) => 0.5 * (gauss(x.y, x.s) + gauss
 
 export function diagnose(o: Observation, station: number, tests: Test[], ledger?: Ledger): Suspect[] {
   const { plant } = o, signals = plant.signals.map((_, j) => j).filter((j) => plant.signals[j].station === station);
-  const seen = signals.map((j) => ({ j, y: recent(o, j) - o.mean[j], s: o.sd[j] * six(o.phi[j]) + 0.002 }));
+  const seen = signals.map((j) => ({ j, ...level(o, j) }));
   const list: Suspect[] = [], comps = plant.stations[station].comps, total = comps.reduce((a, c) => a + LIBRARY[plant.comps[c].type].rate, 0);
   const asked = (s: Guess) => tests.reduce((k, t) => k * likely(s, t.comp, t.tool, t.positive), 1);
   for (const c of comps) for (const m of [...LIBRARY[plant.comps[c].type].modes, ...(ledger?.own ?? []).filter((x) => x.type === plant.comps[c].type)]) {
@@ -106,7 +104,7 @@ export function changeQuestion(o: Observation, station: number): Question {
 }
 /** Nothing known fits: somebody who knows the machine has to look, where the signals speak loudest. */
 export function openQuestion(o: Observation, station: number): Question {
-  const st = o.plant.stations[station], loud = o.plant.signals.map((s, j) => ({ s, z: s.station === station ? Math.abs(recent(o, j) - o.mean[j]) / o.sd[j] : -1 })).sort((a, b) => b.z - a.z), at = loud.find((x) => x.z >= 0 && x.s.component !== null)?.s.component ?? st.comps[0];
+  const st = o.plant.stations[station], loud = o.plant.signals.map((s, j) => ({ s, z: s.station === station ? Math.abs(level(o, j).y) / o.sd[j] : -1 })).sort((a, b) => b.z - a.z), at = loud.find((x) => x.z >= 0 && x.s.component !== null)?.s.component ?? st.comps[0];
   return { comp: at, tool: "look", worth: 0, minutes: 20, open: true, text: `Look at the ${low(st.name)} and say what is different`, between: ["a failure nobody told the agents about", "a change that is no failure"] };
 }
 const MEASURE_TOOL: Partial<Record<keyof typeof MEASURE, Tool>> = { vibration: "pen", temperature: "camera", current: "meter", cycle: "watch", particles: "oil", pressure: "look", flow: "look" };

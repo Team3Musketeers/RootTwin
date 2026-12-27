@@ -3,6 +3,8 @@
 // is only what the agents believe, and what is broken is only what a person or the controller says. It runs in the night watch
 // on the server (brain.ts); browsers hold a mirror of it (state.ts).
 import { Agents, type Case, type Option, type Wish } from "../agents";
+import { MONTH } from "../agents/forecaster";
+import { scatter } from "../agents/watcher";
 import type { Level } from "../agents/ledger";
 import { MODES, TOOL, low, type Measure, type Tool } from "../library";
 import { shelve, type Order, type Person, type Plant, type Spare } from "../pack";
@@ -11,8 +13,11 @@ import type { Task } from "../session";
 import { World, type Job } from "../world";
 import { Feed, type Slot, type Telemetry } from "./feed";
 
-const LEARN = 72, AGAIN = 24, KEEP = 2016;               // readings of the normal (six hours of work); of a new part (two hours); a week of history
+const LEARN = 72, AGAIN = 24;                            // readings of the normal (six hours of work); of a new part (two hours)
+const BETTER = [288, 864, 2016];                         // readings after which the normal is worked out again: a day of work, three days, a week
 const BLIND = 1e3;                                       // scatter of a signal that says nothing yet
+/** Readings that are kept: a week, and more where wear takes weeks. */
+export const keep = (p: Plant) => Math.min(MONTH, Math.max(2016, 288 * p.life + 72));
 /** How far a healthy machine may lie from the value in the plant file (logarithmic). Further away its state is not believed to be
  *  its normal: it may be worn already when the agents come. A person can say that it is fine (act "normal"). */
 const TOLERANCE: Record<Measure, number> = { vibration: 0.2, temperature: 0.08, current: 0.1, cycle: 0.04, pressure: 0.1, flow: 0.1, particles: 0.3 };
@@ -64,6 +69,8 @@ export class LiveSession {
   readonly feed: Feed; readonly world: Shadow; readonly sensors: Signals; readonly agents: Agents;
   /** Readings of the normal so far, per signal. */
   learned: number[];
+  /** Per signal: readings since its normal was learned, how often that was refined, and from how many readings it comes. */
+  fresh: number[]; stage: number[]; known: number[];
   /** Signals that did not start at the usual value: what they showed. */
   odd = new Map<number, number>();
   tasks: Task[] = []; result: { t: number; comp: number; tool: Tool; positive: boolean } | null = null; checks = 0; readonly safety: { t: number; text: string; points: number }[] = [];
@@ -77,9 +84,14 @@ export class LiveSession {
   private seq = 1; private slowed = new Map<number, Case>(); private still: number[]; private cold = new Map<number, number>(); private old = new Map<number, number>();
   constructor(readonly plant: Plant, readonly learn = LEARN) {
     this.feed = new Feed(plant); this.world = new Shadow(plant, 1); this.world.t = NaN;
-    const names = new Map<number, string>(), { clock } = this.feed;
-    this.world.cal.day = (d) => { if (Number.isNaN(clock.epoch + d)) return ""; if (!names.has(d)) names.set(d, new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(clock.epoch + (d * 1440 - plant.start + 720) * 60_000)); return names.get(d)!; };
-    this.sensors = new Signals(plant, () => this.observe()); this.learned = plant.signals.map(() => 0); this.still = plant.stations.map(() => 0);
+    const names = new Map<string, string>(), { clock } = this.feed;
+    this.world.cal.day = (d) => {                          // "Thu" within a week, "14 Jan" beyond it
+      if (Number.isNaN(clock.epoch + d)) return "";
+      const near = !(Math.abs(d - (this.world.t + plant.start) / 1440 + 0.5) > 6), key = `${near}${d}`;
+      if (!names.has(key)) names.set(key, new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...(near ? { weekday: "short" } : { day: "numeric", month: "short" }) }).format(clock.epoch + (d * 1440 - plant.start + 720) * 60_000));
+      return names.get(key)!;
+    };
+    this.sensors = new Signals(plant, () => this.observe()); this.learned = plant.signals.map(() => 0); this.fresh = plant.signals.map(() => 0); this.stage = plant.signals.map(() => 0); this.known = plant.signals.map(() => LEARN); this.still = plant.stations.map(() => 0);
     this.agents = new Agents(this.observe()); this.agents.patient = true;
   }
   get t() { return this.world.t; }
@@ -93,7 +105,7 @@ export class LiveSession {
   observe(): Observation {
     const s = this.sensors, w = this.world.copy(0), blind = (j: number) => this.learned[j] < this.learn || this.feed.lost(this.plant.signals[j].station);
     w.jobs = this.world.jobs;
-    return door(w, { times: s.times, r: s.r, ran: s.ran, mean: s.mean, phi: s.phi, sd: s.sd.map((v, j) => (blind(j) ? BLIND : v)) }, { hall: { now: s.hall, normal: this.hallNormal, felt: !this.plant.pack.ambient }, product: { now: s.product, normal: this.productNormal } });
+    return door(w, { times: s.times, r: s.r, ran: s.ran, mean: s.mean, phi: s.phi, sd: s.sd.map((v, j) => (blind(j) ? BLIND : v)) }, { hall: { now: s.hall, normal: this.hallNormal, felt: !this.plant.pack.ambient }, product: { now: s.product, normal: this.productNormal }, known: this.known });
   }
 
   /** A message from the plant, an act of a person. Both wait in one line: the next one is taken when the agents have finished thinking about the last. */
@@ -119,8 +131,8 @@ export class LiveSession {
     this.warmUp(n);
     s.hall.push(this.plant.pack.ambient ? n.hall : 22 + this.felt(n)); s.product.push(n.product);
     s.times.push(n.t); n.r.forEach((v, j) => { s.r[j].push(v); s.x[j].push(n.x[j]); }); n.ran.forEach((v, i) => s.ran[i].push(v));
-    if (s.times.length > KEEP) for (const a of [s.times, s.hall, s.product, ...s.r, ...s.x, ...s.ran]) a.shift();
-    n.r.forEach((v, j) => { if (!Number.isNaN(v) && this.learned[j] < this.learn && (this.old.has(j) || n.product === (this.productNormal ||= n.product)) && ++this.learned[j] === this.learn) this.settle(j); });
+    if (s.times.length > keep(this.plant)) for (const a of [s.times, s.hall, s.product, ...s.r, ...s.x, ...s.ran]) a.shift();
+    n.r.forEach((v, j) => { if (!Number.isNaN(v) && this.learned[j] < this.learn && (this.old.has(j) || n.product === (this.productNormal ||= n.product)) && ++this.learned[j] === this.learn) this.settle(j); else if (!Number.isNaN(v) && this.learned[j] >= this.learn) this.refine(j); });
     for (const [st, c] of this.slowed) { const j = this.jobOf(c); if (c.state === "closed" || !j || j.state !== "planned") { this.setSpeed(st, 1); this.slowed.delete(st); } }
     n.ran.forEach((v, i) => { this.still[i] = v === 0 && w.halt[i] && n.heard[i] && !w.cal.inStop(n.t - 1) ? this.still[i] + 1 : 0; });
     const odd = this.unexplained; if (odd >= 0 && this.still[odd] === 3) this.stopped(odd);
@@ -149,7 +161,16 @@ export class LiveSession {
     const base = before ?? 0;
     s.mean[j] = before !== undefined || given ? Math.max(base - tol, Math.min(base + tol, m.mean)) : m.mean;
     if (s.mean[j] !== m.mean) this.odd.set(j, m.mean); else this.odd.delete(j);
-    this.old.delete(j); this.agents.relearned(j);
+    this.old.delete(j); this.agents.relearned(j); this.fresh[j] = this.stage[j] = 0; this.known[j] = before === undefined ? this.learn : AGAIN;
+  }
+  /** Six hours say roughly what is normal. A day, three days and a week say it better, above all how much a signal scatters. Then it stays
+   *  as it is: a normal that followed for ever would follow the wear. */
+  private refine(j: number) {
+    const s = this.sensors, n = BETTER[this.stage[j]];
+    if (++this.fresh[j] < n || !n || this.agents.open(this.plant.signals[j].station).length) return;
+    const m = this.agents.normal(j, n); if (!m) return;
+    if (Math.abs(m.mean) < 3 * s.sd[j] * scatter(s.phi[j], this.known[j])) { s.mean[j] += m.mean; this.agents.refined(j, m.mean); this.known[j] = n; }      // further away it is not better known, it has moved
+    s.sd[j] = m.sd; s.phi[j] = m.phi; this.stage[j]++;
   }
   /** The station that stands still outside the plan without a known reason, or -1. A line stops as a whole: whoever waits for a
    *  machine that is broken, in repair, or stopped earlier has nothing to explain. */

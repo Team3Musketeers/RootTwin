@@ -5,7 +5,7 @@ import type { Plant } from "./pack";
 import { Rng, World, type Calendar, type Delivery, type Job } from "./world";
 
 export const SAMPLE = 5;                                 // minutes between two readings
-const LEARN = 72;                                        // readings of normal operation before the start (six hours)
+export const LEARN = 72, WEEK = 2016;                         // readings of normal operation before the start: six hours, and a week where parts last for weeks
 
 /** Healthy value of a signal when its station runs at `speed`. The agents use the same law to compare like with like. */
 export function expected(m: Measure, normal: number, speed: number) {
@@ -46,6 +46,7 @@ export interface Observation {
   readonly r: readonly number[][]; readonly times: readonly number[]; readonly mean: readonly number[]; readonly sd: readonly number[];
   readonly phi: readonly number[];                       // memory of the noise, see normalOf()
   readonly ran: readonly number[][];                     // per station: speed at each reading, 0 = stood still
+  readonly known?: readonly number[];                    // per signal: from how many readings its normal was learned, 72 if not said
   /** What some plants tell besides: air temperature in the hall (°C), the product that runs. `normal`: while the agents learned.
    *  `felt`: worked out from the housings themselves, so they are not an hour behind it. */
   readonly hall?: { readonly now: readonly number[]; readonly normal: number; readonly felt?: boolean }; readonly product?: { readonly now: readonly (string | number)[]; readonly normal: string | number };
@@ -67,7 +68,7 @@ export interface Readings {
   update(): boolean; replace(signal: number): void; probe(comp: number, tool: Tool): boolean; observe(): Observation;
 }
 /** The door for the agents. */
-export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" | "sd" | "phi">, more: Pick<Observation, "hall" | "product"> = {}): Observation => ({
+export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" | "sd" | "phi">, more: Pick<Observation, "hall" | "product" | "known"> = {}): Observation => ({
   t: w.t, plant: w.plant, cal: w.cal, r: s.r, times: s.times, mean: s.mean, sd: s.sd, phi: s.phi, ran: s.ran, ...more,
   speed: w.speed, jobs: w.jobs, deliveries: w.deliveries, supplierDelay: w.supplierDelay, rate: w.rate,
   stock: (part) => w.stock[part] ?? 0,
@@ -81,7 +82,7 @@ export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" 
   },
 });
 /** The same observation of a plant that stands still in time: for work that is spread over many frames while the clock goes on. */
-export const frozen = (o: Observation, w: World): Observation => door(w.copy(0), o as unknown as Parameters<typeof door>[1], { hall: o.hall, product: o.product });
+export const frozen = (o: Observation, w: World): Observation => door(w.copy(0), o as unknown as Parameters<typeof door>[1], { hall: o.hall, product: o.product, known: o.known });
 /** A person holds a tool on a component of the running machine. The right tool finds a real fault nearly always. */
 export const holds = (w: World, comp: number, tool: Tool, rng: Rng) => {
   const x = w.wear[comp], right = !!x && MODES[x.mode].tool === tool;
@@ -91,7 +92,7 @@ export const holds = (w: World, comp: number, tool: Tool, rng: Rng) => {
 export class Sensors implements Readings {
   readonly times: number[] = [];
   readonly r: number[][]; readonly x: number[][]; readonly ran: number[][];
-  readonly mean: number[]; readonly sd: number[]; readonly phi: number[];
+  readonly mean: number[]; readonly sd: number[]; readonly phi: number[]; readonly known?: number[];
   creep: number[];                                       // sensor faults: relative error that grows per hour, per signal
   private wrong: number[];
   private vary: number[];                                // real machines do not follow the library exactly
@@ -104,7 +105,8 @@ export class Sensors implements Readings {
     this.vary = plant.signals.map(() => this.rng.between(0.8, 1.2));
     this.creep = Array(n).fill(0); this.wrong = Array(n).fill(0);
     this.r = plant.signals.map(() => []); this.x = plant.signals.map(() => []); this.ran = plant.stations.map(() => []);
-    for (let i = -LEARN; i < 0; i++) this.take(i * SAMPLE, true);
+    if (plant.life >= 12) this.known = plant.signals.map(() => WEEK);
+    for (let i = this.known ? -WEEK : -LEARN; i < 0; i++) this.take(i * SAMPLE, true);
     const normal = this.r.map(normalOf);
     this.mean = normal.map((x) => x.mean); this.sd = normal.map((x) => x.sd); this.phi = normal.map((x) => x.phi);
   }
@@ -135,6 +137,6 @@ export class Sensors implements Readings {
       this.r[j].push(Math.log(factor)); this.x[j].push(expected(s.measure, s.normal, speed) * factor);
     });
   }
-  observe() { return door(this.world, this); }
+  observe() { return door(this.world, this, { known: this.known }); }
   probe(comp: number, tool: Tool) { return holds(this.world, comp, tool, this.rng); }
 }

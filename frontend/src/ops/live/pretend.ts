@@ -7,7 +7,7 @@ import { expected, reach } from "../sensors";
 import { byEye, type Happening } from "../session";
 import { isStranger } from "../strangers";
 import { Rng, World } from "../world";
-import { sensorName, type Telemetry } from "./feed";
+import { PlantClock, sensorName, type Telemetry } from "./feed";
 import type { LiveSession } from "./live";
 
 export interface How { every?: number; memory?: number; tells?: boolean; day?: number; start?: string; base?: number[] }     // minutes between messages; noise that remembers; what the controller tells of itself; °C the hall swings; normal of each signal against the pack
@@ -18,7 +18,8 @@ export class Pretend {
     const all = (v: number) => plant.signals.map(() => v);
     this.world = new Truth(plant, seed); this.rng = new Rng(seed ^ 0x2f6e2b1); this.every = how.every ?? 1;
     this.noise = all(0); this.wrong = all(0); this.creep = all(0); this.vary = all(0).map(() => this.rng.between(0.8, 1.2)); this.iron = plant.signals.map((s) => s.normal); this.made = plant.stations.map(() => 0);
-    this.queue = [...happenings].sort((a, b) => a.at - b.at); this.epoch = Date.parse(how.start ?? "2026-12-28T05:00:00Z");      // 06:00 in Paris
+    this.queue = [...happenings].sort((a, b) => a.at - b.at);
+    const day = new PlantClock(plant); day.t("2026-12-28T12:00:00Z"); this.epoch = Date.parse(how.start ?? day.iso(0));           // the first shift of a Monday begins, on the clock of that plant
   }
   get t() { return this.world.t; }
   /** Goes on for one message period, and what every station says at the end of it. */

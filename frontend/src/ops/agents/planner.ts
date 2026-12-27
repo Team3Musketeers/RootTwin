@@ -42,6 +42,15 @@ class Healthy {
     return this.known[k];
   }
 }
+/** Where parts last for weeks a plan may lie weeks ahead, and doing nothing ends in a breakdown next month. Nobody has to live through all the
+ *  days until then: one day is taken to be like the other, and what happens later happens tomorrow or the day after, at its own hour.
+ *  Wear is hurried in the same way, so what would break before the work begins still does. */
+function squeeze(o: Observation, f: Forecast, none: boolean, start: number): { f: Forecast; start: number } {
+  if (o.plant.life === 1) return { f, start };
+  if (none) return { start, f: { ...f, samples: f.samples.map((s) => { const left = -Math.log(s.d) / s.k; return left < 1800 ? s : { ...s, d: Math.exp(-s.k * (360 + (left % 1440))) }; }) } };
+  const days = Math.max(0, Math.floor((start - o.t) / 1440) - 1), at = start - days * 1440, q = (start - o.t) / Math.max(1, at - o.t);
+  return days ? { start: at, f: { ...f, samples: f.samples.map((s) => ({ ...s, k: s.k * q })) } } : { f, start };
+}
 const horizon = (o: Observation, f: Forecast) => Math.min(o.t + 60 * HOUR, f.late + 14 * HOUR);
 
 /** Long work in small bites: a page can give it a few milliseconds per frame and stay smooth. */
@@ -49,13 +58,14 @@ export type Bites<T> = Generator<void, T, void>;
 export function finish<T>(g: Bites<T>): T { let r = g.next(); while (!r.done) r = g.next(); return r.value; }
 
 function* price(o: Observation, f: Forecast, others: Belief[], base: Omit<Option, "cost" | "high" | "risk" | "late" | "runs">, healthy: Healthy, runs = RUNS): Bites<Option> {
-  const c = o.plant.comps[f.comp], { until } = healthy, costs: number[] = [], went: { cost: number; late: number }[][] = [[], []];          // went: runs that held, runs that broke
+  const c = o.plant.comps[f.comp], { until } = healthy, near = squeeze(o, f, base.none, base.start), costs: number[] = [], went: { cost: number; late: number }[][] = [[], []];          // went: runs that held, runs that broke
   for (let i = 0; i < runs; i++) {
-    const { w, broke } = play(o, f, others, (x) => {
+    const { w, broke } = play(o, near.f, others, (x) => {
       if (base.buy === "normal" || base.buy === "express") x.buy(c.spare, base.buy === "express");
-      if (!base.none) x.schedule(f.comp, f.mode, base.start, base.who?.id ?? null);
+      if (near.start < base.start) for (const d of x.deliveries) if (d.part === c.spare) d.at = Math.min(d.at, near.start - 20);
+      if (!base.none) x.schedule(f.comp, f.mode, near.start, base.who?.id ?? null);
       x.setSpeed(c.station, base.speed); x.setBackup(c.station, base.backup);
-    }, base.none ? until : base.start, until, i);
+    }, base.none ? until : near.start, until, i);
     costs.push(w.spent() - healthy.cost(i)); went[broke ? 1 : 0].push({ cost: costs[i], late: w.orders.reduce((a, x) => a + x.late, 0) });
     if (i % 6 === 5) yield;
   }

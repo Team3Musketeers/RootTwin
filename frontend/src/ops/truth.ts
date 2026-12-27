@@ -4,7 +4,7 @@
 // from nothing. The agents are the same and are told none of it. scripts/ops_rough.ts measures how they do; in the game it is
 // a choice under "Your own trouble". All sizes are assumptions, chosen before the agents were tested on them.
 import { MEASURE, MODES, type Measure, type Tool } from "./library";
-import { door, expected, holds, normalOf, reach, SAMPLE, type Readings } from "./sensors";
+import { door, expected, holds, normalOf, reach, SAMPLE, type Readings, LEARN, WEEK } from "./sensors";
 import { D0, Rng, World } from "./world";
 import type { Plant } from "./pack";
 
@@ -69,7 +69,7 @@ export class RoughWorld extends World {
 
 export class RoughSensors implements Readings {
   readonly times: number[] = []; readonly r: number[][]; readonly x: number[][]; readonly ran: number[][];
-  readonly mean: number[]; readonly sd: number[]; readonly phi: number[]; creep: number[];
+  readonly mean: number[]; readonly sd: number[]; readonly phi: number[]; readonly known?: number[]; creep: number[];
   private readonly hall: number[] = []; private readonly product: number[] = [];
   private wrong: number[]; private noise: number[]; private next = 0; private air = NaN;
   private rng: Rng; private env: Rng;                      // the sensors, and what goes on around them
@@ -84,13 +84,14 @@ export class RoughSensors implements Readings {
     this.r = plant.signals.map(() => []); this.x = plant.signals.map(() => []); this.ran = plant.stations.map(() => []);
     this.vary = none().map(() => this.rng.between(0.8, 1.2)); this.follows = none().map(() => env.between(0.6, 1.1));
     this.loads = [0, 1, 2, 3].map((q) => { const at: Record<string, number> = {}; return plant.signals.map((s) => (q && how.products ? (at[`${s.station}${s.measure}`] ??= how.products * PRODUCT[s.measure] * env.normal()) * env.between(0.8, 1.2) : 0)); });
-    this.step = { at: how.load ? env.between(360, 1440) : Infinity, station: Math.floor(env.next() * plant.stations.length) };
-    if (how.gaps) for (const s of plant.stations) for (let day = 0; day < 12; day++) if (env.next() < how.gaps) { const from = (day + env.next()) * 1440; this.outages.push({ from, to: from + env.between(60, 240), station: s.index }); }
+    this.step = { at: how.load ? env.between(360, 1440) * plant.life : Infinity, station: Math.floor(env.next() * plant.stations.length) };
+    if (how.gaps) for (const s of plant.stations) for (let day = 0; day < 12 * plant.life; day++) if (env.next() < how.gaps) { const from = (day + env.next()) * 1440; this.outages.push({ from, to: from + env.between(60, 240), station: s.index }); }
     this.gain = Object.fromEntries(Object.values(MODES).map((m) => {
       const main = Math.max(...Object.values(m.gain).map(Math.abs));
       return [m.code, Object.fromEntries(Object.entries(m.gain).map(([k, v]) => { const x = v * (1 + (how.gain ?? 0) * (2 * env.next() - 1)); return [k, how.sign && Math.abs(v) < main && env.next() < how.sign ? Math.max(-0.6, -x) : x]; }))];
     }));
-    for (let i = -72; i < 0; i++) this.take(i * SAMPLE, true);
+    if (plant.life >= 12) this.known = plant.signals.map(() => WEEK);
+    for (let i = this.known ? -WEEK : -LEARN; i < 0; i++) this.take(i * SAMPLE, true);
     const normal = this.r.map(normalOf);
     this.mean = normal.map((x) => x.mean); this.sd = normal.map((x) => x.sd); this.phi = normal.map((x) => x.phi);
   }
@@ -103,7 +104,7 @@ export class RoughSensors implements Readings {
   }
   replace(signal: number) { this.creep[signal] = this.wrong[signal] = 0; }
   changed(station: number) { return this.how.load && station === this.step.station && this.world.t >= this.step.at ? `the material is harder since ${this.world.cal.label(this.step.at)}, the machine is fine` : null; }
-  observe() { return door(this.world, this, { ...(this.how.day ? { hall: { now: this.hall, normal: this.hall.slice(0, 72).reduce((a, v) => a + v, 0) / 72 } } : {}), ...(this.how.products ? { product: { now: this.product, normal: 0 } } : {}) }); }
+  observe() { const n = this.known ? WEEK : LEARN; return door(this.world, this, { known: this.known, ...(this.how.day ? { hall: { now: this.hall, normal: this.hall.slice(0, n).reduce((a, v) => a + v, 0) / n } } : {}), ...(this.how.products ? { product: { now: this.product, normal: 0 } } : {}) }); }
   probe(comp: number, tool: Tool) { return holds(this.world, comp, tool, this.rng); }
 
   private take(t: number, healthy: boolean) {

@@ -14,7 +14,7 @@ export interface Spare { part: PartType; stock: number; price: number; leadHours
 export interface Person { id: string; name: string; skills: Skill[]; shift: string; authorised: boolean; duty?: [number, number][] }
 export interface Order { id: string; customer: string; units: number; dueHour: number; latePerHour?: number }
 export interface PlantPack {
-  schema: string; id: string; name: string; sector: string; about?: string; illustrative: boolean; product: string;
+  schema: string; id: string; name: string; sector: string; about?: string; illustrative: boolean; life?: number; product: string;
   money: { currency: string; marginPerUnit: number; labourPerHour: number; callOut?: number };
   ambient?: { tag: string; unit?: string; scale?: number; offset?: number };
   calendar: { startsAt: string; zone?: string; shifts: { name: string; from: string; to: string }[]; stops: { name: string; at: string; minutes: number }[] };
@@ -51,7 +51,7 @@ export interface Signal { tag: string; station: number; component: number | null
 export interface Comp { key: string; station: number; index: number; id: string; type: PartType; name: string; spec: DriveSpec; coverage: Coverage; spare: string }
 export interface Station extends Omit<StationSpec, "units" | "need"> { index: number; units: number; need: number; comps: number[] }
 /** A checked pack with every gap filled: numbers instead of names, a spare for every type, at least a cycle time per station. */
-export interface Plant { pack: PlantPack; stations: Station[]; comps: Comp[]; signals: Signal[]; spares: Record<string, Required<Omit<Spare, "fits" | "size">>>; start: number }
+export interface Plant { pack: PlantPack; stations: Station[]; comps: Comp[]; signals: Signal[]; spares: Record<string, Required<Omit<Spare, "fits" | "size">>>; start: number; life: number }      // life: how many times longer parts last here than in the library
 
 export const clock = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
 
@@ -79,7 +79,7 @@ export function complete(pack: PlantPack): Plant {
     const here = signals.filter((x) => x.station === c.station);
     c.coverage = coverage(c.type, here.filter((x) => x.component === c.index).map((x) => x.measure), here.filter((x) => x.component !== c.index).map((x) => x.measure));
   }
-  const plant: Plant = { pack, stations, comps, signals, spares: {}, start: clock(pack.calendar.startsAt) };
+  const plant: Plant = { pack, stations, comps, signals, spares: {}, start: clock(pack.calendar.startsAt), life: pack.life ?? (pack.illustrative ? 1 : 24) };
   shelve(plant, pack.spares);
   return plant;
 }

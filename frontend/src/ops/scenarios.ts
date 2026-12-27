@@ -39,8 +39,9 @@ export const SCENARIOS: Scenario[] = [
     happenings: [{ at: 200, do: "wear", comp: "PMP.seal", mode: "SEA-LEAK", hours: 24 }, { at: 500, do: "wear", comp: "BST.bearing", mode: "BRG-SPALL", hours: 34 }] },
 ];
 
-/** A random but repeatable stretch of bad luck for any plant. */
-export function anything(plant: Plant, seed: number, hours = 72): Scenario {
+/** A random but repeatable stretch of bad luck for any plant. Where parts last longer it is as many times longer, with as many faults. */
+export function anything(plant: Plant, seed: number, stretch = 72): Scenario {
+  const hours = stretch * plant.life;
   const r = new Rng(seed * 7919 + 13), happenings: Happening[] = [], used = new Set<number>(), total = plant.comps.reduce((a, c) => a + LIBRARY[c.type].rate, 0);
   const pick = () => { let x = r.next() * total; for (const c of plant.comps) if ((x -= LIBRARY[c.type].rate) <= 0) return c; return plant.comps[0]; };
   const faults = 1 + Math.floor(r.next() * 3);
@@ -48,12 +49,12 @@ export function anything(plant: Plant, seed: number, hours = 72): Scenario {
     const c = pick(), modes = LIBRARY[c.type].modes, m = modes[r.next() < modes[0].share ? 0 : modes.length - 1];
     if (used.has(c.station)) continue;
     used.add(c.station);
-    happenings.push({ at: Math.round(r.between(120, (hours - 40) * 60)), do: "wear", comp: c.key, mode: m.code, hours: r.between(...m.hours) });
+    happenings.push({ at: Math.round(r.between(120, (stretch - 40) * 60) * plant.life), do: "wear", comp: c.key, mode: m.code, hours: r.between(...m.hours) * plant.life });
   }
   const real = plant.signals.filter((s) => !s.virtual && !used.has(s.station));
-  if (r.next() < 0.3 && real.length) { const s = real[Math.floor(r.next() * real.length)]; happenings.push({ at: Math.round(r.between(120, 1800)), do: "creep", tag: s.tag, perHour: r.between(0.02, 0.05) * (r.next() < 0.7 ? 1 : -1) }); }
-  if (r.next() < 0.25) happenings.push({ at: Math.round(r.between(60, 1500)), do: "supplier", hours: Math.round(r.between(4, 12)) });
-  if (r.next() < 0.25) { const p = plant.pack.crew[Math.floor(r.next() * plant.pack.crew.length)]; happenings.push({ at: Math.round(r.between(60, 2000)), do: "away", who: p.id, hours: 24 }); }
+  if (r.next() < 0.3 && real.length) { const s = real[Math.floor(r.next() * real.length)]; happenings.push({ at: Math.round(r.between(120, 1800) * plant.life), do: "creep", tag: s.tag, perHour: (r.between(0.02, 0.05) * (r.next() < 0.7 ? 1 : -1)) / plant.life }); }
+  if (r.next() < 0.25) happenings.push({ at: Math.round(r.between(60, 1500) * plant.life), do: "supplier", hours: Math.round(r.between(4, 12)) });
+  if (r.next() < 0.25) { const p = plant.pack.crew[Math.floor(r.next() * plant.pack.crew.length)]; happenings.push({ at: Math.round(r.between(60, 2000) * plant.life), do: "away", who: p.id, hours: 24 }); }
   return { id: `seed-${seed}`, title: `Shift ${seed}`, story: "", lesson: "", plant: plant.pack.id, hours, seed, happenings };
 }
 export const partsOf = (plant: Plant): PartType[] => [...new Set(plant.comps.map((c) => c.type))];

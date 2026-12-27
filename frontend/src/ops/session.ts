@@ -73,7 +73,7 @@ export class Session {
     const w = this.world;
     if (h.do === "wear") {
       const c = this.comp(h.comp), modes = LIBRARY[this.plant.comps[c].type].modes, m = MODES[h.mode ?? modes[0].code];
-      if (!w.wear[c]) w.damage(c, h.mode ?? modes[0].code, h.hours ?? (m.hours[0] + m.hours[1]) / 2, D0);
+      if (!w.wear[c]) w.damage(c, h.mode ?? modes[0].code, h.hours ?? ((m.hours[0] + m.hours[1]) / 2) * this.plant.life, D0);
     } else if (h.do === "creep") this.sensors.creep[this.plant.signals.findIndex((s) => s.tag === h.tag)] = h.perHour;
     else if (h.do === "supplier") { w.supplierDelay += h.hours; for (const d of w.deliveries) d.at += h.hours * 60; w.note("part", `The supplier is ${h.hours} hours behind: every delivery moves`); }
     else if (h.do === "truck") { w.raw = h.units; w.rawAt = w.t + h.hours * 60; w.note("warn", `The material truck is ${h.hours} hours late`); }

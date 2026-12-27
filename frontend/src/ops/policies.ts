@@ -25,15 +25,17 @@ function bridge(s: Session, since: number[]) {
   s.world.down.forEach((c, i) => { since[i] = c >= 0 ? (since[i] || s.t) : 0; if (c >= 0 && s.t - since[i] >= 60) s.world.setBackup(i, true); });
 }
 
-export function rounds(seed = 1): Policy {
+/** `every`: days between two looks at the same part, in the day shift, the parts take turns. 0: every four hours. `heard`: whoever is there hears the last stage anyway. */
+export function rounds(seed = 1, every = 0, heard = true): Policy {
   const rng = new Rng(seed * 31 + 7), since: number[] = [];
   return (s) => {
-    const w = s.world, minute = w.cal.minute(s.t) % 240;                     // every four hours, twenty minutes after the start of the shift
+    const w = s.world, now = w.cal.minute(s.t), day = Math.floor((s.t + s.plant.start) / 1440);
     bridge(s, since);
     if (!staffed(s)) return;
     w.wear.forEach((x, c) => {
       if (!x || x.d >= 1) return;
-      const m = MODES[x.mode], seen = x.d > 0.9 || (minute === 140 && rng.next() < (x.d - m.notice) / 0.2);
+      const look = every ? now === 620 && (day + c) % every === 0 : now % 240 === 140;                    // twenty minutes after the start of the shift
+      const m = MODES[x.mode], seen = (heard && x.d > 0.9) || (look && rng.next() < (x.d - m.notice) / 0.2);
       if (seen) react(s, c, x.mode, x.d);
     });
   };
@@ -41,8 +43,8 @@ export function rounds(seed = 1): Policy {
 
 /** Usual alarm limits, relative to the normal value. */
 export const LIMIT: Record<Measure, [number, number]> = { vibration: [1.8, 0], temperature: [1.3, 0], current: [1.25, 0], cycle: [1.12, 0], pressure: [1.8, 0.75], flow: [9, 0.8], particles: [3, 0] };
-export function limits(seed = 1): Policy {
-  const base = rounds(seed), hot = new Map<number, number>(), rng = new Rng(seed * 17 + 3), quiet = new Map<number, number>();
+export function limits(seed = 1, every = 0): Policy {
+  const base = rounds(seed, every), hot = new Map<number, number>(), rng = new Rng(seed * 17 + 3), quiet = new Map<number, number>();
   return (s) => {
     base(s);
     if (s.t % 5) return;

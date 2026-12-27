@@ -43,8 +43,36 @@ jobs:
         with:
           name: part-${{ matrix.kind }}
           path: out
+  weeks:                                                 # the same comparison in real time spans, with crews that look more or less often
+    name: weeks ${{ matrix.kind }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [usual, real]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: |
+          mkdir -p ../out
+          for p in roottwin-line bottling-plant water-station; do OUT=../out/weeks-${{ matrix.kind }}-$p.json npx vite-node scripts/ops_weeks.ts 40 2001 $p ${{ matrix.kind }} & done
+          wait
+          ls -la ../out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-weeks-${{ matrix.kind }}
+          path: out
   together:
-    needs: run
+    needs: [run, weeks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

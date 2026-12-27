@@ -3,7 +3,7 @@
 // so they are written out in one place.
 import type { Plant } from "../pack";
 import type { Case } from "../agents";
-import { LiveSession } from "./live";
+import { keep, LiveSession } from "./live";
 
 /** `short`: six digits, for browsers. The file keeps every digit: a restart changes nothing at all. */
 export const write = (x: unknown, short = false) => JSON.stringify(x, (_, v: unknown) =>
@@ -62,7 +62,7 @@ export class Mirror {
     const s = this.live.sensors, last = s.times.length ? s.times[s.times.length - 1] : null, long = [s.times, s.hall, s.product, ...s.r, ...s.x, ...s.ran] as unknown[][];
     if (m.after === null) for (const a of long) a.length = 0; else if (m.after !== last) return false;
     s.times.push(...m.rows.times); s.hall.push(...m.rows.hall); s.product.push(...m.rows.product); for (const k of SERIES) m.rows[k].forEach((row, i) => s[k][i].push(...row));
-    while (s.times.length > 2016) for (const a of long) a.shift();
+    while (s.times.length > keep(this.live.plant)) for (const a of long) a.shift();
     Object.assign(s, m.normal); put(this.live, m); this.rev = m.rev;
     return true;
   }

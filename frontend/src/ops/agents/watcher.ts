@@ -1,7 +1,7 @@
 // Watcher: notices that a signal has left its own normal, long before any fixed limit. It first takes out of a reading what
 // has nothing to do with wear: the speed (sensors.ts), the warmth of the hall, the product that runs. What is left it adds up
 // (CUSUM): noise cancels out, a slow drift does not. Readings that remember each other count for less. It knows no causes.
-import { SAMPLE, type Observation } from "../sensors";
+import { normalOf, SAMPLE, type Observation } from "../sensors";
 
 export interface Drift { signal: number; since: number; up: boolean; size: number }          // size: mean change now, relative
 const SLACK = 1.1, LIMIT = 10;                           // in standard deviations. With steady random noise: one false alarm per plant in a year or two
@@ -66,6 +66,15 @@ export class Watcher {
   view(o: Observation): Observation { return { ...o, r: this.clean, mean: this.clean.map(() => 0) }; }
   /** The normal of a signal has changed: past readings are looked at again with the new one. */
   relearn(j: number) { this.clean[j].length = 0; this.last[j] = NaN; this.base[j] = 0; }
+  /** What is normal, worked out again from the last `n` readings. Null: there are not so many yet, or something moves. */
+  normal(j: number, n: number) {
+    const a = this.clean[j]; let k = 0, i = a.length;
+    if (!this.calm(j, LIMIT / 2)) return null;
+    while (i > 0 && k < n) if (!Number.isNaN(a[--i])) k++;
+    return k < n ? null : normalOf(a.slice(i));
+  }
+  /** The middle is known better now, it lies `by` higher. Nothing has happened at the machine. */
+  refine(j: number, by: number) { const a = this.clean[j]; for (let i = 0; i < a.length; i++) a[i] -= by; this.last[j] -= by; }
   /** Somebody has changed the load or a setting: where the signal is now is its normal from now on, and the past counts no more. */
   accept(j: number) { this.base[j] += this.level(j); this.clean[j].fill(NaN); this.last[j] = NaN; this.forget([j]); }
   /** After a repair the normal is found again from zero. */
@@ -78,3 +87,21 @@ function mean(a: readonly number[], n: number, none: number) {
 }
 /** Mean of the last valid readings (about half an hour). */
 export const recent = (o: Observation, j: number, n = 6) => mean(o.r[j], n, o.mean[j]);
+/** Scatter of the mean of n readings that remember each other. phi = 0: the usual one over the root, one less than n to be careful. */
+export function scatter(phi: number, n: number) {
+  let v = 1;
+  if (n > 12) v = (1 + phi) / (1 - phi) - (2 * phi * (1 - phi ** n)) / (n * (1 - phi) ** 2); else for (let k = 1; k < n; k++) v += 2 * (1 - k / n) * phi ** k;
+  return Math.sqrt(v / (n - 1));
+}
+const LONG = 72;                                         // six hours
+/** How far a signal is from its normal now, and how sure that is. Half an hour is enough where a part lasts two days. Where it lasts
+ *  for weeks, six hours are taken as long as the last half hour does not say something else. */
+export function level(o: Observation, j: number): { y: number; s: number } {
+  const y = recent(o, j), s = o.sd[j] * scatter(o.phi[j], 6) + 0.002;
+  if (o.plant.life >= 12) {
+    let n = 0; for (let i = o.r[j].length - 1; i >= 0 && n < LONG; i--) if (!Number.isNaN(o.r[j][i])) n++;
+    const long = recent(o, j, LONG);
+    if (n > 6 && Math.abs(y - long) < 3 * s) return { y: long - o.mean[j], s: o.sd[j] * Math.hypot(scatter(o.phi[j], n), scatter(o.phi[j], o.known?.[j] ?? LONG)) + 0.003 };      // the normal is not known exactly either
+  }
+  return { y: y - o.mean[j], s };
+}

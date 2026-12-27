@@ -14,6 +14,7 @@
     "sector": { "type": "string", "minLength": 1 },
     "about": { "type": "string" },
     "illustrative": { "type": "boolean", "description": "true = invented values for a demonstration, false = values given by the company" },
+    "life": { "type": "number", "minimum": 1, "maximum": 1000, "description": "how many times longer parts last here than in the component library, whose hours are squeezed for demonstrations. 24: an hour there is a day here. Left out: 1 in a demonstration, 24 in a real plant" },
     "product": { "type": "string", "description": "what one unit on the line is, in the singular", "minLength": 1 },
     "money": {
       "type": "object", "additionalProperties": false, "required": ["currency", "marginPerUnit", "labourPerHour"],

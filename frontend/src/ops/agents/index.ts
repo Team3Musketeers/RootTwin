@@ -8,7 +8,7 @@ import { bestQuestion, changeQuestion, diagnose, nameOf, openQuestion, type Ques
 import { grows, passes, review, spotless, STILL, type Check } from "./guard";
 import { Ledger, type Level } from "./ledger";
 import { finish, planning, rank, type Bites, type Option } from "./planner";
-import { recent, Watcher, type Drift } from "./watcher";
+import { level, Watcher, type Drift } from "./watcher";
 import { reach, type Belief, type Observation } from "../sensors";
 import { D0 } from "../world";
 
@@ -23,16 +23,21 @@ export interface Case {
   change: boolean;                                       // somebody has been asked whether the load or a setting was changed
   said?: { name: string; p: number; t: number };         // the cause that was named last in the log
   eyes?: { t: number; n: number };                       // when a person last looked at the station without a hint, and how often
+  calm?: { name: string; t: number };                    // the part of which was said that there is time
 }
 export interface Settings { risk: number; ceiling: Level }
 /** hold: a work order waits, because the reason for it is in doubt. cause: the work order gets another cause for the same part, with
  *  its tools and steps. Both are always allowed: nothing is touched. */
 export type Wish = { do: "cause"; station: number; comp: number; mode: string } | { do: "buy"; station: number; comp: number; express: boolean } | { do: "slow"; station: number; speed: number } | { do: "hold"; station: number; comp: number };
 
+// Times that depend on how fast parts wear hold for a demonstration, where weeks are squeezed into hours. In a plant they are as
+// many times longer as its parts last longer (Plant.life).
 const REPLAN = 180;                                      // minutes after which a plan is made again even if nothing changed
 const STALE = 360;                                       // a check that found nothing is worth six hours: wear goes on
+const SOON = 3 * 1440, FELT = 0.12;                      // days that are left, or damage that a hand finds: no reason to wait with a check any longer
 const LOOK = 30;                                         // minutes between two forecasts of the same part
 const AGAIN = 60;                                        // minutes between two looks for a better plan than the approved one
+const days = (minutes: number) => Math.max(1, Math.round(minutes / 1440));
 const pct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0)} %`;
 
 export class Agents {
@@ -77,33 +82,40 @@ export class Agents {
   }
 
   private follow(o: Observation, c: Case, wishes: Wish[]) {
+    const { life } = o.plant;
     c.drifts = c.drifts.filter((d) => this.watcher.drifts.has(d.signal));
     if (c.state === "approved") { this.monitor(o, c, wishes); return; }
     if (!c.drifts.length && !c.tests.some((t) => t.positive)) { this.close(o, c, "The signals are back to normal", "Watcher"); return; }
-    c.tests = c.tests.filter((t) => t.positive || o.t - t.t < STALE);
+    c.tests = c.tests.filter((t) => t.positive || o.t - t.t < STALE * life);
     const before = c.suspects[0], list = diagnose(o, c.station, c.tests, this.ledger).filter((s) => !(s.kind === "part" && c.cleared.includes(s.comp)));
     const sum = list.reduce((a, s) => a + s.p, 0) || 1;
     c.suspects = list.map((s) => ({ ...s, p: s.p / sum }));
     const top = c.suspects[0];
     // two causes that change places from reading to reading are no news
     const name = nameOf(o, top), clear = top.p - (c.suspects[1]?.p ?? 0) > 0.15, said = c.said;
-    if (!said || (said.name !== name && (clear || o.t - said.t >= 60)) || (said.name === name && said.p < 0.75 && top.p >= 0.75 && clear)) {
+    if (!said || (said.name !== name && (clear || o.t - said.t >= 60 * life)) || (said.name === name && said.p < 0.75 && top.p >= 0.75 && clear)) {
       c.said = { name, p: top.p, t: o.t };
       this.say(o, "Diagnostician", c.station, `${top.p >= 0.75 ? "" : "Maybe "}${nameOf(o, top)} (${Math.round(top.p * 100)} %).${c.suspects[1]?.p > 0.08 ? ` Or ${nameOf(o, c.suspects[1])} (${Math.round(c.suspects[1].p * 100)} %).` : ""}`);
     }
-    const age = c.drifts.length ? o.t - Math.min(...c.drifts.map((d) => d.since)) : 0, alone = (c.drifts.length < 2 || !grows(age, c.forecast)) && !c.tests.some((t) => t.comp === top.comp && t.positive);      // alone: nothing but a check by hand would be evidence
-    if (!c.ask && (top.p < 0.92 || alone) && o.t - c.opened >= 10) {
+    const age = c.drifts.length ? o.t - Math.min(...c.drifts.map((d) => d.since)) : 0, alone = (c.drifts.length < 2 || !grows(age, c.forecast, life)) && !c.tests.some((t) => t.comp === top.comp && t.positive);      // alone: nothing but a check by hand would be evidence
+    const unsure = top.p < 0.92 || alone, time = this.time(o, c, top);
+    if (!c.ask && unsure && time !== "wait" && o.t - c.opened >= 10) {
       c.ask = bestQuestion(o, c.suspects, c.tests, alone && top.kind === "part");
       if (c.ask) { this.say(o, "Diagnostician", c.station, `One question: ${c.ask.text}. It decides between ${c.ask.between[0]} and ${c.ask.between[1]}.`); if (c.state === "watching") c.state = "asking"; }
     } else if (c.ask && !c.ask.open && top.p >= 0.96 && !alone) c.ask = null;
     if (top.kind !== "part") {
       c.forecast = null; c.options = []; if (c.state === "proposed") c.state = "asking";
       // nothing known fits, and it has gone on for a while: a person has to look. Again after six hours, then twelve, then a day
-      if (top.kind === "unknown" && top.p > 0.5 && !c.ask && o.t - c.opened >= LOOK && (!c.eyes || o.t - c.eyes.t >= STALE * 2 ** (c.eyes.n - 1))) { c.ask = openQuestion(o, c.station); c.state = "asking"; this.say(o, "Diagnostician", c.station, `I do not know this pattern: ${this.pattern(o, c.station)}. No failure in my library does that. ${c.ask.text}.`); }
+      if (top.kind === "unknown" && top.p > 0.5 && !c.ask && time !== "wait" && o.t - c.opened >= LOOK && (!c.eyes || o.t - c.eyes.t >= STALE * life * 2 ** (c.eyes.n - 1))) { c.ask = openQuestion(o, c.station); c.state = "asking"; this.say(o, "Diagnostician", c.station, `I do not know this pattern: ${this.pattern(o, c.station)}. No failure in my library does that. ${c.ask.text}.`); }
       return;
     }
     if (!c.forecast || c.forecast.comp !== top.comp || c.forecast.mode !== top.mode || o.t - c.looked >= LOOK) this.foresee(o, c, top);
     if (this.jumped(o, c, top) || o.t < c.quietUntil || top.p < 0.35) return;
+    if (time !== "now" && unsure && !c.tests.some((t) => t.comp === top.comp && t.positive)) {          // no plan before somebody has seen it: it could not be approved
+      c.options = []; if (c.state === "proposed") c.state = "asking";
+      if (!c.calm || (c.calm.name !== name && o.t - c.calm.t >= 60 * life)) { c.calm = { name, t: o.t }; this.say(o, "Forecaster", c.station, `${name}: ${Math.round(c.forecast!.d * 100)} % worn, ${days(c.forecast!.early - o.t)} to ${days(c.forecast!.late - o.t)} days left. There is time: I ask for a check when a hand would find something.`); }
+      return;
+    }
     // a new plan is work for the computer: only when the cause, the time left or the clock has moved
     const same = before?.comp === top.comp && before.mode === top.mode, moved = Math.abs(c.forecast!.likely - c.expected) > 0.15 * Math.max(120, c.expected - o.t);
     const old = o.t - c.plannedAt, x = c.options[0], valid = !!x && (x.start - c.plannedAt <= 16 ? old < 120 : x.start > o.t + 10);       // "stop now" stays good advice for two hours
@@ -112,9 +124,18 @@ export class Agents {
     else this.propose(o, c, wishes);
   }
 
+  /** now: it may stop within days (and always in a demonstration). check: a hand would find something by now. wait: where parts last for
+   *  weeks one visit when there is something to find says more than five on the first day. */
+  private time(o: Observation, c: Case, top: Suspect): "now" | "check" | "wait" {
+    if (o.plant.life === 1) return "now";
+    if (top.kind !== "part") return o.t - c.opened >= 10 * o.plant.life ? "check" : "wait";
+    if (!c.forecast || c.forecast.comp !== top.comp || c.forecast.mode !== top.mode || o.t - c.looked >= LOOK) this.foresee(o, c, top);
+    if (c.forecast!.early - o.t < SOON && o.t - Math.min(o.t, ...c.drifts.map((d) => d.since)) >= SOON) return "now";      // how fast it grows cannot be said in the first days
+    return c.forecast!.d >= FELT ? "check" : "wait";
+  }
   /** Wear grows. What jumped once and stays is a change somebody made: ask, once per case, before a healthy part is swapped. */
   private jumped(o: Observation, c: Case, top: Suspect) {
-    const proven = c.tests.some((t) => t.comp === top.comp && t.positive), long = c.drifts.length > 0 && o.t - Math.min(...c.drifts.map((d) => d.since)) > 600;
+    const proven = c.tests.some((t) => t.comp === top.comp && t.positive), long = c.drifts.length > 0 && o.t - Math.min(...c.drifts.map((d) => d.since)) > 600 * o.plant.life;
     if (c.change || (c.forecast?.steady ?? 0) <= (proven ? 0.95 : STILL) || (proven && !long)) return false;           // hands can be wrong too: what was found once and has not grown in ten hours is asked again
     c.change = true; c.ask = changeQuestion(o, c.station); c.state = "asking"; c.options = []; c.chosen = null; c.plannedAt = -1e9;
     this.say(o, "Forecaster", c.station, `The signals jumped and have not grown since (${this.pattern(o, c.station)}). Wear grows. ${c.ask.text}`);
@@ -123,7 +144,7 @@ export class Agents {
   private foresee(o: Observation, c: Case, top: Suspect) { c.forecast = forecast(o, top.comp, top.mode, undefined, undefined, this.ledger); c.looked = o.t; }
   /** What the signals of a station do, in words: the largest changes first. */
   private pattern(o: Observation, station: number) {
-    return o.plant.signals.map((s, j) => ({ s, y: recent(o, j) - o.mean[j], sd: o.sd[j] })).filter((x) => x.s.station === station && Math.abs(x.y) > x.sd).sort((a, b) => Math.abs(b.y) / b.sd - Math.abs(a.y) / a.sd).slice(0, 3).map((x) => `${low(MEASURE[x.s.measure].name)} ${pct(Math.exp(x.y) - 1)}`).join(", ");
+    return o.plant.signals.map((s, j) => ({ s, y: level(o, j).y, sd: o.sd[j] })).filter((x) => x.s.station === station && Math.abs(x.y) > x.sd).sort((a, b) => Math.abs(b.y) / b.sd - Math.abs(a.y) / a.sd).slice(0, 3).map((x) => `${low(MEASURE[x.s.measure].name)} ${pct(Math.exp(x.y) - 1)}`).join(", ");
   }
 
   /** The plan stands, the evidence may have grown: only the Guard looks again. */
@@ -188,6 +209,9 @@ export class Agents {
 
   /** The normal of a signal has been learned (again): see live/live.ts. */
   relearned(signal: number) { this.watcher.relearn(signal); this.watcher.forget([signal]); }
+  /** Nothing moves: what is normal, from more readings than before. */
+  normal(signal: number, readings: number) { return this.watcher.normal(signal, readings); }
+  refined(signal: number, by: number) { this.watcher.refine(signal, by); }
 
   // ------------------------------------------------------------ what people answer
   answered(o: Observation, c: Case, t: Test, who: string) {
@@ -205,7 +229,7 @@ export class Agents {
   explained(raw: Observation, c: Case, comp: number, name: string, worn: number, who: string) {
     const o = this.watcher.view(raw), type = o.plant.comps[comp].type, like = LIBRARY[type].modes[0], gain: Partial<Record<Measure, number>> = {}, d = Math.max(0.08, Math.min(0.95, worn)), seen = new Set<Measure>();
     for (const [j, s] of o.plant.signals.entries()) {
-      const near = reach(o.plant, j, comp), y = recent(o, j) - o.mean[j];
+      const near = reach(o.plant, j, comp), { y } = level(o, j);
       if (near) seen.add(s.measure);
       if (near && Math.abs(y) > 1.5 * o.sd[j] && (gain[s.measure] === undefined || s.component === comp)) gain[s.measure] = Math.max(-0.9 / d, (Math.exp(y) - 1) / near / d);
     }
@@ -218,7 +242,7 @@ export class Agents {
       known.unseen = known.unseen.filter((x) => !seen.has(x)); this.say(o, "Learner", c.station, `${known.name}: I have met it before, and now I know it better.`); return;
     }
     // how fast: from the first sign until now it has come from the first damage to what the person sees
-    const since = Math.min(o.t - 60, ...c.drifts.map((x) => x.since)), hours = Math.max(4, ((o.t - since) / 60) * (Math.log(1 / D0) / Math.max(0.3, Math.log(d / D0))));
+    const since = Math.min(o.t - 60, ...c.drifts.map((x) => x.since)), hours = Math.max(4, ((o.t - since) / 60 / o.plant.life) * (Math.log(1 / D0) / Math.max(0.3, Math.log(d / D0))));
     this.ledger.learn({ type, from: who, name, unseen: (Object.keys(MEASURE) as Measure[]).filter((x) => !seen.has(x)), cause: `Not in the library. ${who} found it and named it.`, share: 0.3, hours: [hours * 0.8, hours * 1.25], stress: 2, gain, notice: d, sense: "a look at the machine", minutes: like.minutes, skill: like.skill, tool: "look", finding: low(name), steps: ["Open the guard", `Remove the cause: ${low(name)}`, `Swap the ${low(LIBRARY[type].name)}`, "Turn it by hand", "Refit the guard"] });
     this.say(o, "Learner", c.station, `Learned: ${low(name)} (${this.pattern(o, c.station)}). From now on I look for it at every ${low(LIBRARY[type].name)} of this plant.`);
   }
@@ -227,8 +251,8 @@ export class Agents {
     this.say(o, "Person", c.station, `${who} approved: ${x.label}.`);
   }
   declined(o: Observation, c: Case, why: string, who: string) {
-    c.quietUntil = o.t + 120; c.state = "watching"; c.options = [];
-    this.say(o, "Person", c.station, `${who} said no: ${why}. The agents look again in two hours.`);
+    c.quietUntil = o.t + 120 * o.plant.life; c.state = "watching"; c.options = [];
+    this.say(o, "Person", c.station, `${who} said no: ${why}. The agents look again in ${o.plant.life === 1 ? "two hours" : o.plant.life < 24 ? `${Math.round(2 * o.plant.life)} hours` : `${days(120 * o.plant.life)} days`}.`);
   }
   /** What the technician found when the part was on the bench. `other`: the right part, but another reason than expected; `worn`: how far gone. */
   found(o: Observation, comp: number, right: boolean, who: string, other = "", worn = 0.4) {
@@ -241,7 +265,7 @@ export class Agents {
     const sure = right && !other, part = low(o.plant.comps[comp].name);
     this.ledger.add({ t: o.t, code: top?.mode || "SENSOR", name: other && right ? `${o.plant.comps[comp].name}: ${low(other)}, not ${low(MODES[top.mode]?.name ?? "what was expected")}` : nameOf(o, top), right: sure, note: who });
     const f = c.forecast;
-    if (right && !other && f && f.comp === comp && f.points >= 36 && !f.mode.startsWith("OWN")) this.ledger.wore((Math.log(1 / D0) / f.k) / (((MODES[f.mode].hours[0] + MODES[f.mode].hours[1]) / 2) * 60));       // how fast it really went, for the next part
+    if (right && !other && f && f.comp === comp && f.points >= 36 * o.plant.life && !f.mode.startsWith("OWN")) this.ledger.wore((Math.log(1 / D0) / f.k) / (((MODES[f.mode].hours[0] + MODES[f.mode].hours[1]) / 2) * 60 * o.plant.life));       // how fast it really went, for the next part
     this.say(o, "Learner", c.station, sure ? `${who} confirms: ${nameOf(o, top)}. Record: ${this.ledger.right} of ${this.ledger.rows.length}.` : right ? `The ${part} was worn, but the cause was another one: ${low(other)}. Record: ${this.ledger.right} of ${this.ledger.rows.length}.` : `${who} found nothing wrong with the ${part}. The odds are corrected.`);
     if (right) this.close(o, c, "Replaced before it broke", "Learner", true);
     else { c.cleared.push(comp); c.state = "watching"; c.options = []; c.chosen = null; c.plannedAt = -1e9; }

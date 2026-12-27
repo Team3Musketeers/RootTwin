@@ -14,13 +14,13 @@ const CONFIDENT = 0.75;
 /** From this chance on, a change counts as a jump that stays: a person is asked before anybody touches a part. */
 export const STILL = 0.6;
 const GROWN = 180;
-/** Has the change grown since it began? Three hours are needed to say so. Until then only a check by hand is evidence. */
-export const grows = (age: number, f?: Forecast | null) => age >= GROWN && (f?.steady ?? 1) < 0.3;
+/** Has the change grown since it began? Three hours are needed to say so, days where parts last for weeks. Until then only a check by hand is evidence. */
+export const grows = (age: number, f: Forecast | null | undefined, life: number) => age >= GROWN * life && (f?.steady ?? 1) < 0.3;
 
 export function review(o: Observation, x: Option, top: Suspect, drifts: Drift[], tests: Test[], plannedAt: number, limit: number, f?: Forecast | null): Check[] {
   const m = MODES[top.mode], c = o.plant.comps[top.comp], out: Check[] = [], say = (rule: string, ok: boolean, why: string, ask = false) => out.push({ rule, ok, why, ask: ask && !ok });
   const age = drifts.length ? o.t - Math.min(...drifts.map((d) => d.since)) : 0, proven = tests.some((t) => t.comp === top.comp && t.positive), signs = drifts.length;
-  say("Evidence", proven || (signs >= 2 && grows(age, f)), !proven && signs >= 2 && !grows(age, f) ? (age < GROWN ? "wear grows, and it is too early to see that: a person must check" : "the signals jumped once and have hardly grown since: a person must check") : proven ? "a person measured it on the machine" : signs < 2 ? "one signal alone can lie: a person must check" : `${signs} signals drift since ${Math.round(age)} minutes`);
+  say("Evidence", proven || (signs >= 2 && grows(age, f, o.plant.life)), !proven && signs >= 2 && !grows(age, f, o.plant.life) ? (age < GROWN * o.plant.life ? "wear grows, and it is too early to see that: a person must check" : "the signals jumped once and have hardly grown since: a person must check") : proven ? "a person measured it on the machine" : signs < 2 ? "one signal alone can lie: a person must check" : `${signs} signals drift since ${Math.round(age)} minutes`);
   say("Cause", top.p >= CONFIDENT || (proven && top.p >= 0.5), `${Math.round(top.p * 100)} % sure${proven ? ", confirmed by hand" : top.p >= CONFIDENT ? "" : ": check first"}`);
   say("Spare part", x.buy === "stock" || x.eta <= x.start, x.buy === "stock" ? "on the shelf" : `here ${o.cal.label(x.eta)}, before the work starts`);
   const p = x.who && o.plant.pack.crew.find((k) => k.id === x.who!.id);

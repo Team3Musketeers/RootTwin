@@ -5,6 +5,9 @@ import { normalOf, SAMPLE, type Observation } from "../sensors";
 
 export interface Drift { signal: number; since: number; up: boolean; size: number }          // size: mean change now, relative
 const SLACK = 1.1, LIMIT = 10;                           // in standard deviations. With steady random noise: one false alarm per plant in a year or two
+// Readings that remember each other say less, each one. Counted only by what is new in it (that keeps false alarms away), a signal with a long memory
+// has to move three times as far until a sum begins to grow. So a second sum runs beside the first: its slack is as much smaller as its limit is
+// higher, which leaves the rate of false alarms where it was. It is slower and sees what the quick one never will.
 const COUPLING = 0.85, UNSURE = 0.2, LAG = SAMPLE / 60;  // how strongly a housing follows the air of the hall before that is learned per signal; with about an hour of delay (assumptions)
 const HOUR = 12;                                         // readings after which the normal of a new product is known well enough
 interface Product { n: number; sum: number; base: number }
@@ -14,12 +17,13 @@ export class Watcher {
   /** What is left of every reading, 0 is normal. The other agents read this, see `view`. */
   readonly clean: number[][];
   private hi: number[]; private lo: number[]; private hiAt: number[]; private loAt: number[]; private last: number[];
+  private up: number[]; private down: number[]; private upAt: number[]; private downAt: number[];                        // the second, patient sum
   private follows: number[]; private doubt: number[];    // share of the hall in each signal, and how uncertain it is (variance)
   private base: number[];                                // what people have called the new normal since
   private air = NaN; private products: Map<string | number, Product>[];
   constructor(n: number) {
     const all = (v: number) => Array(n).fill(v) as number[];
-    this.hi = all(0); this.lo = all(0); this.hiAt = all(0); this.loAt = all(0); this.last = all(NaN); this.follows = all(COUPLING); this.doubt = all(UNSURE ** 2); this.base = all(0);
+    this.hi = all(0); this.lo = all(0); this.hiAt = all(0); this.loAt = all(0); this.up = all(0); this.down = all(0); this.upAt = all(0); this.downAt = all(0); this.last = all(NaN); this.follows = all(COUPLING); this.doubt = all(UNSURE ** 2); this.base = all(0);
     this.clean = Array.from({ length: n }, () => []); this.products = Array.from({ length: n }, () => new Map());
   }
 
@@ -52,15 +56,19 @@ export class Watcher {
       if (hi > 0 && this.hi[j] === 0) this.hiAt[j] = o.t;
       if (lo > 0 && this.lo[j] === 0) this.loAt[j] = o.t;
       this.hi[j] = Math.min(hi, LIMIT * 4); this.lo[j] = Math.min(lo, LIMIT * 4);
-      const known = this.drifts.get(j), up = hi > lo;
-      if (Math.max(hi, lo) > LIMIT) {
-        const d: Drift = { signal: j, since: up ? this.hiAt[j] : this.loAt[j], up, size: Math.exp(this.level(j)) - 1 };
+      const weight = Math.sqrt((1 - f) / (1 + f)), rise = f ? Math.max(0, this.up[j] + weight * (z - SLACK * weight)) : hi, fall = f ? Math.max(0, this.down[j] + weight * (-z - SLACK * weight)) : lo;      // in units of LIMIT
+      if (rise > 0 && this.up[j] === 0) this.upAt[j] = o.t;
+      if (fall > 0 && this.down[j] === 0) this.downAt[j] = o.t;
+      this.up[j] = Math.min(rise, LIMIT * 4); this.down[j] = Math.min(fall, LIMIT * 4);
+      const known = this.drifts.get(j), quick = Math.max(hi, lo) > LIMIT, slow = Math.max(rise, fall) > LIMIT, up = quick ? hi > lo : rise > fall;
+      if (quick || slow) {
+        const d: Drift = { signal: j, since: quick ? (up ? this.hiAt[j] : this.loAt[j]) : up ? this.upAt[j] : this.downAt[j], up, size: Math.exp(this.level(j)) - 1 };
         if (known) known.size = d.size; else { this.drifts.set(j, d); fresh.push(d); }
-      } else if (known && Math.max(hi, lo) === 0) this.drifts.delete(j);
+      } else if (known && Math.max(hi, lo) === 0 && Math.max(rise, fall) < LIMIT / 2) this.drifts.delete(j);
     }
     return fresh;
   }
-  private calm(j: number, limit: number) { return !this.drifts.has(j) && Math.max(this.hi[j], this.lo[j]) < limit; }
+  private calm(j: number, limit: number) { return !this.drifts.has(j) && Math.max(this.hi[j], this.lo[j], this.up[j], this.down[j]) < limit; }
   private level(j: number) { return mean(this.clean[j], 6, 0); }
   /** The observation as the other agents should read it: hall and product are out, normal is 0. */
   view(o: Observation): Observation { return { ...o, r: this.clean, mean: this.clean.map(() => 0) }; }
@@ -78,7 +86,7 @@ export class Watcher {
   /** Somebody has changed the load or a setting: where the signal is now is its normal from now on, and the past counts no more. */
   accept(j: number) { this.base[j] += this.level(j); this.clean[j].fill(NaN); this.last[j] = NaN; this.forget([j]); }
   /** After a repair the normal is found again from zero. */
-  forget(signals: number[]) { for (const j of signals) { this.hi[j] = this.lo[j] = 0; this.drifts.delete(j); } }
+  forget(signals: number[]) { for (const j of signals) { this.hi[j] = this.lo[j] = this.up[j] = this.down[j] = 0; this.drifts.delete(j); } }
 }
 function mean(a: readonly number[], n: number, none: number) {
   let sum = 0, k = 0;
@@ -93,15 +101,17 @@ export function scatter(phi: number, n: number) {
   if (n > 12) v = (1 + phi) / (1 - phi) - (2 * phi * (1 - phi ** n)) / (n * (1 - phi) ** 2); else for (let k = 1; k < n; k++) v += 2 * (1 - k / n) * phi ** k;
   return Math.sqrt(v / (n - 1));
 }
-const LONG = 72;                                         // six hours
+const LONG = 72, SOME = 24;                              // six hours, two hours
 /** How far a signal is from its normal now, and how sure that is. Half an hour is enough where a part lasts two days. Where it lasts
- *  for weeks, six hours are taken as long as the last half hour does not say something else. */
+ *  for weeks six hours are taken, and two hours where the noise remembers itself and half an hour says next to nothing: as long as the
+ *  last half hour does not say something else. */
 export function level(o: Observation, j: number): { y: number; s: number } {
   const y = recent(o, j), s = o.sd[j] * scatter(o.phi[j], 6) + 0.002;
-  if (o.plant.life >= 12) {
-    let n = 0; for (let i = o.r[j].length - 1; i >= 0 && n < LONG; i--) if (!Number.isNaN(o.r[j][i])) n++;
-    const long = recent(o, j, LONG);
-    if (n > 6 && Math.abs(y - long) < 3 * s) return { y: long - o.mean[j], s: o.sd[j] * Math.hypot(scatter(o.phi[j], n), scatter(o.phi[j], o.known?.[j] ?? LONG)) + 0.003 };      // the normal is not known exactly either
+  const slow = o.plant.life >= 12, most = slow ? LONG : o.phi[j] > 0.3 ? SOME : 0;
+  if (most) {
+    let n = 0; for (let i = o.r[j].length - 1; i >= 0 && n < most; i--) if (!Number.isNaN(o.r[j][i])) n++;
+    const long = recent(o, j, most);
+    if (n > 6 && Math.abs(y - long) < 3 * s) return { y: long - o.mean[j], s: o.sd[j] * (slow ? Math.hypot(scatter(o.phi[j], n), scatter(o.phi[j], o.known?.[j] ?? LONG)) : scatter(o.phi[j], n)) + (slow ? 0.003 : 0.002) };      // the normal is not known exactly either
   }
   return { y: y - o.mean[j], s };
 }

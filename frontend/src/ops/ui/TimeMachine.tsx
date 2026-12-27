@@ -37,7 +37,8 @@ export function useFuture(g: Shift, c: Case | undefined) {
   const f = c?.forecast ?? null, key = f ? `${c!.id}|${Math.floor(g.t / 15)}|${f.likely}` : "";
   return useMemo(() => {
     if (!f || !c) return null;
-    const o = g.session.observe(), start = Math.min(c.opened, g.t) - 60, end = Math.max(f.late, f.likely + 240, g.t + 360), n = 72, speed = g.session.world.speed[c.station], pts: { t: number; d: number }[] = [];
+    // one possible future, the most likely one: it ends a little after its stop. How early or late it may be stands on the timeline
+    const o = g.session.observe(), start = Math.min(c.opened, g.t) - 60, end = Math.max(f.likely + Math.max(240, 0.12 * (f.likely - start)), g.t + 360), n = 72, speed = g.session.world.speed[c.station], pts: { t: number; d: number }[] = [];
     for (let i = 0; i <= n; i++) { const t = start + ((end - start) * i) / n; pts.push({ t, d: t >= g.t ? damageAt(o, f, t, speed) : f.d * Math.exp(f.k * (t - g.t)) }); }
     const m = MODES[f.mode], cross = (x: number) => pts.find((p) => p.d >= x)?.t ?? null;
     return { pts, start, end, now: g.t, seen: c.opened, notice: cross(m.notice), stop: cross(0.999) ?? f.likely, mode: m, at: (t: number) => { const i = Math.max(0, Math.min(n, ((t - start) / (end - start)) * n)), a = pts[Math.floor(i)], b = pts[Math.ceil(i)]; return a.d + (b.d - a.d) * (i % 1); } };

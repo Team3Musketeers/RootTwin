@@ -71,6 +71,8 @@ const PARTS: [PartType, Words][] = [
   ["chain", ["chain$", "chains$", "chaine a rouleaux", "chaine de transmission", "chaine d entrainement", "kette$", "kettentrieb", "rollenkette", "antriebskette", "transportkette", "forderkette", "hubkette"]],
   ["gripper", ["gripper", "greifer", "prehenseur", "pince de prehension"]], ["heater", ["heater", "heating element", "heizung", "heizelement", "heizregister", "heizstab", "heizpatrone", "heizkorper", "thermoplongeur", "resistance chauff", "element chauff"]],
   ["hose", ["hose", "hoses$", "schlauch$", "schlauchleitung", "hydraulikschlauch", "pneumatikschlauch", "druckschlauch", "luftschlauch", "olschlauch", "flexible hydraul", "flexible pneumat", "tuyau flexible", "tuyau souple"]],
+  // "cooler" alone is a machine here (a cooling tunnel), "guide rail" is what leads bottles along a conveyor
+  ["guide", ["linear guide", "linear rail", "profile rail guide", "linearfuhrung", "schienenfuhrung", "profilschiene", "fuhrungswagen", "laufwagen", "guidage lineaire", "rail de guidage", "patin a billes"]], ["cooler", ["oil cooler", "aftercooler", "intercooler", "heat exchanger", "olkuhler", "wasserkuhler", "ruckkuhler", "plattenkuhler", "warmetauscher", "warmeubertrager", "echangeur", "refroidisseur d huile", "aerorefrigerant"]],
 ];
 const MACHINES: [MachineKind, Words][] = [
   ["pumpset", ["homogen", "compressor", "compresseur", "kompressor", "ventilat", "geblase", "blower", "pump station", "pumpwerk", "booster", "surpress"]],
@@ -110,7 +112,7 @@ const at = (text: string, w: string) => (w.endsWith("$") || (w.length < 5 && !w.
  *  pompe". So the first run of part words decides, in it the last word (German, English) or the first one (French). */
 export function partOf(text: string): PartType | null {
   const t = split(text), all = PARTS.flatMap(([is, words]) => words.map((word) => ({ is, word, at: at(t, word) }))).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.word.length - a.word.length);
-  if (!all.length || /\b(roulement|palier|joint|garniture|courroie|moteur|pompe|verin|vanne|filtre|reducteur|accouplement|arbre|electrovanne|distributeur|ventilateur|soufflante|frein|chaine|prehenseur|pince de|thermoplongeur|resistance|flexible hydraul|flexible pneumat|tuyau)/.test(t)) return all[0]?.is ?? null;
+  if (!all.length || /\b(roulement|palier|joint|garniture|courroie|moteur|pompe|verin|vanne|filtre|reducteur|accouplement|arbre|electrovanne|distributeur|ventilateur|soufflante|frein|chaine|prehenseur|pince de|thermoplongeur|resistance|flexible hydraul|flexible pneumat|tuyau|guidage|rail de|patin|echangeur|refroidisseur|aerorefrigerant)/.test(t)) return all[0]?.is ?? null;
   let last = all[0];
   for (const x of all) if (x.at <= last.at + last.word.length + 1 && x.at >= last.at) last = x.at > last.at ? x : last;           // the next word, or the next part of the same German word
   return last.is;
@@ -135,7 +137,7 @@ const USUAL: Record<MachineKind, PartType[]> = {
   press: ["motor", "coupling", "gearbox", "bearing", "cylinder"], mill: ["motor", "belt", "bearing", "screw", "filter"], carousel: ["motor", "gearbox", "bearing", "seal"], conveyor: ["motor", "gearbox", "belt", "bearing"],
   tank: ["pump", "valve", "filter"], pumpset: ["motor", "coupling", "bearing", "seal", "pump"], robot: ["motor", "gearbox", "cylinder", "valve"], packer: ["motor", "belt", "cylinder", "valve"],
 };
-const ORDER: PartType[] = ["motor", "brake", "coupling", "belt", "chain", "gearbox", "shaft", "bearing", "seal", "pump", "fan", "cylinder", "hose", "valve", "filter", "screw", "gripper", "heater"];      // along the drive, then what stands beside it
+const ORDER: PartType[] = ["motor", "brake", "coupling", "belt", "chain", "gearbox", "shaft", "bearing", "seal", "pump", "fan", "cylinder", "hose", "valve", "filter", "cooler", "screw", "guide", "gripper", "heater"];      // along the drive, then what stands beside it
 export const KINDS = Object.keys(USUAL) as MachineKind[];
 const title = (s: string) => { const t = s.replace(/[_-]+/g, " ").replace(/([a-zà-ÿ])(\d)/gi, "$1 $2").trim(); return t.charAt(0).toUpperCase() + (t === t.toUpperCase() && t.length > 3 ? t.slice(1).toLowerCase() : t.slice(1)); };
 const safe = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 24) || "X";
@@ -196,7 +198,7 @@ export function retool(s: DraftStation, machine: MachineKind): DraftStation {
 /** What no tag list can say. Defaults are assumptions and are marked as such in the pack (`illustrative`). */
 export interface Facts { name: string; sector: string; product: string; currency: string; marginPerUnit: number; labourPerHour: number; cycleSec: number; shifts: 1 | 2 | 3; people: number; leadHours: number }
 export const FACTS: Facts = { name: "My plant", sector: "Manufacturing", product: "unit", currency: "EUR", marginPerUnit: 40, labourPerHour: 50, cycleSec: 30, shifts: 3, people: 1, leadHours: 20 };
-const PRICE: Record<PartType, number> = { motor: 1400, coupling: 160, gearbox: 3200, belt: 45, shaft: 900, bearing: 220, pump: 1100, seal: 150, cylinder: 380, valve: 210, filter: 40, screw: 2600, fan: 680, chain: 240, brake: 420, gripper: 640, heater: 260, hose: 70 }, CHEAP: PartType[] = ["belt", "filter", "seal", "valve", "hose"];
+const PRICE: Record<PartType, number> = { motor: 1400, coupling: 160, gearbox: 3200, belt: 45, shaft: 900, bearing: 220, pump: 1100, seal: 150, cylinder: 380, valve: 210, filter: 40, screw: 2600, fan: 680, chain: 240, brake: 420, gripper: 640, heater: 260, hose: 70, guide: 540, cooler: 610 }, CHEAP: PartType[] = ["belt", "filter", "seal", "valve", "hose"];
 const SHIFTS = [["Morning", "06:00", "14:00"], ["Afternoon", "14:00", "22:00"], ["Night", "22:00", "06:00"]];
 
 export function toPack(d: Draft, f: Facts, source: string): PlantPack {

@@ -64,7 +64,7 @@
               "type": "object", "additionalProperties": false, "required": ["id", "type"],
               "properties": {
                 "id": { "$ref": "#/$defs/id" },
-                "type": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw", "fan", "chain", "brake", "gripper", "heater", "hose"] },
+                "type": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw", "fan", "chain", "brake", "gripper", "heater", "hose", "guide", "cooler"] },
                 "name": { "type": "string" },
                 "asset": { "type": "string", "minLength": 1 },
                 "kW": { "type": "number", "exclusiveMinimum": 0 },
@@ -109,7 +109,7 @@
       "type": "array", "description": "a spare fits every component of its type, unless `fits` names one",
       "items": { "type": "object", "additionalProperties": false, "required": ["part", "stock", "price", "leadHours"],
         "properties": {
-          "part": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw", "fan", "chain", "brake", "gripper", "heater", "hose"] },
+          "part": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw", "fan", "chain", "brake", "gripper", "heater", "hose", "guide", "cooler"] },
           "stock": { "type": "integer", "minimum": 0 }, "price": { "type": "number", "minimum": 0 },
           "leadHours": { "type": "number", "minimum": 0 }, "expressHours": { "type": "number", "minimum": 0 }, "expressFee": { "type": "number", "minimum": 0 },
           "size": { "type": "string", "minLength": 1, "description": "for people: 6310, 15 kW, 80x250" },

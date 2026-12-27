@@ -335,7 +335,54 @@ function hose(spec: DriveSpec): Model {
   ] };
 }
 
-const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw, fan, chain, brake, gripper, heater, hose };
+/** Profiled rail with a ball carriage, size 55 of ISO 12090-1 (rail 53 mm wide). One leg of the carriage is cut open in two steps:
+ *  first the balls on their way back, then the balls that carry, in the grooves of the rail. */
+function guide(): Model {
+  const len = 0.66, yr = -0.13, xc = 0.2, stroke = 0.26, deg = Math.PI / 180, low: P.P2 = [0.0275, 0.0265], high: P.P2 = [0.0275, 0.0445], back = 0.0425, other = (pts: P.P2[]): P.P2[] => pts.map(([u, y]): P.P2 => [-u, y]), groove = (c: P.P2, r: number, a: number, b: number) => P.arc(c[0], c[1], r, a * deg, b * deg, 5);
+  const side: P.P2[] = [[0.0245, 0], [0.0265, 0.002], [0.0265, 0.011], [0.0175, 0.0195], [0.0175, 0.0245], ...groove(low, 0.005, 165, 105), [0.0265, 0.0325], [0.0265, 0.0385], ...groove(high, 0.005, 255, 195), [0.0205, 0.0465]];       // from the foot of the rail up: waist, groove, head, groove
+  const inner: P.P2[] = [[0.0305, 0.008], ...groove(low, 0.0052, -55, 35), [0.0298, 0.0325], [0.0298, 0.0385], ...groove(high, 0.0052, -35, 55), [0.026, 0.0515]], outer: P.P2[] = [[0.053, 0.008], [0.056, 0.011], [0.056, 0.0705], [0.0525, 0.074]], half = (y: number) => P.arc(-back, y, 0.0056, H, -H, 8);
+  const front: P.P2[][] = [[...other(outer).reverse(), ...other(inner)], [[-0.0525, 0.074], [-0.056, 0.0705], [-0.056, 0.0585], [-back, 0.0585], ...half(high[1]), ...half(low[1]), [-back, 0.008], ...other(inner)], [[-0.0525, 0.074], [-0.056, 0.0705], [-0.056, 0.0585], [-0.026, 0.0585], [-0.026, 0.0515]]];       // whole, cut to the middle of the return bores, cut away
+  const block = (x0: number, x1: number, cut: number, bevel = 0, bores = true) => P.push([...outer, ...front[cut], ...[...inner].reverse()], x0, x1, bevel, bores ? [low, high].flatMap(([, y]) => [P.circle(0.0056, 18, back, y), ...cut ? [] : [P.circle(0.0056, 18, -back, y)]]) : []);
+  const balls = [1, -1].flatMap((z) => [low, high].flatMap(([u, y]) => { const one = z > 0 ? new THREE.SphereGeometry(0.0048, 12, 8) : new THREE.SphereGeometry(0.0048, 8, 6), L = 0.116, h = (back - u) / 2, round = Math.PI * h, all = 2 * (L + round), n = 27; return Array.from({ length: n }, (_, i) => {
+    const s = (i / n) * all, turn = s < L ? 0 : s < L + round ? (s - L) / h : s < 2 * L + round ? Math.PI : Math.PI + (s - 2 * L - round) / h, x = s < L ? s - L / 2 : s < L + round ? L / 2 + h * Math.sin(turn) : s < 2 * L + round ? L / 2 - (s - L - round) : -L / 2 + h * Math.sin(turn), w = u + h * (1 - Math.cos(turn));
+    return z > 0 && w > 0.036 && x > -0.024 && x < 0.032 ? [] : [one.clone().translate(x, y, z * w)];                    // where the leg is cut away nothing would hold them
+  }).flat(); }));
+  const pieces: ModelPiece[] = [
+    { id: "bed", name: "Machine bed", mat: "paintBlue", g: P.join(P.push([[-0.105, -AXIS], [0.105, -AXIS], [0.105, -AXIS + 0.016], [0.066, -AXIS + 0.032], [0.066, yr - 0.032], [0.084, yr - 0.018], [0.084, yr], [0.046, yr], [0.046, yr + 0.009], [0.028, yr + 0.009], [0.028, yr], [-0.084, yr], [-0.084, yr - 0.018], [-0.066, yr - 0.032], [-0.066, -AXIS + 0.032], [-0.105, -AXIS + 0.016]], 0.03, 0.63, 0.003), ...[0.09, 0.33, 0.57].flatMap((x) => [-1, 1].map((s) => at(P.screws(0, 1, 0.0062), x, -AXIS + 0.02, s * 0.092, s * 0.4, 0, H)))), away: [0, 0, 0] },
+    { id: "rail", name: "Profiled rail, 53 mm wide", mat: "brushedAlu", g: P.push([...side, ...other(side).reverse()], 0.02, 0.64, 0.0008), pos: [0, yr, 0], away: [0, 0, 0] },
+    { id: "plugs", name: "Plugs over the rail screws", mat: "plasticBlack", g: P.join(...[0, 1, 2, 3, 4, 5, 6].map((i) => at(ring(0, 0.0014, 0, 0.0088, 0.0005, { seg: 24 }), 0.066 + i * 0.088, 0.0467, 0, 0, 0, H))), pos: [0, yr, 0], away: [0, 0.055, 0] },
+    { id: "balls", name: "Four rows of balls", mat: "chrome", g: P.join(...balls), pos: [xc, yr, 0], away: [0, 0.1, 0], slide: stroke },
+    { id: "carriage", name: "Carriage", mat: "sheetGrey", g: P.join(block(-0.066, -0.046, 0), block(-0.046, -0.022, 1), block(-0.022, 0.03, 2), block(0.03, 0.054, 1), block(0.054, 0.066, 0)), pos: [xc, yr, 0], away: [0, 0.19, 0], slide: stroke, housing: true },
+    { id: "holes", name: "Threads for the slide", mat: "plasticBlack", g: P.join(...[-1, 1].flatMap((a) => [-1, 1].map((b) => at(ring(0, 0.0009, 0, 0.0065, 0.0002, { seg: 20 }), a * 0.045, 0.0742, b * 0.037, 0, 0, H)))), pos: [xc, yr, 0], away: [0, 0.19, 0], slide: stroke },
+    { id: "capA", name: "End cap, left", mat: "robotOrange", g: block(-0.084, -0.066, 0, 0.002, false), pos: [xc, yr, 0], away: [-0.06, 0.19, 0], slide: stroke }, { id: "capB", name: "End cap, right", mat: "robotOrange", g: block(0.066, 0.084, 0, 0.002, false), pos: [xc, yr, 0], away: [0.06, 0.19, 0], slide: stroke },
+    { id: "wipers", name: "Wipers", mat: "rubber", g: P.join(block(-0.0885, -0.084, 0, 0.0008, false), block(0.084, 0.0885, 0, 0.0008, false)), pos: [xc, yr, 0], away: [0, 0.12, 0.13], slide: stroke },
+    { id: "nipple", name: "Grease nipple", mat: "brass", g: at(P.join(P.push(P.circle(0.0062, 6), 0, 0.006, 0.0006), ring(0.006, 0.0115, 0, 0.0034, 0.0005, { seg: 14 }), at(P.crease(new THREE.SphereGeometry(0.0044, 14, 10), 60), 0.0135)), 0.0885, 0.0615, 0), pos: [xc, yr, 0], away: [0.1, 0.19, 0], slide: stroke },
+  ];
+  return { len, out: [0, 0], ratio: 1, focus: [0.33, -0.12, 0], span: 0.7, pieces };
+}
+
+/** Oil cooler for air: flat tubes from one header to the other, folded fins between them. The right header is cut open. */
+function cooler(): Model {
+  const len = 0.5, xl = 0.05, xr = 0.45, y0 = -0.19, step = 0.0335, n = 10, foot = -0.215, L = 0.35, flat = (r: number, d: number): P.P2[] => [...P.arc(d - r, 0, r, -H, H, 5), ...P.arc(r - d, 0, r, H, 3 * H, 5)];
+  const folds = 86, x0 = 0.083, dx = (0.417 - x0) / folds, tall = (step - 0.0064) / 2, zig = Array.from({ length: folds + 1 }, (_, i): P.P2 => [-x0 - i * dx, i % 2 ? tall : -tall]);
+  const fin = at(P.push([...zig.map(([u, y]): P.P2 => [u, y - 0.002]), ...[...zig].reverse().map(([u, y]): P.P2 => [u, y + 0.002])], -0.026, 0.026, 0), 0, 0, 0, 0, H);       // one folded strip; its folds reach into the tubes, as if soldered
+  const tank = (a: number, b: number, o = {}) => P.turn([[a, 0.0272], [a, 0.0315], [b, 0.0315], [b, 0.0272]], { seg: 48, ...o }), lidded = (bottom: boolean): THREE.BufferGeometry => (bottom ? P.turn([[0, 0], [0, 0.0265], [0.005, 0.0315], [0.09, 0.0315], [0.09, 0.0272], [0.006, 0.0272], [0.006, 0]], { seg: 48 }) : P.turn([[L - 0.09, 0.0272], [L - 0.09, 0.0315], [L - 0.005, 0.0315], [L, 0.0265], [L, 0], [L - 0.006, 0], [L - 0.006, 0.0272]], { seg: 48 }));
+  const up = (g: THREE.BufferGeometry, x: number) => at(g, x, foot, 0, 0, 0, H), port = () => P.join(ring(0.024, 0.034, 0, 0.021, 0.002, { seg: 32 }), P.push(P.circle(0.0195, 6), 0.034, 0.046, 0.0015), ring(0.046, 0.058, 0.0105, 0.0142, 0.001, { seg: 28 })), rib: P.P2[] = [[-0.0335, 0], [0.0335, 0], [0.0335, 0.019], [0.0305, 0.019], [0.0305, 0.003], [-0.0305, 0.003], [-0.0305, 0.019], [-0.0335, 0.019]];
+  return { len, out: [0, 0], ratio: 1, focus: [0.25, -0.06, 0], span: 0.62, pieces: [
+    { id: "fins", name: "Folded fins", mat: "brushedAlu", g: P.join(...Array.from({ length: n - 1 }, (_, i) => fin.clone().translate(0, y0 + (i + 0.5) * step, 0))), away: [0, 0, 0.24] },
+    { id: "tubes", name: "Ten flat tubes", mat: "sheetGrey", g: P.join(...Array.from({ length: n }, (_, i) => at(P.push(flat(0.0032, 0.028), xl + 0.015, xr - 0.022, 0), 0, y0 + i * step, 0))), away: [0, 0, 0] },
+    { id: "left", name: "Header, hot side", mat: "paintBlue", g: P.join(up(lidded(true), xl), up(tank(0.09, L - 0.09), xl), up(lidded(false), xl)), away: [-0.09, 0, 0], housing: true },
+    { id: "right", name: "Header, cool side", mat: "paintBlue", g: P.join(up(lidded(true), xr), up(tank(0.09, L - 0.09, { from: 158, sweep: 250 }), xr), up(lidded(false), xr)), away: [0.09, 0, 0], housing: true },
+    { id: "oil", name: "Oil", mat: "robotYellow", g: up(ring(0.008, L - 0.008, 0, 0.0262, 0.002, { seg: 32 }), xr), away: [0.09, 0, 0], inside: true, liquid: true },
+    { id: "inlet", name: "Oil inlet", mat: "steel", g: at(port(), xl, -0.15, 0, 0, Math.PI), away: [-0.16, 0, 0] },
+    { id: "outlet", name: "Oil outlet", mat: "steel", g: at(port(), xr, 0.07, 0), away: [0.16, 0, 0] },
+    { id: "frame", name: "Side channels", mat: "graphite", g: P.join(at(P.push(rib, x0, 0.417, 0.0005), 0, y0 + (n - 1) * step + 0.0035, 0), at(P.push(rib.map(([u, y]): P.P2 => [u, -y]), x0, 0.417, 0.0005), 0, y0 - 0.0035, 0)), away: [0, 0, -0.14] },
+    { id: "vents", name: "Vent screws", mat: "brass", g: P.join(...[xl, xr].map((x) => up(at(P.screws(0, 1, 0.0085), L), x))), away: [0, 0.07, 0] },
+    { id: "feet", name: "Feet", mat: "castIron", g: P.join(...[xl, xr].flatMap((x) => [at(P.turn([[0, 0], [0, 0.028], [0.009, 0.028], [0.016, 0.0215], [AXIS + foot + 0.004, 0.0205], [AXIS + foot + 0.004, 0]], { seg: 32 }), x, -AXIS, 0, 0, 0, H), at(box(0.062, 0.01, 0.17, 0.003), x, -AXIS + 0.005, 0), ...[-0.066, 0.066].map((z) => at(P.screws(0, 1, 0.0065), x, -AXIS + 0.01, z, 0, 0, H))])), away: [0, 0, 0] },
+  ] };
+}
+
+const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw, fan, chain, brake, gripper, heater, hose, guide, cooler };
 const known = new Map<string, Model>();
 /** The model of a component; the same specification is built once. */
 const keyOf = (s: DriveSpec) => JSON.stringify([s.type, s.kW, s.ratio, s.teeth, s.bearing, s.vanes, s.bore]);
@@ -354,4 +401,4 @@ export function reachOf(m: Model): [number, number] {
 /** Takes a size that nobody shows any more out of the memory. */
 export function drop(s: DriveSpec) { for (const [k, m] of known) if (k === keyOf(s)) { known.delete(k); return m; } return null; }
 /** Components that sit beside the drive line instead of on it. */
-export const BESIDE: PartType[] = ["cylinder", "valve", "filter", "screw", "gripper", "heater", "hose"];
+export const BESIDE: PartType[] = ["cylinder", "valve", "filter", "screw", "gripper", "heater", "hose", "guide", "cooler"];

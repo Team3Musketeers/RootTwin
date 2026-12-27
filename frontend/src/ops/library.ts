@@ -10,7 +10,7 @@ export type Measure = "vibration" | "temperature" | "current" | "cycle" | "press
 export type Skill = "mechanical" | "electrical";
 export type Tool = "pen" | "camera" | "meter" | "watch" | "oil" | "look";
 export type PartType = "motor" | "coupling" | "gearbox" | "belt" | "shaft" | "bearing" | "pump" | "seal" | "cylinder" | "valve" | "filter" | "screw"
-  | "fan" | "chain" | "brake" | "gripper" | "heater" | "hose";
+  | "fan" | "chain" | "brake" | "gripper" | "heater" | "hose" | "guide" | "cooler";
 
 export interface Mode {
   code: string;
@@ -151,6 +151,14 @@ export const LIBRARY: Record<PartType, Component> = {
     { code: "HSE-CHAFE", name: "Chafed hose", cause: "It rubs on an edge until the cover and the wire below are through.", share: 1, hours: [22, 36], stress: 1,
       gain: { pressure: -0.32, cycle: 0.12, flow: 0.18 }, notice: 0.45, sense: "a wet film under the machine", minutes: 35, skill: "mechanical", tool: "look", finding: "bare wire or a blister on the hose",
       steps: ["Lower the load, empty the accumulator, check for zero pressure", "Undo both ends and plug the ports", "Fit the new hose without a twist", "Clamp it clear of the edge", "Fill, vent, and look for leaks with a card, never with the hand"] }] },
+  guide: { type: "guide", name: "Linear guide", does: "Carries a slide on an exact straight line.", rate: 1.5, modes: [
+    { code: "GDE-DRY", name: "Dry carriage", cause: "The grease line is blocked, dirt gets in and the balls wear the rail.", share: 1, hours: [30, 46], stress: 2,
+      gain: { vibration: 1.1, current: 0.35, temperature: 0.15, cycle: 0.05 }, notice: 0.65, sense: "a scraping along the travel", scrap: 0.08, minutes: 80, skill: "mechanical", tool: "look", finding: "dull stripes and rust on the rail",
+      steps: ["Support the slide", "Take the wiper and the end cap off", "Swap the carriage, and the rail if it is marked", "Tighten along the reference edge", "Open the grease line and pump until it shows", "Measure play and travel"] }] },
+  cooler: { type: "cooler", name: "Oil cooler", does: "Takes the heat out of oil or water.", rate: 2, modes: [
+    { code: "CLR-FOUL", name: "Fouled cooler", cause: "Dust between the fins or sludge in the tubes keeps the heat in.", share: 1, hours: [20, 34], stress: 1,
+      gain: { temperature: 0.45, pressure: 0.35, flow: -0.25 }, notice: 0.55, sense: "oil too hot to touch", minutes: 45, skill: "mechanical", tool: "camera", finding: "inlet and outlet with nearly the same colour",
+      steps: ["Close the valves and let it cool", "Blow the fins out against the air flow", "Swap or flush the core", "Check the seals", "Fill, vent, compare inlet and outlet"] }] },
 };
 export const MODES: Record<string, Mode & { type: PartType }> = Object.fromEntries(Object.values(LIBRARY).flatMap((c) => c.modes.map((m) => [m.code, { ...m, type: c.type }])));
 

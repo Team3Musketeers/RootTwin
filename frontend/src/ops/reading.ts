@@ -36,6 +36,8 @@ const SHOWS: Record<string, { places: string[]; unit: string; good: number[]; ba
   "HTR-OPEN": { places: ["Phase 1", "Phase 2", "Phase 3"], unit: "% of normal", good: [100, 99, 101], bad: [4, 97, 98], digits: 0 },
   "HTR-LOOSE": { places: ["Terminal 1", "Terminal 2", "Terminal 3"], unit: "°C", good: [47, 46, 47], bad: [134, 58, 49], digits: 1 },
   "HSE-CHAFE": { places: ["Bare wire on the hose"], unit: "mm", good: [0], bad: [55], digits: 0 },
+  "GDE-DRY": { places: ["Marked length of the rail"], unit: "mm", good: [0], bad: [260], digits: 0 },
+  "CLR-FOUL": { places: ["Oil inlet", "Oil outlet", "Air behind the fins"], unit: "°C", good: [62, 48, 41], bad: [79, 75, 31], digits: 1 },
   "BRK-WEAR": { places: ["Stop 1", "Stop 2", "Stop 3"], unit: "s", good: [0.6, 0.6, 0.6], bad: [1.4, 1.5, 1.5], digits: 2 },
   "BRK-DRAG": { places: ["Voltage at the magnet"], unit: "% of normal", good: [100], bad: [54], digits: 0 },
 };

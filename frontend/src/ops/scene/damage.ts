@@ -31,6 +31,7 @@ export const SPOT: Record<string, Spot> = {
   "HSE-CHAFE": { at: [0.4, -0.07, 0], span: 0.5, look: "whole", dir: [0.55, 0.4, 1], close: { at: [0.44, -0.06, 0.01], span: 0.24, dir: [0.75, 0.32, 1] } },
   "GRP-PAD": { at: [0.2, 0.1, 0], span: 0.42, look: "apart", dir: [0.7, 0.42, 1], close: { at: [0.13, 0.18, 0], span: 0.2, dir: [1, 0.32, 0.85] } }, "GRP-DUST": { at: [0.22, 0.0, 0], span: 0.42, look: "whole", dir: [0.25, 0.42, 1], close: { at: [0.22, 0.01, 0], span: 0.34, dir: [0.2, 0.5, 1] } },
   "HTR-OPEN": { at: [0.35, -0.03, 0], span: 0.5, look: "whole", dir: [0.25, 0.55, 1], close: { at: [0.36, -0.02, 0.03], span: 0.27, dir: [0.15, 0.6, 1] } }, "HTR-LOOSE": { at: [0.1, -0.04, 0], span: 0.42, look: "xray", dir: [-1, 0.4, 0.8], close: { at: [0.075, -0.03, 0.02], span: 0.24, dir: [-1, 0.35, 0.6] } },
+  "GDE-DRY": { at: [0.33, -0.09, 0], span: 0.56, look: "whole", dir: [0.25, 0.5, 1], close: { at: [0.36, -0.09, 0.02], span: 0.34, dir: [0.3, 0.55, 1] } }, "CLR-FOUL": { at: [0.25, -0.05, 0], span: 0.5, look: "whole", dir: [0.22, 0.25, 1] },
   "BRK-WEAR": { at: [0.12, 0.16, 0], span: 0.5, look: "apart", dir: [0.7, 0.4, 1], close: { at: [0.13, 0.19, 0.01], span: 0.4, dir: [0.75, 0.42, 1] } }, "BRK-DRAG": { at: [0.14, 0.01, 0], span: 0.5, look: "whole", dir: [1, 0.4, 0.95] },
 };
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1);
@@ -110,7 +111,7 @@ export function heatTint(d: number) {
   return heat.copy(HEAT[HEAT.length - 1][1]);
 }
 const rgb = (hex: string) => new THREE.Color(hex);
-const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008"), DUST = rgb("#6b6250"), GLOW = rgb("#d8330a"), RUST = rgb("#7d3412"), LIME = rgb("#8d7f66");
+const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008"), DUST = rgb("#6b6250"), GLOW = rgb("#d8330a"), RUST = rgb("#7d3412"), LIME = rgb("#8d7f66"), HOT = rgb("#c2411c");
 /** Puts a piece back where it was, in its full size, when the damage goes. */
 const back = (p: RigPiece | undefined) => { const home = p?.home.clone(); return { dispose: () => { if (p && home) { p.home.copy(home); p.mesh.scale.set(1, 1, 1); } } }; };
 
@@ -215,6 +216,17 @@ export function damageFor(mode: string, rig: PartRig): Damage {
       return done((d) => { burnt.set(d); for (const id of ["loopA", "loopB", "loopC"]) rig.tint(id, LIME, d * 0.62); });
     }
     case "HTR-LOOSE": { const hot = new THREE.Color(), lean = new THREE.Euler(); rig.bend.set("loose", lean); return done((d, t) => { const e = clamp((d - 0.35) / 0.55); hot.copy(heatTint(d)).lerp(EMBER, e); rig.tint("loose", hot, clamp(d * 1.2) * 0.9, e * (0.75 + 0.3 * Math.sin(t * 8))); lean.z = 0.05 * d; rig.tint("ceramic", SOOT, d * 0.45); rig.tint("bridges", heatTint(d * 0.6), d * 0.5); }); }
+    case "GDE-DRY": {
+      // two stripes where the balls run, along the upper groove of the rail and the lower one, as far as the carriage travels
+      const marks = keep(new Pits(rig.get("rail"), Array.from({ length: 48 }, (_, i) => { const k = i % 2, f = Math.floor(i / 2) / 23; return { p: [0.12 + f * 0.43 + (r.next() - 0.5) * 0.01, k ? 0.0442 : 0.0285, k ? 0.0228 : 0.0225], size: 0.0092 + r.next() * 0.0032, at: 0.03 + Math.abs(f - (k ? 0.42 : 0.6)) * 0.75 + r.next() * 0.2 }; }), 420));
+      const dust = keep(new Bits(rig, "", Array.from({ length: 130 }, (_, i) => ({ p: [0.1 + r.next() * 0.46, -0.1285, 0.032 + r.next() * r.next() * 0.045] as [number, number, number], n: [0, 1, 0.1] as [number, number, number], size: 0.002 + r.next() * 0.0045, at: 0.08 + i * 0.0055 })), new THREE.MeshStandardMaterial({ color: "#7a3416", roughness: 1 })));
+      return done((d, t) => { marks.set(d); dust.set(d); rig.tint("rail", RUST, d * 0.42); rig.tint("balls", RUST, d * 0.75); rig.hesitate = d * (0.35 + 0.35 * Math.sin(t * 6)); });
+    }
+    case "CLR-FOUL": {
+      // the dust settles first in the middle and low down, where most of the air goes through
+      const clogged = keep(new Pits(rig.get("fins"), Array.from({ length: 48 }, (_, i) => { const f = i / 47, a = i * 2.4, q = Math.sqrt(f); return { p: [0.25 + 0.165 * q * Math.cos(a), -0.075 + 0.135 * q * Math.sin(a) + 0.02 * f, 0.026], size: 0.024 + r.next() * 0.016, at: 0.02 + f * 0.62 }; }), 150));
+      return done((d) => { clogged.set(d); rig.tint("fins", DIRT, d * 0.72); rig.tint("tubes", DIRT, d * 0.5); for (const id of ["left", "inlet"]) rig.tint(id, HOT, clamp(d * 2.2) * 0.86); for (const id of ["right", "outlet"]) rig.tint(id, HOT, d * d * 0.82); });       // in the end the cool side is nearly as hot as the hot one
+    }
     case "BRK-WEAR": {
       const sides = [["padA", 1], ["backA", 1], ["padB", -1], ["backB", -1]] as const, home = sides.map(([id]) => { const p = rig.get(id); keep(back(p)); return p?.home.x ?? 0; });
       // grooves that follow the turn, in the face of the disc that one sees, and cracks in the pad that ran on it

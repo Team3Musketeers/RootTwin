@@ -295,12 +295,15 @@ station with stack light per section, and cable ducts.
 has 181 separate meshes, so it explodes piece by piece. The twin's diagnosable internals stay inside it via `keep`
 (spindle bearing, spindle motor, cutter), so Locate still explodes and turns the exact faulty bearing red.
 
-**CAD press (25/12)**: the press is no longer a downloaded mesh. It is a CAD design made for this project with Claude's
-"3D Builds": HP 400, 400 kN, four tie rods, 5 m high, with the 30 kW motor, coupling, 14 / 28 / 36 helical gearbox and pump
-on the crown. 114 bodies are grouped into the 28 parts of the twin, so the gears, shafts and tapered bearings that fail are
-the real ones: they turn, explode, X-ray and go red one by one. `scripts/cad_to_glb.mjs` turned the STL export into
-`public/models/press.glb` (106 k triangles, 1 MB). It is a concept model for a demo: its strength figures are estimates,
-and nobody should build it without a check by a qualified engineer.
+**CAD press (25/12, guards and locks 27/12)**: the press is no longer a downloaded mesh. It is a CAD design made for this
+project with Claude's "3D Builds": HP 400, 400 kN, four tie rods, 5 m high, with the 30 kW motor, coupling, 14 / 28 / 36
+helical gearbox and pump on the crown. 122 bodies are grouped into the 28 parts of the twin, so the gears, shafts and tapered
+bearings that fail are the real ones: they turn, explode, X-ray and go red one by one. `scripts/cad_to_glb.mjs` turned the STL
+export into `public/models/press.glb` (119 k triangles, 1.1 MB).
+What a review of its hazards led to: start buttons 366 mm apart, the light curtain further out with a fixed sill under it, narrower
+guards, locks on the rear doors, a bolt that is meant to hold the ram when the oil does not, load-holding and relief valves, ladder,
+railing and gate for the deck, more emergency stops, a main switch that can be locked. It is a concept model for a demo: its strength
+figures are estimates, the control behind the guards is not part of it, and nobody should build it without a check by a qualified engineer.
 
 **PLC cabinets and guarding (28/11, redone 25/12)**: the cabinet bank is built in code (doors, plinth, handles, vents, roof
 fans, HMI). The PLC rack, I/O cards, 24 V supply, inverters and fans sit inside, so their faults light up in X-ray. The

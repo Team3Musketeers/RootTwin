@@ -86,10 +86,11 @@ export class Session {
   /** Agents may only do what their record has earned. */
   private allow(x: Wish) {
     const level = this.agents!.ledger.level(this.agents!.settings.ceiling), w = this.world, st = this.plant.stations[x.station];
-    if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) w.cancel(j); }
+    if (x.do === "cause") w.recause(x.comp, x.mode);
+    else if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) w.cancel(j); }
     else if (x.do === "buy" && level >= 2) {
       const part = this.plant.comps[x.comp].spare;
-      if (w.partAt(part) === Infinity) { w.buy(part, x.express); this.agents!.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${part} without asking: the record allows it.` }); }
+      if (w.partFor(x.comp) === Infinity) { w.buy(part, x.express); this.agents!.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${part} without asking: the record allows it.` }); }
     } else if (x.do === "slow" && level >= 3 && w.speed[x.station] > x.speed) {
       w.setSpeed(x.station, x.speed); this.agents!.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Slowed the ${low(st.name)} to ${Math.round(x.speed * 100)} % without asking: it can be undone.` });
     }
@@ -100,7 +101,7 @@ export class Session {
   /** Yes to a plan: buy, book the person and the time, set the speed. */
   approve(c: Case, x: Option, who = "The lead") {
     const w = this.world, f = c.forecast!, part = this.plant.comps[f.comp].spare;
-    if ((x.buy === "normal" || x.buy === "express") && w.partAt(part) > x.eta + 30) w.buy(part, x.buy === "express");
+    if ((x.buy === "normal" || x.buy === "express") && w.partFor(f.comp) > x.eta + 30) w.buy(part, x.buy === "express");
     w.schedule(f.comp, f.mode, Math.max(this.t, x.start), x.who?.id ?? null);
     w.setSpeed(c.station, x.speed); w.setBackup(c.station, x.backup);
     if (x.speed < 1) this.slowed.set(c.station, c); else this.slowed.delete(c.station);

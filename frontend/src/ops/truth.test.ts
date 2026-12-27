@@ -51,6 +51,8 @@ describe("failures nobody told the agents about", () => {
   }, 30_000);
   it.each([5, 20])("nobody is asked the same thing all day, when people look in every %i minutes", (every) => {
     const sc = SCENARIOS.find((x) => x.id === "stranger")!, g = careful(new Game(plants.find((p) => p.pack.id === sc.plant)!, sc), every);
-    expect(g.session.checks).toBeLessThan(20); expect(g.session.world.failures).toBe(0); expect(g.agents.ledger.right).toBe(2); expect(g.agents.ledger.own.length).toBe(1);
+    expect(g.session.checks).toBeLessThan(20); expect(g.session.world.failures).toBe(0); expect(g.agents.ledger.rows.length).toBe(2); expect(g.session.world.wasted).toBe(0); expect(g.agents.ledger.own.length).toBe(1);
+    // the right part with another cause than expected is not counted as a call that was right
+    for (const r of g.agents.ledger.rows) expect(r.right).toBe(!r.name.includes(", not "));
   }, 30_000);
 });

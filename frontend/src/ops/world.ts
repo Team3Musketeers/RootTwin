@@ -126,6 +126,8 @@ export class World {
     const all = [...Array(Math.max(0, this.stock[part] ?? 0)).fill(this.t), ...this.deliveries.filter((d) => d.part === part).map((d) => d.at).sort((a, b) => a - b)];
     return all[wanted] ?? Infinity;
   }
+  /** When the spare for this component can be in the hand. Its own planned work order, which waits for that very spare, does not stand in its way. */
+  partFor(comp: number) { return this.partAt(this.plant.comps[comp].spare, this.jobs.find((j) => j.comp === comp && j.state === "planned")); }
   schedule(comp: number, mode: string, at: number, who: string | null): Job {
     const old = this.jobs.find((j) => j.comp === comp && j.state === "planned");
     if (old) old.state = "cancelled";
@@ -134,6 +136,8 @@ export class World {
     this.note("job", `Work order ${j.id}: ${this.plant.comps[comp].name}, ${this.cal.label(at)}`, comp);
     return j;
   }
+  /** A planned work order gets another cause: other steps, another length. */
+  recause(comp: number, mode: string) { const j = this.jobs.find((x) => x.comp === comp && x.state === "planned" && x.kind === "planned"); if (j) { j.mode = mode; j.minutes = MODES[mode].minutes; } return j; }
   cancel(j: Job) { if (j.state === "planned") { j.state = "cancelled"; this.note("job", `Work order ${j.id} cancelled`, j.comp); } }
   /** People with the skill and the authorisation who are free at `t`: on duty first. */
   people(skill: string, t = this.t): { p: Person; duty: boolean }[] {

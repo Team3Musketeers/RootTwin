@@ -129,6 +129,30 @@ describe("Learner", () => {
   });
 });
 
+describe("a plan that was approved", () => {
+  it("holds its own spare: planning again does not see it as taken", () => {
+    const s = new Session(line, { id: "x", title: "", story: "", lesson: "", plant: "", hours: 48, seed: 4, happenings: [] }), w = s.world, c = s.comp("PRS.bearing");
+    w.buy("bearing", true); const eta = w.deliveries[0].at; expect(w.partFor(c)).toBe(eta);
+    w.schedule(c, "BRG-SPALL", eta + 60, "amal"); expect(w.partFor(c)).toBe(eta); expect(w.partAt("bearing")).toBe(Infinity);                     // for its own job it is there, for anybody else it is taken
+    expect(s.observe().partFor(c)).toBe(eta);
+  });
+});
+describe("questions", () => {
+  it("two parts that fail at one station at the same time: the one a person has found stays the cause", () => {
+    const s = new Session(line, { id: "x", title: "", story: "", lesson: "", plant: "", hours: 60, seed: 53, happenings: [{ at: 330, do: "wear", comp: "PRS.gearbox", mode: "GBX-OIL", hours: 22 }, { at: 520, do: "wear", comp: "PRS.cylinder", mode: "CYL-LEAK", hours: 25 }] });
+    const gear = s.comp("PRS.gearbox"); let pair = diagnose(s.observe(), 1, []);
+    while (s.t < 1700 && pair[0].kind !== "unknown") { s.run(s.t + 10); pair = diagnose(s.observe(), 1, []); }                              // from some moment on no single cause explains it
+    const known = diagnose(s.observe(), 1, [{ comp: gear, tool: MODES["GBX-OIL"].tool, positive: true, t: s.t }]);
+    expect(pair[0].kind).toBe("unknown"); expect(known[0]).toMatchObject({ kind: "part", comp: gear, mode: "GBX-OIL" }); expect(known[0].p).toBeGreaterThan(0.9);
+  });
+  it.each(PACKS.map((p) => p.id))("nobody is asked the same thing for ever: ten random stretches in %s", (id) => {
+    for (let seed = 7001; seed <= 7010; seed++) {
+      const plant = plants[id], s = new Session(plant, anything(plant, seed)), p = agents(), count = new Map<string, number>(); let last = s.tasks;
+      s.run(1e6, () => { p(s); if (s.tasks !== last) { for (const k of s.tasks) if (!last.includes(k)) count.set(`${k.caseId} ${k.comp} ${k.tool}`, (count.get(`${k.caseId} ${k.comp} ${k.tool}`) ?? 0) + 1); last = [...s.tasks]; } });
+      expect(Math.max(0, ...count.values()), `seed ${seed}: ${[...count].filter(([, n]) => n > 5).map(([k, n]) => `${k} x${n}`).join(", ")}`).toBeLessThanOrEqual(5);
+    }
+  }, 90_000);
+});
 describe("the same trouble, two crews", () => {
   it("every scenario ends better with agents than with rounds alone", () => {
     for (const sc of SCENARIOS) {

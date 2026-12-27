@@ -51,7 +51,8 @@ export interface Observation {
   readonly hall?: { readonly now: readonly number[]; readonly normal: number; readonly felt?: boolean }; readonly product?: { readonly now: readonly (string | number)[]; readonly normal: string | number };
   readonly speed: readonly number[]; readonly jobs: readonly Job[]; readonly deliveries: readonly Delivery[]; readonly supplierDelay: number; readonly rate: number;
   stock(part: string): number;
-  partAt(part: string): number;
+  /** When the spare for a component can be in the hand. */
+  partFor(comp: number): number;
   people(skill: string, t: number): { id: string; name: string; duty: boolean }[];
   /** A copy of the plant in which exactly these faults exist, and nothing else is wrong. */
   fork(beliefs: Belief[], seed: number): World;
@@ -70,7 +71,7 @@ export const door = (w: World, s: Pick<Readings, "times" | "r" | "ran" | "mean" 
   t: w.t, plant: w.plant, cal: w.cal, r: s.r, times: s.times, mean: s.mean, sd: s.sd, phi: s.phi, ran: s.ran, ...more,
   speed: w.speed, jobs: w.jobs, deliveries: w.deliveries, supplierDelay: w.supplierDelay, rate: w.rate,
   stock: (part) => w.stock[part] ?? 0,
-  partAt: (part) => w.partAt(part),
+  partFor: (comp) => w.partFor(comp),
   people: (skill, t) => w.people(skill, t).map((x) => ({ id: x.p.id, name: x.p.name, duty: x.duty })),
   fork: (beliefs, seed) => {
     const c = w.copy(seed);

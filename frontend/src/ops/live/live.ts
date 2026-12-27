@@ -51,7 +51,7 @@ export type LiveAct =
 /** A work order for the maintenance system of the company (roottwin/enterprise/outbox.py). */
 export interface WorkOrder { key: string; approvedBy: string; title: string; text: string; station: string; part: string; start: string; end: string; minutes: number; person: string; asset?: string; priority: 1 | 2 | 3; down: boolean }
 /** What the outside has to do. Nothing of it touches a machine without a person. */
-export type Out = { do: "speed"; station: string; speed: number } | { do: "order"; part: string; express: boolean; hours: number } | { do: "work"; order: WorkOrder } | { do: "hold"; job: number; station: string; part: string };
+export type Out = { do: "speed"; station: string; speed: number } | { do: "order"; part: string; express: boolean; hours: number } | { do: "work"; order: WorkOrder } | { do: "hold"; job: number; station: string; part: string } | { do: "cause"; job: number; cause: string };
 
 class Signals implements Readings {
   times: number[] = []; r: number[][]; x: number[][]; ran: number[][]; mean: number[]; sd: number[]; phi: number[]; creep: number[] = [];
@@ -171,8 +171,9 @@ export class LiveSession {
   private allow() {
     const level = this.agents.ledger.level(this.agents.settings.ceiling), w = this.world;
     for (const x of this.wishes.splice(0)) {
-      if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) { w.cancel(j); this.out.push({ do: "hold", job: j.id, station: this.plant.stations[x.station].id, part: this.plant.comps[x.comp].id }); } }
-      else if (x.do === "buy" && level >= 2 && w.partAt(this.plant.comps[x.comp].spare) === Infinity) { this.order(this.plant.comps[x.comp].spare, x.express); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${this.plant.comps[x.comp].spare} without asking: the record allows it.` }); }
+      if (x.do === "cause") { const j = w.recause(x.comp, x.mode); if (j) this.out.push({ do: "cause", job: j.id, cause: MODES[x.mode].name }); }
+      else if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) { w.cancel(j); this.out.push({ do: "hold", job: j.id, station: this.plant.stations[x.station].id, part: this.plant.comps[x.comp].id }); } }
+      else if (x.do === "buy" && level >= 2 && w.partFor(x.comp) === Infinity) { this.order(this.plant.comps[x.comp].spare, x.express); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${this.plant.comps[x.comp].spare} without asking: the record allows it.` }); }
       else if (x.do === "slow" && level >= 3 && w.speed[x.station] > x.speed) { this.setSpeed(x.station, x.speed); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Asked the controller for ${Math.round(x.speed * 100)} % at the ${low(this.plant.stations[x.station].name)}: it can be undone.` }); }
     }
   }
@@ -247,7 +248,7 @@ export class LiveSession {
   settleIn() { const { crew, spares } = this.company; if (crew) this.plant.pack.crew = crew; if (spares) shelve(this.plant, spares); }
   private approve(c: Case, x: Option, who: string) {
     const w = this.world, f = c.forecast!, m = MODES[f.mode], comp = this.plant.comps[f.comp], st = this.plant.stations[comp.station], start = Math.max(this.t, x.start), iso = (t: number) => this.feed.clock.iso(t);
-    if ((x.buy === "normal" || x.buy === "express") && w.partAt(comp.spare) > x.eta + 30) this.order(comp.spare, x.buy === "express");
+    if ((x.buy === "normal" || x.buy === "express") && w.partFor(f.comp) > x.eta + 30) this.order(comp.spare, x.buy === "express");
     const j = w.schedule(f.comp, f.mode, start, x.who?.id ?? null);
     if (x.speed < 1) { this.setSpeed(c.station, x.speed); this.slowed.set(c.station, c); }
     this.agents.approved(this.observe(), c, x, who);

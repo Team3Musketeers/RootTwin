@@ -197,7 +197,7 @@ class Outbox:
             raise ValueError("missing: " + ", ".join(missing))
         there = []
         for key in instead_of:
-            if key != order["key"] and self.hold(key, "Replaced by a newer plan"):
+            if key != order["key"] and self.hold(key, "Replaced by a newer plan: stop it there too"):
                 old = self.get(key)
                 there.append(old["ref"] + (f" (no. {old['remote']})" if old["remote"] else ""))
         if there:
@@ -213,6 +213,15 @@ class Outbox:
             return False
         self.db.execute("INSERT OR IGNORE INTO holds VALUES (?, ?)", (key, why))
         return True
+
+    def amend(self, key: str, cause: str) -> None:
+        """The same work for another reason. What is still here says so by itself, what has left is marked for a person."""
+        r = self.get(key)
+        if r["state"] in {"ready", "waiting"}:
+            r["body"]["text"] = f"The cause is {cause} by now. {r['body']['text']}"
+            self.db.execute("UPDATE orders SET body = ? WHERE key = ?", (json.dumps(r["body"], ensure_ascii=False), key))
+        elif r["state"] not in {"withdrawn", "refused"}:
+            self.db.execute("INSERT OR REPLACE INTO holds VALUES (?, ?)", (key, f"The cause is another one now, {cause}: change it there too"))
 
     def get(self, key: str) -> dict:
         return next(r for r in self.all() if r["key"] == key)

@@ -17,6 +17,7 @@ const ERRORS = Array.from({ length: 22 }, (_, i) => 0.008 * (0.6 / 0.008) ** (i 
 const MODEL_ERROR = 0.22;                                // real machines differ from the library by about this much
 const SURE = 0.93, FALSE = 0.05;                         // how often a check is right / wrong (assumption); early damage hides better
 const STRANGE = 0.07, ANYWHERE = 0.35;                   // odds of a cause that is not in the library, and how far it may move a signal (ln)
+const SECOND = 0.1;                                      // how readily a signal is put down to a second fault at the same station, once a person has found the first one (assumption)
 /** Scatter of the mean of six readings that remember each other. phi = 0: the usual one over the root, five instead of six to be careful. */
 const six = (phi: number) => { let v = 1; for (let k = 1; k < 6; k++) v += 2 * (1 - k / 6) * phi ** k; return Math.sqrt(v / 5); };
 const gauss = (x: number, s: number) => Math.exp(-0.5 * (x / s) ** 2) / s;
@@ -31,10 +32,13 @@ export function diagnose(o: Observation, station: number, tests: Test[], ledger?
   const asked = (s: Guess) => tests.reduce((k, t) => k * likely(s, t.comp, t.tool, t.positive), 1);
   for (const c of comps) for (const m of [...LIBRARY[plant.comps[c].type].modes, ...(ledger?.own ?? []).filter((x) => x.type === plant.comps[c].type)]) {
     const g = seen.map((x) => (m.gain[plant.signals[x.j].measure] ?? 0) * reach(plant, x.j, c)), open = seen.map((x) => !!(m as Partial<Own>).unseen?.includes(plant.signals[x.j].measure));
+    // Two parts of one station can fail at the same time, and then no single cause explains every signal. What a person has found
+    // stays the cause, and what it does not explain may belong to something else: that shows by itself when this part is new.
+    const found = tests.some((t) => t.positive && t.comp === c && t.tool === m.tool);
     let sum = 0, best = 0, d = 0;
     for (const D of GRID) {
       let l = 1;
-      for (let i = 0; i < seen.length; i++) { if (open[i]) { l *= anywhere(seen[i]); continue; } const e = Math.log(Math.max(0.05, 1 + g[i] * D)); l *= gauss(seen[i].y - e, Math.hypot(seen[i].s, MODEL_ERROR * e)); }
+      for (let i = 0; i < seen.length; i++) { if (open[i]) { l *= anywhere(seen[i]); continue; } const e = Math.log(Math.max(0.05, 1 + g[i] * D)); const fit = gauss(seen[i].y - e, Math.hypot(seen[i].s, MODEL_ERROR * e)); l *= found ? fit + SECOND * anywhere(seen[i]) : fit; }
       sum += l / GRID.length; if (l > best) { best = l; d = D; }
     }
     const s = { kind: "part" as const, comp: c, mode: m.code };

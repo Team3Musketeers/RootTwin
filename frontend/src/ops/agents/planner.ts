@@ -68,7 +68,7 @@ function* price(o: Observation, f: Forecast, others: Belief[], base: Omit<Option
 export const plan = (o: Observation, f: Forecast, others: Belief[], limit: number) => finish(planning(o, f, others, limit));
 export function* planning(o: Observation, f: Forecast, others: Belief[], limit: number): Bites<Option[]> {      // limit: the risk of a breakdown the plant manager accepts
   const c = o.plant.comps[f.comp], st = o.plant.stations[c.station], m = MODES[f.mode], spare = o.plant.spares[c.spare], job = m.minutes + 14, now = o.t + 15;
-  const have = o.partAt(c.spare), routes: { buy: Option["buy"]; eta: number }[] = have <= o.t ? [{ buy: "stock", eta: o.t }] : have < Infinity ? [{ buy: "ordered", eta: have }] : [];
+  const have = o.partFor(f.comp), routes: { buy: Option["buy"]; eta: number }[] = have <= o.t ? [{ buy: "stock", eta: o.t }] : have < Infinity ? [{ buy: "ordered", eta: have }] : [];
   if (have > o.t + spare.expressHours * HOUR) {
     routes.push({ buy: "express", eta: o.t + spare.expressHours * HOUR + o.supplierDelay * 30 });
     if (have === Infinity) routes.push({ buy: "normal", eta: o.t + spare.leadHours * HOUR + o.supplierDelay * HOUR });
@@ -104,7 +104,7 @@ export interface Wait { t: number; cost: number; risk: number; stop: string | nu
 /** The price of waiting: what the same swap costs if it is done at each later hour. */
 export const waiting = (o: Observation, f: Forecast, others: Belief[], hours = 30, runs = 10) => finish(pricing(o, f, others, hours, runs));
 export function* pricing(o: Observation, f: Forecast, others: Belief[], hours = 30, runs = 10): Bites<Wait[]> {
-  const healthy = new Healthy(o, others, horizon(o, f)), c = o.plant.comps[f.comp], st = o.plant.stations[c.station], have = o.partAt(c.spare), spare = o.plant.spares[c.spare], out: Wait[] = [];
+  const healthy = new Healthy(o, others, horizon(o, f)), c = o.plant.comps[f.comp], st = o.plant.stations[c.station], have = o.partFor(f.comp), spare = o.plant.spares[c.spare], out: Wait[] = [];
   const fast = o.t + spare.expressHours * HOUR + o.supplierDelay * 30, slow = o.t + spare.leadHours * HOUR + o.supplierDelay * HOUR;
   const first = Math.min(have, fast) + 20, step = 60;
   for (let t = Math.max(o.t + 15, first); t <= o.t + hours * HOUR; t += step) {

@@ -135,11 +135,14 @@ class Live:
             if self.outbox and m["do"] == "work":
                 case = m["order"]["key"].rsplit("/", 2)[0]   # plant / case: a newer plan for the same case replaces the older one
                 self.outbox.put(m["order"], [r["key"] for r in self.outbox.all() if r["key"].rsplit("/", 2)[0] == case])
-            if self.outbox and m["do"] == "hold":            # what has left the building only a person can take back
+            if self.outbox and m["do"] in ("hold", "cause"):  # what has left the building only a person can take back or change
                 for r in self.outbox.all():
                     if r["key"].split("/")[2:3] == [str(m["job"])]:
-                        self.outbox.hold(r["key"], "The agents doubt the reason for it")
-            if self.outbox and m["do"] in ("work", "hold"):
+                        if m["do"] == "hold":
+                            self.outbox.hold(r["key"], "The agents doubt the reason for it: stop it there too")
+                        else:
+                            self.outbox.amend(r["key"], m["cause"].lower())
+            if self.outbox and m["do"] in ("work", "hold", "cause"):
                 self.show(self.orders())
         elif k == "ready" and self.demo:                     # the first morning went by quickly, from now on people can follow
             asyncio.ensure_future(self.demo("Pace", self.factor))

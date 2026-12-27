@@ -166,14 +166,28 @@ def test_one_job_one_order(tmp_path, there):
     second, third = {**ORDER, "key": "roottwin-line/7/8/900"}, {**ORDER, "key": "roottwin-line/7/9/950"}
     there.plan[:] = [503]
     b.put(second, [ORDER["key"]])
-    assert b.get(ORDER["key"])["hold"] == "Replaced by a newer plan" and b.get(second["key"])["body"]["text"].startswith(f"Replaces {b.get(ORDER['key'])['ref']} (no. 4711). ")
+    assert b.get(ORDER["key"])["hold"] == "Replaced by a newer plan: stop it there too" and b.get(second["key"])["body"]["text"].startswith(f"Replaces {b.get(ORDER['key'])['ref']} (no. 4711). ")
     b.work()                                                          # they are busy: the second one is still here
     b.put(third, [ORDER["key"], second["key"]])
     assert b.get(second["key"])["state"] == "withdrawn" and b.get(second["key"])["hold"] == ""
     now[0] += 1000
     b.work()
     assert [r["state"] for r in b.all()] == ["sent", "withdrawn", "sent"] and len(there.orders) == 2
-    assert box(tmp_path, "maintainx")[0].get(ORDER["key"])["hold"] == "Replaced by a newer plan"                 # known after a restart too
+    assert box(tmp_path, "maintainx")[0].get(ORDER["key"])["hold"] == "Replaced by a newer plan: stop it there too"                 # known after a restart too
+
+
+def test_the_cause_becomes_clearer(tmp_path, there):
+    b, now, _ = box(tmp_path, "maximo")
+    there.plan[:] = [503]
+    b.put(ORDER)
+    b.work()
+    b.amend(ORDER["key"], "dragging brake")                             # it has not left yet: it leaves with the right cause
+    now[0] += 1000
+    b.work()
+    sent = [s for s in there.seen if s[0] == "POST"][-1][2]
+    assert sent["description_longdescription"].startswith("The cause is dragging brake by now. ") and b.get(ORDER["key"])["hold"] == "" and b.get(ORDER["key"])["state"] == "sent"
+    b.amend(ORDER["key"], "worn seal")                                  # it is over there: a person has to change it
+    assert b.get(ORDER["key"])["hold"] == "The cause is another one now, worn seal: change it there too" and len(there.orders) == 1
 
 
 def test_nobody_approved_and_no_open_door(tmp_path, there, monkeypatch):

@@ -43,7 +43,7 @@ const Steps = ({ names, at }: { names: string[]; at: number }) => (
 /** Hands-on: the plant clock waits. `auto`: the show, the steps go by themselves. */
 function Bench({ g, onSwap, auto }: { g: Shift; onSwap: (stage: number) => void; auto: boolean }) {
   const w = g.work!, c = g.plant.comps[w.job.comp], m = MODES[w.job.mode], [no, setNo] = useState<number | null>(null), [step, setStep] = useState(-1), [, again] = useState(0), [other, setOther] = useState(""), [far, setFar] = useState(0.4);
-  const odd = g.strange(), real = !!g.live && !g.live.hand, tell = (worn: boolean, name = "") => { g.act({ do: "report", worn, other: name, ...(real ? { far } : {}) }); onSwap(-1); };
+  const strange = g.strange(), odd = strange && low(strange.name) !== low(m.name) ? strange : null, real = !!g.live && !g.live.hand, tell = (worn: boolean, name = "") => { g.act({ do: "report", worn, other: name, ...(real ? { far } : {}) }); onSwap(-1); };
   useEffect(() => { if (no === null) return; const t = setTimeout(() => setNo(null), 900); return () => clearTimeout(t); }, [no]);
   useEffect(() => {
     if (step < 0 || w.stage !== "swap") return;

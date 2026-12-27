@@ -14,6 +14,7 @@ const CREWS: Record<string, (seed: number) => Policy> = {
   "4h": (s) => rounds(s), day: (s) => rounds(s, 1), week: (s) => rounds(s, 7), month: (s) => rounds(s, 28),
   "day, not heard": (s) => rounds(s, 1, false), "week, not heard": (s) => rounds(s, 7, false), "month, not heard": (s) => rounds(s, 28, false),
   "limits, week": (s) => limits(s, 7), agents: () => agents(),
+  "agents, week": (s) => { const look = rounds(s, 7), help = agents(); return (x) => { look(x); help(x); }; },             // the same crew goes on looking once a week, above all at what has no sensor
 };
 for (const pack of PACKS.filter((p) => !only || p.id === only)) {
   const plant = complete({ ...pack, life: LIFE }), sum: Record<string, { breakdowns: number; stop: number; cost: number; swapped: number; checks: number }> = {};
@@ -22,7 +23,7 @@ for (const pack of PACKS.filter((p) => !only || p.id === only)) {
     const seed = first + i, sc = { ...anything(plant, seed), rough }, calm = new Session(plant, { ...sc, happenings: sc.happenings.filter((h) => h.do === "rush") }, false).run(1e7).world.spent();
     faults += sc.happenings.filter((h) => h.do === "wear").length;
     for (const [name, make] of Object.entries(CREWS)) {
-      const s = new Session(plant, sc, name === "agents"), p = make(seed), a = (sum[name] ??= { breakdowns: 0, stop: 0, cost: 0, swapped: 0, checks: 0 });
+      const s = new Session(plant, sc, name.startsWith("agents")), p = make(seed), a = (sum[name] ??= { breakdowns: 0, stop: 0, cost: 0, swapped: 0, checks: 0 });
       s.run(1e7, () => p(s));
       a.breakdowns += s.world.failures; a.stop += s.world.stopMin / n; a.cost += (s.world.spent() - calm) / n; a.swapped += s.world.wasted; a.checks += s.checks;
     }

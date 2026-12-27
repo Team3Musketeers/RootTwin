@@ -1,7 +1,7 @@
 """Does RootTwin start on a computer that has never seen it? Used by .github/workflows/fresh-computer.yml, works anywhere.
 
-    python scripts/fresh_check.py live 8040      # after Start-Live-Plant: page, agents, controller over OPC UA, an answer of a person, work orders
-    python scripts/fresh_check.py room 8026      # after Start-Control-Room: page and its files
+    python scripts/fresh_check.py live 8040 live.log   # after Start-Live-Plant: page, agents, controller over OPC UA, an answer of a person, work orders
+    python scripts/fresh_check.py room 8026            # after Start-Control-Room: page and its files
 
 Waits up to fifteen minutes for the first start, which installs packages and builds the page. Only the standard library.
 """
@@ -11,8 +11,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-KIND, PORT = sys.argv[1], int(sys.argv[2])
+KIND, PORT, LOG = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None
 BASE, T0 = f"http://127.0.0.1:{PORT}", time.time()
 
 
@@ -25,6 +26,8 @@ def ask(path: str, body: dict | None = None, timeout: float = 10):
 def wait(what: str, look, seconds: float):
     end, why = time.time() + seconds, None
     while time.time() < end:
+        if LOG and "Demo could not start" in LOG.read_text(encoding="utf-8", errors="replace"):          # it has given up: so do we
+            raise SystemExit(f"{what}: the start file gave up, see its output")
         try:
             x = look()
             if x:

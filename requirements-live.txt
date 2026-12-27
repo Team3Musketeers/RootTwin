@@ -1,3 +1,4 @@
-# For demo.py --live only: the OPC UA client and server, and time zones for Windows.
+# For demo.py --live only: the OPC UA client and server, time zones for Windows, and the check of the plant file.
 asyncua==2.1.0
 tzdata==2025.2
+jsonschema==4.23.0

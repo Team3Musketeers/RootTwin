@@ -26,14 +26,14 @@ jobs:
         shell: pwsh
         run: |
           Start-Process cmd -ArgumentList '/c','Start-Live-Plant.cmd --no-browser > live.log 2>&1'
-          python scripts/fresh_check.py live 8040; $ok = $LASTEXITCODE
+          python scripts/fresh_check.py live 8040 live.log; $ok = $LASTEXITCODE
           Get-Content live.log -Tail 40
           exit $ok
       - name: Start-Control-Room.cmd, the second start
         shell: pwsh
         run: |
           Start-Process cmd -ArgumentList '/c','Start-Control-Room.cmd --no-browser > room.log 2>&1'
-          python scripts/fresh_check.py room 8026; $ok = $LASTEXITCODE
+          python scripts/fresh_check.py room 8026 room.log; $ok = $LASTEXITCODE
           Get-Content room.log -Tail 20
           exit $ok
   linux:
@@ -50,4 +50,4 @@ jobs:
       - name: demo.py --live, the very first start
         run: |
           (python demo.py --live --no-browser > live.log 2>&1 &)
-          python scripts/fresh_check.py live 8040; ok=$?; tail -40 live.log; exit $ok
+          python scripts/fresh_check.py live 8040 live.log; ok=$?; tail -40 live.log; exit $ok

@@ -26,7 +26,7 @@ def ask(path: str, body: dict | None = None, timeout: float = 10):
 def wait(what: str, look, seconds: float):
     end, why = time.time() + seconds, None
     while time.time() < end:
-        if LOG and "Demo could not start" in LOG.read_text(encoding="utf-8", errors="replace"):          # it has given up: so do we
+        if LOG and LOG.is_file() and "Demo could not start" in LOG.read_text(encoding="utf-8", errors="replace"):          # it has given up: so do we
             raise SystemExit(f"{what}: the start file gave up, see its output")
         try:
             x = look()

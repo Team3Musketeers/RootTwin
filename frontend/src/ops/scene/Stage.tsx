@@ -1,6 +1,6 @@
 // The 3D canvas of the control room and the component lab: same light, frame governor and graphics tiers as the factory,
 // but a quiet dark room and only a few draw calls, so it stays cool on a laptop.
-import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Component, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { CameraControls, Environment } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -44,8 +44,9 @@ export function Window({ children, className = "" }: { children?: ReactNode; cla
   useLayoutEffect(() => { const el = ref.current; stage.el = el; tell(); return () => { if (stage.el === el) { stage.el = null; tell(); } }; }, []);
   return <div ref={ref} className={`relative overflow-hidden ${className}`}>{children}</div>;
 }
-/** Lies behind the page and follows the window. */
-export function Backstage() {
+/** Lies behind the page and follows the window. It has nothing to do with what the page around it shows: without `memo` the clock in
+ *  the header made it new several times a second, the camera was set again each time, and the picture ran at full speed for ever. */
+export const Backstage = memo(function Backstage() {
   const el = useStage(() => stage.el), node = useStage(() => stage.node), far = useStage(() => stage.far), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!el || !box.current) return;
@@ -54,7 +55,8 @@ export function Backstage() {
     return () => { o.disconnect(); window.removeEventListener("resize", fit); };
   }, [el]);
   return <div ref={box} className="fixed" style={{ visibility: el ? "visible" : "hidden" }}><OpsCanvas far={far}>{node}</OpsCanvas></div>;
-}
+});
+const hold = (c: CameraControls | null) => { camera.controls = c; if (c) camera.again?.(); };
 
 function OpsCanvas({ children, far }: { children: ReactNode; far: number }) {
   const g = useGfx(), key = useCanvasKey();
@@ -71,7 +73,7 @@ function OpsCanvas({ children, far }: { children: ReactNode; far: number }) {
         <Suspense fallback={null}><Environment files={asset("hdri/industrial_pipe_and_valve_01_1k.hdr")} environmentIntensity={ENVIRONMENT * 1.35} /></Suspense>
         {children}
         <Aspect />
-        <CameraControls ref={(c) => { camera.controls = c; if (c) camera.again?.(); }} makeDefault smoothTime={0.4} maxPolarAngle={1.52} minDistance={0.25} maxDistance={70} onChange={() => markActive(250)} />
+        <CameraControls ref={hold} makeDefault smoothTime={0.4} maxPolarAngle={1.52} minDistance={0.25} maxDistance={70} onChange={() => markActive(250)} />
         {g.light && <DrawChanges />}
         <FrameDriver />
       </Canvas>

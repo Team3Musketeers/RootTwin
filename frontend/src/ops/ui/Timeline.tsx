@@ -1,6 +1,6 @@
 // The shift on one strip: every station a row, time from left to right. Planned stops, people, spares, orders and the
 // forecasts of the agents share one clock, because a repair is a question of finding the place where they all fit.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Shift } from "../game";
 import { MODES, low } from "../library";
 import { DAY, LOCK_MIN, CLEAR_MIN } from "../world";
@@ -17,8 +17,10 @@ export function Timeline({ g, onPick }: { g: Shift; onPick: (comp: number) => vo
   for (let t = begin; t < end; t += 60) { if (t === begin || cal.shiftName(t) !== cal.shiftName(t - 1)) shifts.push([t, cal.shiftName(t)]); if (cal.minute(t) % 240 === 0) hours.push(t); }
   const crew = (t: number) => plant.pack.crew.filter((p) => cal.onDuty(p, t + 60)).map((p) => p.name).join(", ") || "nobody";
   const cases = g.agents.open().filter((c) => c.forecast), clip = (t: number) => Math.min(end, t);
-  return (
-    <div ref={box} className="relative z-20 select-none border-t border-hmi-line bg-hmi-panel" style={{ height: H + 4 }}>
+  // The strip changes a few times an hour, the clock moves all the time. So the picture stands still, and only the line for "now"
+  // and the shade over the past move above it: two layers that the browser shifts without painting anything again.
+  const sign = [begin, W, w.down.join(), g.spans.length, g.spans.reduce((a, s) => a + Math.round(s.to / 10), 0), cases.map((c) => [c.id, c.forecast!.early, c.forecast!.likely, c.forecast!.late].map(Math.round)).join(), w.jobs.map((j) => (j.state === "planned" ? `${j.id}:${j.at <= g.t ? Math.round(g.t / 10) : j.at}:${j.who}` : "")).join(), w.deliveries.map((d) => d.part + Math.round(d.at)).join(), w.orders.map((o) => `${o.id}${o.late > 0}${o.done !== null}`).join()].join("|");
+  const picture = useMemo(() => (
       <svg width={W} height={H} role="img" aria-label="Timeline of the shift">
         <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgb(255 255 255 / .035)" /><line x1="0" y1="0" x2="0" y2="6" stroke="rgb(255 255 255 / .16)" strokeWidth="1.6" /></pattern></defs>
         {shifts.map(([t, name], i) => { const x = X(t), x2 = X(shifts[i + 1]?.[0] ?? end); return <g key={t} {...say(`${name} shift: ${crew(t)}`)}><rect x={x} y="0" width={x2 - x} height={HEAD - 2} fill={i % 2 ? "rgb(255 255 255 / .02)" : "rgb(255 255 255 / .05)"} />{x2 - x > 70 && <text x={x + 6} y="13" fontSize="11.5" fill="#a0a8b5">{name}<tspan fill="#808999" dx="5">{x2 - x > 130 ? crew(t) : ""}</tspan></text>}</g>; })}
@@ -37,10 +39,15 @@ export function Timeline({ g, onPick }: { g: Shift; onPick: (comp: number) => vo
         <text x="16" y={foot + 19} fontSize="12.5" fill="#a0a8b5">Spares and orders</text>
         {w.deliveries.map((d, i) => <g key={i} {...say(`${d.express ? "Express" : "Normal"} delivery: ${d.part}, ${when(g, d.at)}`)}><rect x={X(d.at) - 5} y={foot + 9} width="10" height="10" rx="1" fill="none" stroke="#9dbdf5" strokeWidth="1.8" /><text x={X(d.at) + 9} y={foot + 18} fontSize="11" fill="#a0a8b5">{d.part}</text></g>)}
         {w.orders.map((o) => o.due < end + 1 && o.due > begin && <g key={o.id} {...say(`${o.id}, ${o.customer}: ${o.units} due ${when(g, o.due)}${o.done !== null ? (o.late ? `, ${Math.round(o.late)} min late` : ", delivered on time") : o.late ? ", late" : ""}`)}><path d={`M${X(o.due)} ${foot + 4} v20 M${X(o.due)} ${foot + 4} h-11 v9 h11`} fill={o.done !== null && !o.late ? "#6d7786" : "none"} stroke={o.late ? "#f0565b" : "#a0a8b5"} strokeWidth="1.6" /><text x={X(o.due) - 15} y={foot + 12} textAnchor="end" fontSize="11" fill={o.late ? "#f0565b" : "#a0a8b5"}>{o.id}</text></g>)}
-        {/* now */}
-        <rect x={LEFT} y={HEAD} width={Math.max(0, X(g.t) - LEFT)} height={foot - HEAD} fill="rgb(21 24 29 / .35)" pointerEvents="none" />
-        <line x1={X(g.t)} x2={X(g.t)} y1="16" y2={H} stroke="var(--color-brand)" strokeWidth="2" pointerEvents="none" />
       </svg>
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sign stands for everything that is drawn here
+  ), [sign, plant]);
+  const now = X(g.t) - LEFT, wide = W - LEFT - 12;
+  return (
+    <div ref={box} className="relative z-20 select-none border-t border-hmi-line bg-hmi-panel" style={{ height: H + 4 }}>
+      {picture}
+      <div className="pointer-events-none absolute will-change-transform" style={{ left: LEFT, top: HEAD, width: wide, height: foot - HEAD, background: "rgb(21 24 29 / .35)", transformOrigin: "left", transform: `scaleX(${Math.max(0, now) / wide})` }} />
+      <div className="pointer-events-none absolute will-change-transform" style={{ left: LEFT - 1, top: 16, width: 2, height: H - 16, background: "var(--color-brand)", transform: `translateX(${now}px)` }} />
       {tip && <div className="pointer-events-none absolute z-20 max-w-[340px] rounded-[3px] border border-hmi-line bg-hmi-bg px-2 py-1 text-meta text-hmi-text" style={{ bottom: H - tip.y + 12, ...(tip.x < W / 2 ? { left: tip.x + 8 } : { right: W - tip.x + 8 }) }}>{tip.text}</div>}
     </div>
   );

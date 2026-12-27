@@ -117,6 +117,9 @@ export const useGfxSetting = () => useSyncExternalStore(subscribe, () => store.s
 /** Live numbers for the stats overlay (updated twice a second). */
 export const perfStats = { fps: 0, ms: 0, calls: 0, tris: 0, tier: "balanced" as Tier, stepped: false, still: 0 };             // still: share of the picture that did not have to be drawn (still.ts)
 
+/** How many pictures a second the scene itself needs. A scene that knows that nothing in it moves says so (a paused shift), and
+ *  the driver looks for changes a few times a second instead of thirty. Camera motion is not touched by it. */
+export const need = { fps: Infinity };
 /** Interaction boost: camera motion (drag, wheel, fly-to) renders at fpsActive until it settles. */
 let activeUntil = 0;
 let wakeUp: (() => void) | null = null;                 // the driver sleeps between two pictures: this ends the nap
@@ -170,7 +173,7 @@ export function FrameDriver() {
     const loop = (now: number) => {
       if (!ready(now)) { raf = requestAnimationFrame(loop); t0 = now; warm = now + 4000; return; }          // files and shaders first (startup.ts)
       const asleep = now > activeUntil && now - touched > g.idleAfter * 1000;
-      const cap = !document.hasFocus() ? Math.min(IDLE_FPS, g.fps) : now < activeUntil ? g.fpsActive : asleep ? g.idle : g.fps;
+      const cap = !document.hasFocus() ? Math.min(IDLE_FPS, g.fps) : now < activeUntil ? g.fpsActive : asleep ? g.idle : Math.min(g.fps, need.fps);
       const interval = 1000 / cap;
       if (now - last < interval - 3) { next(interval); return; }          // -3 ms: vsync jitter, so 30 fps on 60 Hz is every 2nd frame
       last = now;

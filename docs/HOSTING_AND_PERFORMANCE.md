@@ -13,9 +13,17 @@ camera at rest, line running. "Processor" is the share of **one** of the eight l
 | Eco, nobody touched it for 40 seconds | 11 % | 5 % |
 | Another tab in front, or window minimised | 6 % | 0 % |
 
+| Control room (27 December, both versions in turn, two rounds each, same moments of the same shift) | Processor | Graphics chip |
+|---|---|---|
+| Shift running, **Auto**: before → now | 82 % → **24 %** | 52 % → **10 %** |
+| Shift running, **Eco**: before → now | 39 % → **22 %** | 24 % → **7 %** |
+| Clock paused, whole line in view, Auto / Eco: before | 42 % / 25 % | 17 % / 9 % |
+| Clock paused, whole line in view, Auto / Eco: now | 13 % / 6 % | 0 % / 0 % |
+| The agents wait for an answer, close-up of the part, Auto / Eco: before | 12 % / 12 % | 0 % |
+| The agents wait for an answer, close-up of the part, Auto / Eco: now | 8 % / 11 % (no difference that can be measured) | 0 % |
+
 | Other pages | Processor | Graphics chip |
 |---|---|---|
-| Control room, shift running, Eco | 41 % | 24 % |
 | Component lab, Auto / Eco | 28 % / 19 % | 17 % / 6 % |
 | The Last Warning, Auto / Eco | 44 % / 40 % | 16 % / 5 % |
 
@@ -46,6 +54,9 @@ System → Display → Graphics → your browser → *High performance*.
 | **Sleep between pictures** instead of asking 60 times a second | [perf.ts](../frontend/src/scene3d/perf.ts) | −18 % of a core |
 | **No endless animation.** One "breathing" button kept the browser redrawing the page | `index.css` | −25 % of a core |
 | **Eco, and falling asleep** when nobody is there | `perf.ts` | See the table |
+| **The clock in the header no longer wakes the 3D view.** Each new time made the canvas component new, its camera was set again, and that asked for full speed: 60 pictures a second for as long as a shift ran | [Stage.tsx](../frontend/src/ops/scene/Stage.tsx) | 60 → 15 pictures a second |
+| **The scene says how many pictures it needs**: 15 (Eco 10) for the whole line seen from far away, 4 when nothing moves. Lists of boxes and marks are sent to the chip only when they changed | [LineView.tsx](../frontend/src/ops/scene/LineView.tsx) | See the table |
+| The timeline is painted when something happens. Only the line for "now" moves | [Timeline.tsx](../frontend/src/ops/ui/Timeline.tsx) | Not measured alone |
 | The plant clock runs 20 times a second, the agents plan in bites of a few milliseconds | [Room.tsx](../frontend/src/ops/Room.tsx), [planner.ts](../frontend/src/ops/agents/planner.ts) | The page stays smooth |
 
 Trade-offs: in Eco robots move less smoothly. *Draw only what changed* works in Eco and Auto on integrated chips, not with sun shadows and glow,

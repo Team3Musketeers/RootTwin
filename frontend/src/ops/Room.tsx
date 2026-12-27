@@ -6,7 +6,7 @@ import { Meanwhile } from "./meanwhile";
 import { SPOT, type Look } from "./scene/damage";
 import { LineView, viewOf } from "./scene/LineView";
 import { frame, Scene, Window } from "./scene/Stage";
-import { stayAwake } from "../scene3d/perf";
+import { gfx, stayAwake } from "../scene3d/perf";
 import { cash, hurry, plain } from "./ui/bits";
 import { Lead } from "./ui/Lead";
 import { LivePlay } from "./live/play";
@@ -65,7 +65,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
         const a = g.alerts[g.alerts.length - 1]; seen.current = g.alerts.length;
         attend(a); setTick((x) => x + 1); drawn = now;
         if (demo) { g.skipping = false; hold = a.kind === "end" ? 0 : now + (HOLD[a.kind] ?? 3000) * hurry(); } else if (a.kind === "case" || a.kind === "found" || a.kind === "late") { held.current = stepping; if (!stepping && leads(g)) g.act({ do: "pace", value: g.tempo }); }         // news, not a decision: the clock goes on, unless somebody goes from event to event
-      } else if (worked && now - drawn > 240) { setTick((x) => x + 1); drawn = now; }
+      } else if (worked && now - drawn > (gfx.current.light ? 480 : 240)) { setTick((x) => x + 1); drawn = now; }
       again(loop);
     };
     loop();
@@ -103,7 +103,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
   useEffect(() => { if (!hint) return; const t = setTimeout(() => setHint(null), 5000); return () => clearTimeout(t); }, [hint]);
   step.current = () => { if (wait.lead + wait.technician > 0 && !hint) { setHint(g.work ? "The machine is locked out. Finish the work first." : "The agents wait for an answer. Press again to go on without one."); return; } if (g.work) return; setHint(null); held.current = false; g.act({ do: "next" }); redraw(); };
   const before = useRef(g.version);
-  useEffect(() => { if (g.version !== before.current && !g.running && !g.work && !held.current) { const waiting = g.agents.open().some((c) => (c.ask && !g.session.tasks.some((k) => k.caseId === c.id) && g.hands().length > 0) || (c.state === "proposed" && c.options.length > 0)); if (!waiting && !done) resume(); } before.current = g.version; });
+  useEffect(() => { if (g.version !== before.current && !g.running && !g.paused && !g.work && !held.current) { const waiting = g.agents.open().some((c) => (c.ask && !g.session.tasks.some((k) => k.caseId === c.id) && g.hands().length > 0) || (c.state === "proposed" && c.options.length > 0)); if (!waiting && !done) resume(); } before.current = g.version; });
   const wait: Record<Role, number> = { manager: 0, lead: g.agents.open().filter((c) => c.state === "proposed" && c.options.length > 0).length, technician: g.agents.open().filter((c) => c.ask && !g.session.tasks.some((k) => k.caseId === c.id)).length + (g.work ? 1 : 0) }, cal = g.session.world.cal, stopNow = cal.stop[cal.minute(g.t)], inStop = stopNow ? g.plant.pack.calendar.stops[stopNow - 1].name : null, key = `${role}|${wait.lead}|${wait.technician}|${g.pace}|${g.skipping}|${cal.label(g.t)}|${inStop}|${hint}|${g.live?.state}`;
   const due = `${wait.lead}|${wait.technician}`;
   useEffect(() => setHint(null), [due]);                        // answered: the reminder has done its work

@@ -33,6 +33,13 @@ describe("a shift can be played", () => {
     const t = g.t; while (g.agents.busy) g.advance(1);       // a plan in the making is finished, the clock stands
     expect(g.advance(1)).toBe(false); expect(g.t).toBe(t);
   });
+  it("a pause of a person is a pause, an alert only waits for an answer", () => {
+    const g = start("quiet-bearing"); g.act({ do: "pace", value: 16 }); g.advance(1, 50); const t = g.t; expect(t).toBeGreaterThan(5);
+    g.act({ do: "pace", value: 0 }); expect(g.paused).toBe(true); g.advance(1, 50); expect(g.t).toBe(t);
+    g.act({ do: "pace", value: g.tempo }); expect(g.paused).toBe(false); expect(g.pace).toBe(16);
+    while (!g.alerts.length) g.advance(1, 50);
+    expect(g.pace).toBe(0); expect(g.paused).toBe(false);
+  });
   it("the autopilot needs no player", () => { const g = start("lying-sensor", { autopilot: true }); while (!g.over) g.jump(); expect(g.work).toBeNull(); expect(g.session.world.failures).toBe(0); });
   it("a false report costs points and teaches the agents something wrong", () => {
     const g = start("quiet-bearing"); const c = () => g.agents.cases[0];

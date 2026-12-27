@@ -5,7 +5,7 @@ import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { paintMaterial, PaintMaterial, seeThrough } from "../../scene3d/paint";
-import { markActive } from "../../scene3d/perf";
+import { markActive, need, useGfx } from "../../scene3d/perf";
 import type { Look } from "../game";
 import { conveyor, DECK, frames, K, layout, lite, outline, PITCH, SHAFT, track, type Body } from "./line";
 import type { View } from "./damage";
@@ -27,7 +27,7 @@ export interface LineProps {
   running: () => boolean; onPick: (comp: number) => void; labels?: boolean;
 }
 const GHOST = new THREE.MeshBasicMaterial({ color: "#7f93ab", transparent: true, opacity: 0.055, depthWrite: false, side: THREE.DoubleSide }), EDGE = new THREE.LineBasicMaterial({ color: "#8fa3bb", transparent: true, opacity: 0.42 });
-const BOXES = 90, m4 = new THREE.Matrix4(), color = new THREE.Color();
+const BOXES = 90, PULSE = 5, m4 = new THREE.Matrix4(), color = new THREE.Color();
 
 export function LineView({ session, focus, explode, xray, mode, wear, running, onPick, labels = true }: LineProps) {
   const { plant } = session, bays = useMemo(() => layout(plant), [plant]), steel = useMemo(() => frames(bays), [bays]), belt = useMemo(() => conveyor(bays), [bays]), way = useMemo(() => track(bays), [bays]);
@@ -38,7 +38,7 @@ export function LineView({ session, focus, explode, xray, mode, wear, running, o
   }))), [bays]);
   const ghosts = useMemo(() => bays.map((b) => ({ x: b.x, back: b.units[b.units.length - 1], ...outline(b.station.machine) })), [bays]);
   const pads = useRef<THREE.InstancedMesh>(null), boxes = useRef<THREE.InstancedMesh>(null), speeds = useRef(plant.stations.map(() => 1)), glass = useMemo(() => { const g = seeThrough(); g.opacity = 0.12; return g; }, []);
-  const spec = focus === null ? null : plant.comps[focus].spec, rig = useMemo(() => (spec ? new PartRig(spec) : null), [spec]), e = useRef(0), flow = useRef(0);
+  const spec = focus === null ? null : plant.comps[focus].spec, rig = useMemo(() => (spec ? new PartRig(spec) : null), [spec]), e = useRef(0), flow = useRef(0), sent = useRef({ pads: "", at: new Float64Array(BOXES).fill(NaN) }), g = useGfx();
   useEffect(() => () => rig?.dispose(), [rig]);
   useEffect(() => { rig?.setMode(mode); e.current = 0; }, [rig, mode]);
   useEffect(() => () => { setTimeout(() => { steel.dispose(); belt.dispose(); ghosts.forEach((g) => { g.solid.dispose(); g.edges.dispose(); }); parts.forEach((p) => p.own?.dispose()); glass.dispose(); }, 300); }, [steel, belt, ghosts, parts, glass]);          // later: the old picture may be drawn once more
@@ -46,7 +46,9 @@ export function LineView({ session, focus, explode, xray, mode, wear, running, o
   useFrame((s, dt0) => {
     const dt = Math.min(dt0, 0.1), w = session.world, go = running(), now = s.clock.elapsedTime, state = marks(session), stop = w.cal.inStop(w.t), home = focus === null ? -1 : plant.comps[focus].station;
     if (Math.abs(e.current - explode) > 0.003) { e.current += (explode - e.current) * Math.min(1, dt * 5); markActive(200); }
-    plant.stations.forEach((_, i) => { const to = !go || stop || w.running(i) <= 0 ? 0 : w.speed[i]; speeds.current[i] += (to - speeds.current[i]) * Math.min(1, dt * 2.5); });
+    plant.stations.forEach((_, i) => { const to = !go || stop || w.running(i) <= 0 ? 0 : w.speed[i]; const v = speeds.current[i]; speeds.current[i] = Math.abs(to - v) < 0.01 ? to : v + (to - v) * Math.min(1, dt * 2.5); });
+    // on the light settings a mark pulses in a few steps a second: in between nothing has changed, and nothing is drawn
+    const beat = g.light ? Math.floor(now * PULSE) / PULSE : now; let places = "";
     parts.forEach((p, k) => {
       const mark = p.unit === 0 ? state[p.comp] : "none", v = speeds.current[p.bay.station.index], hide = p.unit === 0 && home === p.bay.station.index && (p.comp === focus || e.current > 0.02);
       p.root.visible = !hide;
@@ -56,17 +58,18 @@ export function LineView({ session, focus, explode, xray, mode, wear, running, o
       let mat: THREE.Material = paintMaterial;
       if (focus !== null && (home !== p.bay.station.index || p.unit > 0)) mat = glass;
       else if (mark !== "none") {
-        const own = (p.own ??= new PaintMaterial()), pulse = mark === "stop" ? 0.5 + 0.5 * Math.sin(now * 6) : mark === "watch" ? 0.35 + 0.25 * Math.sin(now * 2.4) : 0.3;
+        const own = (p.own ??= new PaintMaterial()), pulse = mark === "stop" ? 0.5 + 0.5 * Math.sin(beat * 6) : mark === "watch" ? 0.35 + 0.25 * Math.sin(beat * 2.4) : 0.3;
         color.set(MARK[mark]); own.over.value.set(color.r, color.g, color.b, 0.3); own.emissive.copy(color); own.emissiveIntensity = pulse * 0.55; mat = own;
       }
       for (const b of p.bodies) { b.mesh.material = mat; b.mesh.castShadow = mat !== glass; }
       if (pads.current) {
         const show = focus === null || (home === p.bay.station.index && p.unit === 0 && e.current < 0.02);
         m4.makeScale(show ? p.model.len * K * 0.92 : 1e-6, 1, 1).setPosition(p.x + (p.model.len * K) / 2, DECK + 0.004, p.bay.units[p.unit] + (p.z > 0.5 * K ? 0.8 : 0.34) * K);
-        pads.current.setMatrixAt(k, m4); pads.current.setColorAt(k, color.set(MARK[mark]).multiplyScalar(mark === "none" ? 0.55 : 1.6));
+        pads.current.setMatrixAt(k, m4); pads.current.setColorAt(k, color.set(MARK[mark]).multiplyScalar(mark === "none" ? 0.55 : 1.6)); places += `${show ? 1 : 0}${mark}`;
       }
     });
-    if (pads.current) { pads.current.instanceMatrix.needsUpdate = true; if (pads.current.instanceColor) pads.current.instanceColor.needsUpdate = true; }
+    // an instance list counts as changed when it is sent: only when it is
+    if (pads.current && places !== sent.current.pads) { sent.current.pads = places; pads.current.instanceMatrix.needsUpdate = true; if (pads.current.instanceColor) pads.current.instanceColor.needsUpdate = true; }
     if (rig && focus !== null) {
       const p = parts.find((x) => x.comp === focus && x.unit === 0)!;
       rig.root.position.copy(p.root.position); rig.root.scale.setScalar(K);
@@ -75,15 +78,19 @@ export function LineView({ session, focus, explode, xray, mode, wear, running, o
     // products on the conveyor: as many as wait in each buffer, and a few on the way
     if (boxes.current && (boxes.current.visible = focus === null)) {
       if (go && !stop && w.running(plant.stations.length - 1) > 0) flow.current = (flow.current + dt * 0.35) % 0.42;
-      let n = 0;
-      const put = (x: number) => { if (n < BOXES && x > way.x0 && x < way.x1) { m4.makeTranslation(x, way.y, way.z); boxes.current!.setMatrixAt(n++, m4); } };
+      let n = 0, moved = false; const { at } = sent.current;
+      const put = (x: number) => { if (n < BOXES && x > way.x0 && x < way.x1) { if (!(Math.abs(at[n] - x) <= 1e-5)) { at[n] = x; moved = true; m4.makeTranslation(x, way.y, way.z); boxes.current!.setMatrixAt(n, m4); } n++; } };
       for (let i = -1; i < bays.length; i++) {
         const st = i >= 0 ? plant.stations[i] : null, full = i < 0 ? 5 : i === bays.length - 1 ? 4 : Math.round(9 * Math.min(1, w.buf[i] / Math.max(1, st!.buffer))), x1 = i + 1 < bays.length ? bays[i + 1].x - 0.3 : way.x1;
         for (let k = 0; k < full; k++) put(x1 - k * 0.42 + (full < 9 ? flow.current : 0) - 0.42);
       }
-      boxes.current.count = n; boxes.current.instanceMatrix.needsUpdate = true;
+      boxes.current.count = n; if (moved) boxes.current.instanceMatrix.needsUpdate = true;
     }
+    const turns = speeds.current.some((v) => v > 0), open = rig !== null && (Math.abs(e.current - explode) > 0.003 || wear() > 0.02);
+    // the whole line is seen from 25 metres away, a box moves two pixels between two pictures: an integrated chip needs no more
+    need.fps = open || (turns && (focus !== null || !g.light)) ? Infinity : turns ? (g.tier === "eco" ? 10 : 15) : state.some((m) => m === "stop" || m === "watch") ? PULSE : PULSE - 1;
   });
+  useEffect(() => () => { need.fps = Infinity; }, []);
   const pick = (ev: { stopPropagation(): void; object: THREE.Object3D; delta: number }) => { if (ev.delta > 4) return; ev.stopPropagation(); let o: THREE.Object3D | null = ev.object; while (o && o.userData.comp === undefined) o = o.parent; if (o) onPick(o.userData.comp as number); };
   return (
     <group>

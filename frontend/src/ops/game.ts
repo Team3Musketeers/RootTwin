@@ -92,7 +92,7 @@ export interface Shift {
   readonly live: Connected | null;
   readonly session: Look; readonly plant: Plant; readonly agents: Agents; readonly scenario: Pick<Scenario, "hours" | "title" | "lesson">;
   readonly t: number; readonly over: boolean; readonly running: boolean; readonly behind: number; version: number;
-  readonly pace: number; readonly tempo: number; skipping: boolean; autopilot: boolean; show: boolean;
+  readonly pace: number; readonly tempo: number; readonly paused: boolean; skipping: boolean; autopilot: boolean; show: boolean;
   readonly link: { clock: boolean } | null; readonly work: Work | null; readonly alerts: Alert[]; readonly spans: Span[];
   act(a: Act): void; advance(seconds: number, budget?: number): boolean; hands(): Person[]; bench(): boolean; strange(): { name: string; seen: string } | null;
   /** What somebody sees who opens this part: how it fails and how far gone it is. On a live plant what the agents believe, until it lies on the bench. */
@@ -114,6 +114,7 @@ export class Game implements Shift {
   pace = 0;                                                // plant minutes per second, 0 = paused
   tempo: number = PACE.normal;                             // the pace to go on with after a pause
   skipping = false;                                        // running to the next alert
+  paused = false;                                          // a person has stopped the clock: only a person starts it again
   autopilot = false; handsOn = true; stopOnAlert = true; show = false;                 // show: autopilot, but the work is done before the eyes of the audience
   work: Work | null = null;
   private readonly board: Board;
@@ -188,8 +189,8 @@ export class Game implements Shift {
   private apply(a: Act, who: string): boolean {
     const w = this.session.world, c = "case" in a && a.case !== null ? this.agents.open().find((x) => x.id === a.case) : undefined;
     switch (a.do) {
-      case "pace": this.pace = a.value; this.tempo = a.value || this.tempo; this.skipping = false; return true;
-      case "next": if (this.work) return false; this.skipping = true; return true;
+      case "pace": this.paused = a.value === 0; this.pace = a.value; this.tempo = a.value || this.tempo; this.skipping = false; return true;
+      case "next": if (this.work) return false; this.paused = false; this.skipping = true; return true;
       case "approve": { const x = c?.options.find((o) => o.id === a.option); if (!c || !x || x.none || c.state === "approved") return false; this.approve(c, x, who); return true; }
       case "decline": if (!c) return false; this.decline(c, a.why, who); return true;
       case "check": return this.check(a.who, a.comp, a.tool, a.case);

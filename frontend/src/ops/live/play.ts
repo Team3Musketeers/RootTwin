@@ -8,7 +8,7 @@ import type { LiveAct } from "./live";
 
 const shuffled = (n: number) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export class LivePlay implements Shift {
-  readonly live: Connected; readonly scenario = { hours: 48, title: "Live", lesson: "" }; readonly pace = 1; readonly tempo = 1; skipping = false; autopilot = false; show = false; readonly link = null; readonly behind = 0; readonly over = false;
+  readonly live: Connected; readonly scenario = { hours: 48, title: "Live", lesson: "" }; readonly pace = 1; readonly tempo = 1; readonly paused = false; skipping = false; autopilot = false; show = false; readonly link = null; readonly behind = 0; readonly over = false;
   work: Work | null = null; version = 0;
   /** A sentence from the server, when something was not possible. */
   trouble = "";

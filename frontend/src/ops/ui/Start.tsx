@@ -7,6 +7,8 @@ import { frame, Scene, Window } from "../scene/Stage";
 import { anything, SCENARIOS } from "../scenarios";
 import { Session, type Happening, type Scenario } from "../session";
 import { network } from "../shared";
+import { STRANGERS } from "../strangers";
+import { ROUGH } from "../truth";
 import { plain, primary, Section } from "./bits";
 
 const never = () => 0, yes = () => true, nothing = () => undefined;
@@ -37,27 +39,29 @@ export function Start({ plants, own: first, onStart, onTogether, trouble }: { pl
 
 /** The sandbox: every disturbance the engine knows, on any connected plant. */
 function Own({ plants, first, onChange }: { plants: Plant[]; first: number; onChange: (x: { plant: Plant; s: Scenario }) => void }) {
-  const [p, setP] = useState(first), [luck, setLuck] = useState(0), plant = plants[Math.min(p, plants.length - 1)], [comp, setComp] = useState(plant.comps[0].key), c = plant.comps.find((x) => x.key === comp) ?? plant.comps[0], modes = LIBRARY[c.type].modes, [mode, setMode] = useState(modes[0].code), m = modes.find((x) => x.code === mode) ?? modes[0];
-  const [pace, setPace] = useState(1), [supplier, setSupplier] = useState(0), [away, setAway] = useState(""), [rush, setRush] = useState(false), [liar, setLiar] = useState(""), [second, setSecond] = useState("");
+  const [p, setP] = useState(first), [luck, setLuck] = useState(0), plant = plants[Math.min(p, plants.length - 1)], [comp, setComp] = useState(plant.comps[0].key), c = plant.comps.find((x) => x.key === comp) ?? plant.comps[0], modes = [...LIBRARY[c.type].modes, ...STRANGERS.filter((x) => x.type === c.type)], [mode, setMode] = useState(modes[0].code), m = modes.find((x) => x.code === mode) ?? modes[0];
+  const [pace, setPace] = useState(1), [supplier, setSupplier] = useState(0), [away, setAway] = useState(""), [rush, setRush] = useState(false), [liar, setLiar] = useState(""), [second, setSecond] = useState(""), [kind, setKind] = useState("");
   useEffect(() => {
-    if (luck) { onChange({ plant, s: { ...anything(plant, luck, 48), id: "own", title: "Surprise", lesson: "Nobody planned this trouble. The agents did not know it either." } }); return; }
+    const rough = kind ? { rough: ROUGH[kind].how } : {};
+    if (luck) { onChange({ plant, s: { ...anything(plant, luck, 48), ...rough, id: "own", title: "Surprise", lesson: "Nobody planned this trouble. The agents did not know it either." } }); return; }
     const h: Happening[] = [{ at: 180, do: "wear", comp: c.key, mode: m.code, hours: ((m.hours[0] + m.hours[1]) / 2) * pace }], hour = 60;
     if (supplier) h.push({ at: 5 * hour, do: "supplier", hours: supplier });
     if (away) h.push({ at: 6 * hour, do: "away", who: away, hours: 24 });
     if (rush) h.push({ at: 7 * hour, do: "rush", order: { id: "RUSH", customer: "Best customer", units: Math.round(plant.pack.orders[0].units * 0.08), dueHour: 22, latePerHour: (plant.pack.orders[0].latePerHour ?? 500) * 1.5 } });
     if (liar) h.push({ at: 4 * hour, do: "creep", tag: liar, perHour: 0.04 });
     if (second) h.push({ at: 6 * hour, do: "wear", comp: second });
-    onChange({ plant, s: { id: "own", title: "Your own trouble", story: "", lesson: "You chose the trouble. Try the same one again and decide differently.", plant: plant.pack.id, hours: 48, seed: 5, happenings: h } });
-  }, [plant, c, m, pace, supplier, away, rush, liar, second, luck, onChange]);
+    onChange({ plant, s: { id: "own", title: "Your own trouble", story: "", lesson: "You chose the trouble. Try the same one again and decide differently.", plant: plant.pack.id, hours: 48, seed: 5, happenings: h, ...rough } });
+  }, [plant, c, m, pace, supplier, away, rush, liar, second, luck, kind, onChange]);
   const sel = "w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1.5 text-body text-hmi-text", F = ({ name, children }: { name: string; children: React.ReactNode }) => <label className="grid grid-cols-[132px_1fr] items-center gap-2 text-body text-hmi-muted">{name}{children}</label>;
   return (
     <Section className="border-t">
       <div className="space-y-2">
         {F({ name: "Plant", children: <select className={sel} value={p} onChange={(e) => { setP(+e.target.value); setComp(plants[+e.target.value].comps[0].key); setAway(""); setLiar(""); setSecond(""); }}>{plants.map((x, i) => <option key={x.pack.id} value={i}>{x.pack.name}</option>)}</select> })}
+        {F({ name: "Its behaviour", children: <select className={sel} value={kind} onChange={(e) => setKind(e.target.value)}><option value="">As the agents know it</option>{Object.entries(ROUGH).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}</select> })}
         {F({ name: "Trouble", children: <select className={sel} value={luck ? 1 : 0} onChange={(e) => setLuck(+e.target.value ? 1 + Math.floor(Math.random() * 99999) : 0)}><option value={0}>I choose it</option><option value={1}>Surprise me</option></select> })}
         {!luck && <>
         {F({ name: "Part that wears", children: <select className={sel} value={c.key} onChange={(e) => { setComp(e.target.value); setMode(""); }}>{plant.stations.map((s) => <optgroup key={s.id} label={s.name}>{s.comps.map((i) => <option key={i} value={plant.comps[i].key}>{plant.comps[i].name}</option>)}</optgroup>)}</select> })}
-        {F({ name: "How it fails", children: <select className={sel} value={m.code} onChange={(e) => setMode(e.target.value)}>{modes.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select> })}
+        {F({ name: "How it fails", children: <select className={sel} value={m.code} onChange={(e) => setMode(e.target.value)}>{modes.map((x) => <option key={x.code} value={x.code}>{x.name}{"seen" in x ? " (the agents do not know it)" : ""}</option>)}</select> })}
         {F({ name: "How fast", children: <select className={sel} value={pace} onChange={(e) => setPace(+e.target.value)}><option value={0.5}>Fast, half the usual time</option><option value={1}>Usual</option><option value={1.6}>Slow</option></select> })}
         {F({ name: "Second part", children: <select className={sel} value={second} onChange={(e) => setSecond(e.target.value)}><option value="">None</option>{plant.comps.filter((x) => x.station !== c.station).map((x) => <option key={x.key} value={x.key}>{plant.stations[x.station].name}: {low(x.name)}</option>)}</select> })}
         {F({ name: "Supplier", children: <select className={sel} value={supplier} onChange={(e) => setSupplier(+e.target.value)}><option value={0}>On time</option><option value={6}>6 hours behind</option><option value={12}>12 hours behind</option></select> })}
@@ -65,6 +69,7 @@ function Own({ plants, first, onChange }: { plants: Plant[]; first: number; onCh
         {F({ name: "Lying sensor", children: <select className={sel} value={liar} onChange={(e) => setLiar(e.target.value)}><option value="">None</option>{plant.signals.filter((s) => !s.virtual).map((s) => <option key={s.tag} value={s.tag}>{s.tag}</option>)}</select> })}
         <label className="flex items-center gap-2 text-body text-hmi-muted"><input type="checkbox" className="accent-sel" checked={rush} onChange={(e) => setRush(e.target.checked)} />A rush order arrives</label></>}
       </div>
+      {kind && <p className="mt-2 text-meta text-hmi-muted">This plant does not keep to the library of the agents, and nobody tells them.</p>}
       <p className="mt-2 text-meta text-hmi-dim">{luck ? "Up to three parts, a sensor that lies, a supplier that is late, somebody who is ill. You will find out." : MODES[m.code].cause}</p>
     </Section>
   );

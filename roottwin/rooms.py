@@ -39,6 +39,7 @@ ACTS: dict[str, dict[str, type | tuple]] = {
     "risk": {"value": (int, float)}, "ceiling": {"value": int},
     "speed": {"station": int, "value": (int, float)}, "backup": {"station": int, "on": bool}, "buy": {"part": str},
 }
+CAN: dict[str, dict[str, type | tuple]] = {"report": {"other": str}}             # fields that an act may have
 DESKS = {"manager", "lead", "technician"}
 
 
@@ -46,11 +47,11 @@ def fault(a, acts=ACTS) -> str | None:
     """Why this act is refused, None when its form is right."""
     if not isinstance(a, dict) or a.get("do") not in acts:
         return "unknown act"
-    fields = acts[a["do"]]
-    if set(a) != {"do", *fields}:
+    fields, more = acts[a["do"]], CAN.get(a["do"], {})
+    if not {"do", *fields} <= set(a) or set(a) - {"do", *fields, *more}:
         return "wrong fields"
-    for k, kind in fields.items():
-        v = a[k]
+    for k, v in a.items():
+        kind = {"do": str, **fields, **more}[k]
         if not isinstance(v, kind) or (isinstance(v, bool) and kind is not bool) or (isinstance(v, str) and len(v) > 200) or (isinstance(v, float) and v != v):
             return f"wrong {k}"
     return None

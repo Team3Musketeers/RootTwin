@@ -108,3 +108,8 @@ def test_the_journal_shows_a_change(tmp_path):
     k._db.commit()
     k.close()
     assert Journal(tmp_path / "a" / "plant.db").broken() == 6
+
+
+def test_a_report_may_name_another_cause():
+    assert fault({"do": "report", "worn": True}) is None and fault({"do": "report", "worn": True, "other": "Dragging brake"}) is None
+    assert fault({"do": "report", "worn": True, "other": 5}) == "wrong other" and fault({"do": "report", "other": "x"}) == "wrong fields" and fault({"do": "skip", "other": "x"}) == "wrong fields"

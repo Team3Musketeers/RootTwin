@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { MODES, LIBRARY } from "./library";
 import { complete, PACKS } from "./pack";
+import { Game } from "./game";
+import { careful } from "./play";
 import { agents } from "./policies";
 import { SCENARIOS } from "./scenarios";
 import { normalOf } from "./sensors";
@@ -46,5 +48,9 @@ describe("failures nobody told the agents about", () => {
     expect(asked).toBe(true); expect(own.name).toBe(real.name); expect(own.type).toBe("motor");
     expect(own.gain.current! / real.gain.current!).toBeGreaterThan(0.5); expect(own.gain.current! / real.gain.current!).toBeLessThan(1.6);
     expect(named).toBeGreaterThan(0.75); expect(s.world.failures).toBe(0); expect(s.world.wasted).toBe(0);
+  }, 30_000);
+  it.each([5, 20])("nobody is asked the same thing all day, when people look in every %i minutes", (every) => {
+    const sc = SCENARIOS.find((x) => x.id === "stranger")!, g = careful(new Game(plants.find((p) => p.pack.id === sc.plant)!, sc), every);
+    expect(g.session.checks).toBeLessThan(20); expect(g.session.world.failures).toBe(0); expect(g.agents.ledger.right).toBe(2); expect(g.agents.ledger.own.length).toBe(1);
   }, 30_000);
 });

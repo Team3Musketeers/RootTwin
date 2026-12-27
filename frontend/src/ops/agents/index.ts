@@ -21,6 +21,7 @@ export interface Case {
   expected: number;                                      // the likely stop when the plan was made
   looked: number;                                        // when the forecast was made
   change: boolean;                                       // somebody has been asked whether the load or a setting was changed
+  said?: { name: string; p: number; t: number };         // the cause that was named last in the log
 }
 export interface Settings { risk: number; ceiling: Level }
 /** hold: a work order waits, because the reason for it is in doubt. Always allowed: nothing is touched, a person decides again. */
@@ -81,8 +82,12 @@ export class Agents {
     const sum = list.reduce((a, s) => a + s.p, 0) || 1;
     c.suspects = list.map((s) => ({ ...s, p: s.p / sum }));
     const top = c.suspects[0];
-    if (!before || nameOf(o, before) !== nameOf(o, top) || (before.p < 0.75 && top.p >= 0.75))
+    // two causes that change places from reading to reading are no news
+    const name = nameOf(o, top), clear = top.p - (c.suspects[1]?.p ?? 0) > 0.15, said = c.said;
+    if (!said || (said.name !== name && (clear || o.t - said.t >= 60)) || (said.name === name && said.p < 0.75 && top.p >= 0.75 && clear)) {
+      c.said = { name, p: top.p, t: o.t };
       this.say(o, "Diagnostician", c.station, `${top.p >= 0.75 ? "" : "Maybe "}${nameOf(o, top)} (${Math.round(top.p * 100)} %).${c.suspects[1]?.p > 0.08 ? ` Or ${nameOf(o, c.suspects[1])} (${Math.round(c.suspects[1].p * 100)} %).` : ""}`);
+    }
     const age = c.drifts.length ? o.t - Math.min(...c.drifts.map((d) => d.since)) : 0, alone = (c.drifts.length < 2 || !grows(age, c.forecast)) && !c.tests.some((t) => t.comp === top.comp && t.positive);      // alone: nothing but a check by hand would be evidence
     if (!c.ask && (top.p < 0.92 || alone) && o.t - c.opened >= 10) {
       c.ask = bestQuestion(o, c.suspects, c.tests, alone && top.kind === "part");
@@ -186,16 +191,16 @@ export class Agents {
       if (near && Math.abs(y) > 1.5 * o.sd[j] && (gain[s.measure] === undefined || s.component === comp)) gain[s.measure] = Math.max(-0.9 / d, (Math.exp(y) - 1) / near / d);
     }
     const known = this.ledger.own.find((x) => x.type === type && low(x.name) === low(name));
+    c.tests = [{ comp, tool: "look", positive: true, t: o.t }]; c.ask = null; c.plannedAt = -1e9;
+    this.say(o, "Person", c.station, `${who}: ${name}, at the ${low(o.plant.comps[comp].name)}.`);
     if (known) {                                         // met before: only what could not be measured then is new, on the scale of what was
       const both = (Object.keys(gain) as Measure[]).filter((m) => known.gain[m]), g = both.reduce((a, m) => a + known.gain[m]! ** 2, 0), scale = g ? Math.max(0.2, both.reduce((a, m) => a + gain[m]! * known.gain[m]!, 0) / g) : 1;
       for (const m of known.unseen.filter((x) => seen.has(x))) known.gain[m] = (gain[m] ?? 0) / scale;
-      known.unseen = known.unseen.filter((x) => !seen.has(x)); return;
+      known.unseen = known.unseen.filter((x) => !seen.has(x)); this.say(o, "Learner", c.station, `${known.name}: I have met it before, and now I know it better.`); return;
     }
     // how fast: from the first sign until now it has come from the first damage to what the person sees
     const since = Math.min(o.t - 60, ...c.drifts.map((x) => x.since)), hours = Math.max(4, ((o.t - since) / 60) * (Math.log(1 / D0) / Math.max(0.3, Math.log(d / D0))));
     this.ledger.learn({ type, from: who, name, unseen: (Object.keys(MEASURE) as Measure[]).filter((x) => !seen.has(x)), cause: `Not in the library. ${who} found it and named it.`, share: 0.3, hours: [hours * 0.8, hours * 1.25], stress: 2, gain, notice: d, sense: "a look at the machine", minutes: like.minutes, skill: like.skill, tool: "look", finding: low(name), steps: ["Open the guard", `Remove the cause: ${low(name)}`, `Swap the ${low(LIBRARY[type].name)}`, "Turn it by hand", "Refit the guard"] });
-    c.tests = [{ comp, tool: "look", positive: true, t: o.t }]; c.ask = null; c.plannedAt = -1e9;
-    this.say(o, "Person", c.station, `${who}: ${name}, at the ${low(o.plant.comps[comp].name)}.`);
     this.say(o, "Learner", c.station, `Learned: ${low(name)} (${this.pattern(o, c.station)}). From now on I look for it at every ${low(LIBRARY[type].name)} of this plant.`);
   }
   approved(o: Observation, c: Case, x: Option, who: string) {

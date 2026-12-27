@@ -159,6 +159,23 @@ def test_a_crash_in_the_middle(tmp_path, there):
     assert c.get(ORDER["key"])["state"] == "sent" and len(there.orders) == 1
 
 
+def test_one_job_one_order(tmp_path, there):
+    b, now, _ = box(tmp_path, "maintainx")
+    b.put(ORDER)
+    b.work()                                                          # the first plan has left the building
+    second, third = {**ORDER, "key": "roottwin-line/7/8/900"}, {**ORDER, "key": "roottwin-line/7/9/950"}
+    there.plan[:] = [503]
+    b.put(second, [ORDER["key"]])
+    assert b.get(ORDER["key"])["hold"] == "Replaced by a newer plan" and b.get(second["key"])["body"]["text"].startswith(f"Replaces {b.get(ORDER['key'])['ref']} (no. 4711). ")
+    b.work()                                                          # they are busy: the second one is still here
+    b.put(third, [ORDER["key"], second["key"]])
+    assert b.get(second["key"])["state"] == "withdrawn" and b.get(second["key"])["hold"] == ""
+    now[0] += 1000
+    b.work()
+    assert [r["state"] for r in b.all()] == ["sent", "withdrawn", "sent"] and len(there.orders) == 2
+    assert box(tmp_path, "maintainx")[0].get(ORDER["key"])["hold"] == "Replaced by a newer plan"                 # known after a restart too
+
+
 def test_nobody_approved_and_no_open_door(tmp_path, there, monkeypatch):
     b, _, _ = box(tmp_path, "maximo")
     with pytest.raises(ValueError, match="approvedBy"):

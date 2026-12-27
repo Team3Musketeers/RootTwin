@@ -74,13 +74,13 @@ export function LiveLead({ g }: { g: LivePlay }) {
   </>;
 }
 
-const WAY: Record<Sent["state"], string> = { ready: "goes out now", sending: "goes out now", waiting: "waits, the other side is busy", unsure: "may have arrived: asking", sent: "arrived", look: "look for it there", refused: "refused" };
+const WAY: Record<Sent["state"], string> = { ready: "goes out now", sending: "goes out now", waiting: "waits, the other side is busy", unsure: "may have arrived: asking", sent: "arrived", look: "look for it there", refused: "refused", withdrawn: "taken back in time" };
 /** What has become of the approved work orders on the other side. */
 function Orders({ g, rows }: { g: LivePlay; rows: Sent[] }) {
   return (
     <Section title="Work orders sent out" right={rows[0].system}>
       <ul className="space-y-2 text-body">{rows.slice(-4).reverse().map((r) => <li key={r.key}><div className="flex justify-between gap-3"><span className="min-w-0 truncate text-hmi-text" title={r.title}>{r.title}</span><span className={`shrink-0 ${r.state === "refused" || r.state === "look" || r.hold ? "text-warn" : "text-hmi-muted"}`}>{r.remote ? `no. ${r.remote}` : WAY[r.state]}</span></div>
-        <p className="text-meta text-hmi-dim">{r.hold ? "On hold here: stop it there too. " : ""}{r.remote ? "" : `${r.why}${r.why ? ". " : ""}`}Approved by {low(r.by)}, our number {r.ref}.</p>
+        <p className="text-meta text-hmi-dim">{r.hold ? `${r.hold}: stop it there too. ` : ""}{r.remote ? "" : `${r.why}${r.why ? ". " : ""}`}Approved by {low(r.by)}, our number {r.ref}.</p>
         {(r.state === "refused" || r.state === "look") && <button className={`${plain} mt-1 h-7 px-2 text-meta`} onClick={() => void g.source.resend(r.key)}>Try again</button>}</li>)}</ul>
     </Section>
   );

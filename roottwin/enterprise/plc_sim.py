@@ -236,8 +236,7 @@ async def serve(pack: dict, endpoint: str, factor: float = 300.0, seed: int = 11
     def give(name: str, args: list, out: list):
         def add(f):
             async def call(_parent, *a):
-                r = f(*a)
-                return list(r) if isinstance(r, tuple) else r
+                return f(*a)                                 # several answers have to stay a tuple: a list would travel as one array
             todo.append(demo.add_method(ua.NodeId(f"Demo.{name}", idx), name, uamethod(call), args, out))
         return add
     todo: list = []

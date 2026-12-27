@@ -89,8 +89,9 @@ def test_a_worn_bearing_is_found_over_opc_ua_and_swapped_before_it_breaks(tmp_pa
         assert said["broken"] is None and "out:work" in does and any(e["a"].get("agent") == "Watcher" for e in said["entries"])
         order = next(e["a"] for e in said["entries"] if e["a"]["do"] == "out:work")
         sent = httpx.get(f"{s.url}/live/orders").json()                                  # and it has arrived in a maintenance system: our own stand-in
-        assert [(r["state"], r["remote"], r["by"]) for r in sent["rows"]] == [("sent", "4711", "autopilot")] and sent["connected"]
-        assert module._there[sent["rows"][0]["ref"]]["title"] == order["title"] and any(e["a"]["do"] == "outbox" and e["a"]["state"] == "sent" for e in said["entries"])
+        *older, last = sent["rows"]                                                      # the plan may have changed on the way: then the older order is marked
+        assert (last["state"], last["by"], last["hold"]) == ("sent", "autopilot", "") and last["remote"] and all(r["hold"] or r["state"] == "withdrawn" for r in older) and sent["connected"]
+        assert module._there[last["ref"]]["title"] == order["title"] and any(e["a"]["do"] == "outbox" and e["a"]["state"] == "sent" for e in said["entries"])
         assert order["station"] == "PRS" and order["part"] == "bearing" and "Lock out first" in order["text"]
         assert httpx.get(f"{s.url}/live").json()["watching"] is True
     assert (tmp_path / "roottwin-line.state.json").is_file()                            # goes on here next time
@@ -105,6 +106,8 @@ def test_only_the_right_person_may_answer_and_a_dead_night_watch_comes_back(tmp_
         assert "no longer" in c.post("/live/act", json={"a": {"do": "approve", "case": 1, "option": "x"}}).json()["detail"]
         assert c.post("/live/hand", json={"do": "Trouble", "args": ["PRS.bearing", "nonsense", 20]}).json() == {"result": False}
         assert c.post("/live/hand", json={"do": "Format", "args": []}).status_code == 422
+        assert c.post("/live/hand", json={"do": "Look", "args": ["PRS"]}).json() == {"result": ["", "", 0.0]}      # a healthy station: three answers, not one list
+        assert c.post("/live/hand", json={"do": "Swap", "args": ["PRS.bearing"]}).json() == {"result": [False, 0.0, ""]}
         for h in ({"origin": "https://example.org"}, {"host": "example.org"}):                                  # another website in the same browser
             assert c.post("/live/act", json={"a": {"do": "ceiling", "value": 3}}, headers=h).status_code == 403
         auth.people.add("amal", "technician", "a long secret 1")

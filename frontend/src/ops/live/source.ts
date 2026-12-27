@@ -14,7 +14,7 @@ export interface Me { name: string | null; role: string | null; may: string[] }
 export interface Wire { at: number; topic: string; body: string }
 export type Bench = [worn: boolean, far: number, other: string];
 /** An approved work order on its way to the maintenance system of the company (roottwin/enterprise/outbox.py). */
-export interface Sent { key: string; ref: string; state: "ready" | "sending" | "waiting" | "unsure" | "sent" | "look" | "refused"; remote: string | null; why: string; system: string; tested: string; title: string; start: string; by: string; hold: boolean }
+export interface Sent { key: string; ref: string; state: "ready" | "sending" | "waiting" | "unsure" | "sent" | "look" | "refused" | "withdrawn"; remote: string | null; why: string; system: string; tested: string; title: string; start: string; by: string; hold: string }
 export interface Source {
   readonly live: LiveSession; readonly simulated: boolean; readonly from: string; readonly me: Me;
   /** Counts the states that came in: the page looks when it changes. */

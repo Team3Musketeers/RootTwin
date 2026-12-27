@@ -108,7 +108,6 @@ class Live:
         self.coming: list[tuple[float, str]] = []            # simulated plant: spares on their way, (when, which)
         self.write_speed = None
         self.outbox = None                                   # enterprise/outbox.py: work orders for the maintenance system of the company
-        self.held: set[str] = set()                          # orders that are out there and should wait
 
     # ------------------------------------------------------------ the night watch speaks
     def hear(self, line: str) -> None:
@@ -134,9 +133,12 @@ class Live:
             if m["do"] == "order" and self.demo:             # its store: the part comes when the plant file says
                 self.coming.append((self.now + 3600 * m["hours"], m["part"]))
             if self.outbox and m["do"] == "work":
-                self.outbox.put(m["order"])
+                case = m["order"]["key"].rsplit("/", 2)[0]   # plant / case: a newer plan for the same case replaces the older one
+                self.outbox.put(m["order"], [r["key"] for r in self.outbox.all() if r["key"].rsplit("/", 2)[0] == case])
             if self.outbox and m["do"] == "hold":            # what has left the building only a person can take back
-                self.held |= {r["key"] for r in self.outbox.all() if r["key"].split("/")[2:3] == [str(m["job"])]}
+                for r in self.outbox.all():
+                    if r["key"].split("/")[2:3] == [str(m["job"])]:
+                        self.outbox.hold(r["key"], "The agents doubt the reason for it")
             if self.outbox and m["do"] in ("work", "hold"):
                 self.show(self.orders())
         elif k == "ready" and self.demo:                     # the first morning went by quickly, from now on people can follow
@@ -161,7 +163,7 @@ class Live:
 
     def orders(self) -> str:
         """The work orders as one line for the browsers."""
-        rows = [] if self.outbox is None else [{**{k: r[k] for k in ("key", "ref", "state", "remote", "why", "system", "tested")}, "title": r["body"]["title"], "start": r["body"]["start"], "by": r["body"]["approvedBy"], "hold": r["key"] in self.held} for r in self.outbox.all()[-20:]]
+        rows = [] if self.outbox is None else [{**{k: r[k] for k in ("key", "ref", "state", "remote", "why", "system", "tested")}, "title": r["body"]["title"], "start": r["body"]["start"], "by": r["body"]["approvedBy"], "hold": r["hold"]} for r in self.outbox.all()[-20:]]
         return json.dumps(dict(k="orders", rows=rows, connected=self.outbox is not None))
 
     async def deliver(self, stop: asyncio.Event) -> None:

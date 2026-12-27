@@ -11,7 +11,10 @@ its fields are called, is one mapping file (config/outbox/*.yaml): no code per s
   3. A clear no (400, 404, 422...) is never repeated. A person reads the reason and corrects the mapping or the order.
   4. Addresses and passwords come from the environment, never from the browser and never into the log.
 
-States: ready -> sent, or ready -> waiting (try again later), unsure (ask first), look (a person has to), refused.
+  5. One job, one order. A newer plan takes the place of the older one: what has not left yet is taken back, what has left is
+     marked, and the new order names the number it replaces. Taking it back over there is up to a person.
+
+States: ready -> sent, or ready -> waiting (try again later), unsure (ask first), look (a person has to), refused, withdrawn.
 `tested` in the mapping file says against what a mapping was tried. All files in this repository: our own stand-in only.
 """
 from __future__ import annotations
@@ -178,6 +181,7 @@ class Outbox:
         self._wire, self._token = wire, ""
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.execute("CREATE TABLE IF NOT EXISTS orders (key TEXT PRIMARY KEY, ref TEXT, state TEXT, tries INT, next REAL, remote TEXT, why TEXT, made REAL, body TEXT)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS holds (key TEXT PRIMARY KEY, why TEXT)")
         self.db.execute("UPDATE orders SET state = 'unsure' WHERE state = 'sending'")             # the computer stopped in the middle
 
     @property
@@ -185,20 +189,38 @@ class Outbox:
         self._wire = self._wire or Wire(self.mapping)
         return self._wire
 
-    def put(self, order: dict) -> dict:
-        """Writes an approved order down. The same key again changes nothing: a double click is one order."""
+    def put(self, order: dict, instead_of: list[str] | tuple[str, ...] = ()) -> dict:
+        """Writes an approved order down. The same key again changes nothing: a double click is one order.
+        `instead_of`: keys of older orders for the same job, see rule 5."""
         missing = [k for k in NEEDS if not order.get(k)]
         if missing:
             raise ValueError("missing: " + ", ".join(missing))
+        there = []
+        for key in instead_of:
+            if key != order["key"] and self.hold(key, "Replaced by a newer plan"):
+                old = self.get(key)
+                there.append(old["ref"] + (f" (no. {old['remote']})" if old["remote"] else ""))
+        if there:
+            order = {**order, "text": f"Replaces {', '.join(there)}. {order['text']}"}
         self.db.execute("INSERT OR IGNORE INTO orders VALUES (?,?,'ready',0,0,NULL,'',?,?)", (order["key"], reference(order["key"]), self.clock(), json.dumps(order, ensure_ascii=False)))
         return self.get(order["key"])
+
+    def hold(self, key: str, why: str) -> bool:
+        """This order should not be carried out. True: it is out there, or may be, and a person has to stop it there."""
+        if self.db.execute("UPDATE orders SET state = 'withdrawn', why = ? WHERE key = ? AND state IN ('ready', 'waiting', 'refused')", (why, key)).rowcount:
+            return False
+        if self.db.execute("SELECT 1 FROM orders WHERE key = ? AND state != 'withdrawn'", (key,)).fetchone() is None:
+            return False
+        self.db.execute("INSERT OR IGNORE INTO holds VALUES (?, ?)", (key, why))
+        return True
 
     def get(self, key: str) -> dict:
         return next(r for r in self.all() if r["key"] == key)
 
     def all(self) -> list[dict]:
         names = ("key", "ref", "state", "tries", "next", "remote", "why", "made", "body")
-        return [{**dict(zip(names, r)), "body": json.loads(r[8]), "system": self.mapping["system"], "tested": self.mapping.get("tested", "never")} for r in self.db.execute("SELECT * FROM orders ORDER BY made")]
+        held = dict(self.db.execute("SELECT key, why FROM holds"))
+        return [{**dict(zip(names, r)), "body": json.loads(r[8]), "hold": held.get(r[0], ""), "system": self.mapping["system"], "tested": self.mapping.get("tested", "never")} for r in self.db.execute("SELECT * FROM orders ORDER BY made")]
 
     def again(self, key: str) -> None:
         """A person looked, or corrected the mapping: try once more, asking first."""

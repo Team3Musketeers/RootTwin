@@ -5,8 +5,8 @@
 //   technician        the check by hand, the lockout, the swap, the honest report
 import { passes, type Agents, type Case, type Option } from "./agents";
 import type { Level } from "./agents/ledger";
-import { MODES, TOOL, type PartType, type Tool, low } from "./library";
-import type { Person, Plant } from "./pack";
+import { MODES, TOOL, type Tool, low } from "./library";
+import type { Order, Person, Plant, Spare } from "./pack";
 import { agents, rounds, type Policy } from "./policies";
 import { Session, type Scenario } from "./session";
 import { isStranger, type Stranger } from "./strangers";
@@ -31,10 +31,11 @@ export type Act =
   | { do: "check"; who: string; comp: number; tool: Tool; case: number | null } | { do: "sensor"; case: number; who: string }
   | { do: "lock"; step: number } | { do: "skip" } | { do: "swapped" } | { do: "report"; worn: boolean; other?: string; far?: number }
   | { do: "risk"; value: number } | { do: "ceiling"; value: Level }
-  | { do: "speed"; station: number; value: number } | { do: "backup"; station: number; on: boolean } | { do: "buy"; part: PartType }
+  | { do: "speed"; station: number; value: number } | { do: "backup"; station: number; on: boolean } | { do: "buy"; part: string }
   // only on a live plant (live/play.ts), where no simulation knows the answer
   | { do: "answer"; task: number; positive: boolean } | { do: "explain"; task: number; comp: number; name: string; worn: number } | { do: "settle"; task: number; what: string }
-  | { do: "begin"; job: number } | { do: "arrived"; part: PartType } | { do: "normal"; signal: number } | { do: "broke"; station: number; comp: number };
+  | { do: "begin"; job: number } | { do: "arrived"; part: string } | { do: "normal"; signal: number } | { do: "broke"; station: number; comp: number }
+  | { do: "import"; anchor: number; spares?: Spare[]; orders?: Order[]; crew?: Person[] };
 
 export const PACE = { slow: 4, normal: 16, fast: 60 };      // plant minutes per second
 export interface Score { money: number; uptime: number; service: number; safety: number; total: number; grade: string; cost: number }

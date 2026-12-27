@@ -1,0 +1,30 @@
+# SAP S/4HANA (on premise and cloud): one maintenance notification per order. OData V2, service API_MAINTNOTIFICATION.
+# The external reference (QMEL-REFNUM, 20 characters) carries our number, so a lost answer can be cleared up.
+# No MaintPriority on purpose: with a priority, V2 overwrites the dates that we send (SAP help, "Additional Information").
+system: SAP S/4HANA, maintenance notification
+tested: our own stand-in only
+docs: https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/9a02a02d849d4b38a7320d94a71d2a22/3ee214cf240f495cb767765d1a7f773e.html
+base: ${SAP_URL}
+auth: basic ${SAP_USER} ${SAP_PASSWORD}
+token: { from: HEAD /sap/opu/odata/sap/API_MAINTNOTIFICATION/MaintenanceNotification, header: X-CSRF-Token }
+# SAP Gateway can refuse doubles itself (headers RequestID and RepeatabilityCreation). Only switch it on where the service is set
+# up for it in SPRO, "Define Settings for Idempotent Services": everywhere else the answer is 412 and nothing is created.
+# headers: { RequestID: "{guid}", RepeatabilityCreation: "{made}" }
+find:
+  send: GET /sap/opu/odata/sap/API_MAINTNOTIFICATION/MaintenanceNotification?$format=json&$top=1&$filter=MaintNotifExtReferenceNumber eq '{ref}'
+  id: d.results.0.MaintenanceNotification
+create:
+  send: POST /sap/opu/odata/sap/API_MAINTNOTIFICATION/MaintenanceNotification
+  id: d.MaintenanceNotification
+  body:
+    NotificationType: ${SAP_NOTIFICATION_TYPE:-M1}
+    NotificationText: "{title|cut 40}"
+    MaintNotifLongTextForEdit: "{text}"
+    TechnicalObject: "{asset}"
+    TechObjIsEquipOrFuncnlLoc: "{asset|map *=EAMS_EQUI}"
+    MaintenanceObjectIsDown: "{down}"
+    RequiredStartDate: "{start|odata day}"
+    RequiredStartTime: "{start|odata time}"
+    RequiredEndDate: "{end|odata day}"
+    RequiredEndTime: "{end|odata time}"
+    MaintNotifExtReferenceNumber: "{ref}"

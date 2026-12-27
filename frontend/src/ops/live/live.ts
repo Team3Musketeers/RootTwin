@@ -4,8 +4,8 @@
 // on the server (brain.ts); browsers hold a mirror of it (state.ts).
 import { Agents, type Case, type Option, type Wish } from "../agents";
 import type { Level } from "../agents/ledger";
-import { MODES, TOOL, low, type Measure, type PartType, type Tool } from "../library";
-import type { Plant } from "../pack";
+import { MODES, TOOL, low, type Measure, type Tool } from "../library";
+import { shelve, type Order, type Person, type Plant, type Spare } from "../pack";
 import { door, normalOf, SAMPLE, type Observation, type Readings } from "../sensors";
 import type { Task } from "../session";
 import { World, type Job } from "../world";
@@ -45,12 +45,13 @@ export type LiveAct =
   | { do: "explain"; task: number; comp: number; name: string; worn: number } | { do: "settle"; task: number; what: string }      // answers to an open question: this is broken; nothing is, but this has changed
   | { do: "start"; job: number } | { do: "finish"; job: number; worn: boolean; other: string; far: number }      // locked out and at work; done. far: how far gone the old part was
   | { do: "sensor"; case: number; bad: boolean } | { do: "normal"; signal: number }
-  | { do: "arrived"; part: PartType } | { do: "broke"; station: number; comp: number }
-  | { do: "risk"; value: number } | { do: "ceiling"; value: Level };
+  | { do: "arrived"; part: string } | { do: "broke"; station: number; comp: number }
+  | { do: "risk"; value: number } | { do: "ceiling"; value: Level }
+  | { do: "import"; anchor: number; spares?: Spare[]; orders?: Order[]; crew?: Person[] };        // the lists of the company (erp.ts), hours counted from the wall clock time `anchor`
 /** A work order for the maintenance system of the company (roottwin/enterprise/outbox.py). */
-export interface WorkOrder { key: string; approvedBy: string; title: string; text: string; station: string; part: string; start: string; end: string; minutes: number; person: string }
+export interface WorkOrder { key: string; approvedBy: string; title: string; text: string; station: string; part: string; start: string; end: string; minutes: number; person: string; asset?: string; priority: 1 | 2 | 3; down: boolean }
 /** What the outside has to do. Nothing of it touches a machine without a person. */
-export type Out = { do: "speed"; station: string; speed: number } | { do: "order"; part: PartType; express: boolean } | { do: "work"; order: WorkOrder } | { do: "hold"; job: number; station: string; part: string };
+export type Out = { do: "speed"; station: string; speed: number } | { do: "order"; part: string; express: boolean; hours: number } | { do: "work"; order: WorkOrder } | { do: "hold"; job: number; station: string; part: string };
 
 class Signals implements Readings {
   times: number[] = []; r: number[][]; x: number[][]; ran: number[][]; mean: number[]; sd: number[]; phi: number[]; creep: number[] = [];
@@ -68,6 +69,8 @@ export class LiveSession {
   tasks: Task[] = []; result: { t: number; comp: number; tool: Tool; positive: boolean } | null = null; checks = 0; readonly safety: { t: number; text: string; points: number }[] = [];
   out: Out[] = []; readonly end = Infinity; readonly over = false;
   hallNormal = 22; productNormal = "";
+  /** What has replaced the plant file since: people and spares from the lists of the company. */
+  company: { spares: Spare[] | null; crew: Person[] | null; from: string } = { spares: null, crew: null, from: "" };
   /** Counts how often past readings were changed: a browser then needs the whole picture, not only the new rows. */
   rewritten = 0;
   private queue: ({ slot: Slot } | { act: LiveAct; who: string; done: (why: string | null) => void })[] = []; private wishes: Wish[] = [];
@@ -75,7 +78,7 @@ export class LiveSession {
   constructor(readonly plant: Plant, readonly learn = LEARN) {
     this.feed = new Feed(plant); this.world = new Shadow(plant, 1); this.world.t = NaN;
     const names = new Map<number, string>(), { clock } = this.feed;
-    this.world.cal.day = (d) => { if (Number.isNaN(clock.epoch + d)) return ""; if (!names.has(d)) names.set(d, new Intl.DateTimeFormat("en-GB", { timeZone: plant.pack.calendar.zone, weekday: "short" }).format(clock.epoch + (d * 1440 - plant.start + 720) * 60_000)); return names.get(d)!; };
+    this.world.cal.day = (d) => { if (Number.isNaN(clock.epoch + d)) return ""; if (!names.has(d)) names.set(d, new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(clock.epoch + (d * 1440 - plant.start + 720) * 60_000)); return names.get(d)!; };
     this.sensors = new Signals(plant, () => this.observe()); this.learned = plant.signals.map(() => 0); this.still = plant.stations.map(() => 0);
     this.agents = new Agents(this.observe()); this.agents.patient = true;
   }
@@ -169,12 +172,12 @@ export class LiveSession {
     const level = this.agents.ledger.level(this.agents.settings.ceiling), w = this.world;
     for (const x of this.wishes.splice(0)) {
       if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) { w.cancel(j); this.out.push({ do: "hold", job: j.id, station: this.plant.stations[x.station].id, part: this.plant.comps[x.comp].id }); } }
-      else if (x.do === "buy" && level >= 2 && w.partAt(this.plant.comps[x.comp].type) === Infinity) { this.order(this.plant.comps[x.comp].type, x.express); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${this.plant.comps[x.comp].type} without asking: the record allows it.` }); }
+      else if (x.do === "buy" && level >= 2 && w.partAt(this.plant.comps[x.comp].spare) === Infinity) { this.order(this.plant.comps[x.comp].spare, x.express); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${this.plant.comps[x.comp].spare} without asking: the record allows it.` }); }
       else if (x.do === "slow" && level >= 3 && w.speed[x.station] > x.speed) { this.setSpeed(x.station, x.speed); this.agents.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Asked the controller for ${Math.round(x.speed * 100)} % at the ${low(this.plant.stations[x.station].name)}: it can be undone.` }); }
     }
   }
   private setSpeed(station: number, speed: number) { this.feed.asked[station] = speed; this.out.push({ do: "speed", station: this.plant.stations[station].id, speed }); }
-  private order(part: PartType, express: boolean) { this.world.buy(part, express); this.out.push({ do: "order", part, express }); }
+  private order(part: string, express: boolean) { const s = this.plant.spares[part]; this.world.buy(part, express); this.out.push({ do: "order", part, express, hours: express ? s.expressHours : s.leadHours }); }
 
   // ------------------------------------------------------------ people decide and report
   private perform(a: LiveAct, who: string): string | null {
@@ -200,11 +203,11 @@ export class LiveSession {
         return null;
       }
       case "start": {
-        const j = w.jobs.find((x) => x.id === a.job), part = j && plant.comps[j.comp].type, p = plant.pack.crew.find((x) => x.id === who || x.name === who);
+        const j = w.jobs.find((x) => x.id === a.job), part = j && plant.comps[j.comp].spare, p = plant.pack.crew.find((x) => x.id === who || x.name === who);
         if (!j || !part || j.state !== "planned") return "This work order is not waiting.";
         if (!p?.authorised) return "Only an authorised person of the crew may lock out.";
         if ((w.stock[part] ?? 0) < 1) return `No ${part} on the shelf.`;
-        w.stock[part]!--; j.who = p.id; j.state = "working"; j.left = j.minutes; w.money.parts += plant.spares[part]!.price * (j.kind === "breakdown" ? 1.8 : 1); return null;
+        w.stock[part]--; j.who = p.id; j.state = "working"; j.left = j.minutes; w.money.parts += plant.spares[part].price * (j.kind === "breakdown" ? 1.8 : 1); return null;
       }
       case "finish": {
         const j = w.jobs.find((x) => x.id === a.job); if (!j || j.state !== "working") return "This job has not begun.";
@@ -221,15 +224,34 @@ export class LiveSession {
       case "broke": { const c = plant.comps[a.comp]; if (!c || c.station !== a.station) return "This part is not at this station."; this.broke(a.station, a.comp, this.agents.open(a.station).find((k) => k.forecast?.comp === a.comp)?.forecast!.mode ?? Object.values(MODES).find((m) => m.type === c.type)!.code); return null; }
       case "risk": this.agents.settings.risk = a.value; for (const x of this.agents.open()) x.plannedAt = -1e9; return null;
       case "ceiling": this.agents.settings.ceiling = a.value; return null;
+      case "import": return this.bring(a, who);
     }
   }
+  /** Lists of the company take the place of what the plant file assumed. Everything is planned again with them. */
+  private bring(a: Extract<LiveAct, { do: "import" }>, who: string): string | null {
+    const w = this.world, first = this.feed.clock.at(a.anchor) / 60, num = (...x: unknown[]) => x.every((v) => typeof v === "number" && Number.isFinite(v)), list = <T>(x: T[] | undefined) => (Array.isArray(x) && x.length && x.length <= 500 ? x : null), spares = list(a.spares), orders = list(a.orders), crew = list(a.crew);
+    if (!num(first)) return "The plant has not said yet what time it is.";
+    if ((a.spares && !spares) || (a.orders && !orders) || (a.crew && !crew) || !(spares || orders || crew)) return "There is nothing in this list, or too much.";
+    if (spares?.some((s) => !num(s.stock, s.price, s.leadHours) || s.stock < 0 || !this.plant.comps.some((c) => c.type === s.part)) || orders?.some((o) => !o.id || !num(o.units, o.dueHour) || o.units <= 0) || crew?.some((p) => !p.id || !p.name || !Array.isArray(p.skills) || !p.duty?.every((d) => num(...d)))) return "This list cannot be read.";
+    if (crew && !crew.some((p) => p.authorised)) return "Nobody in this list may lock a machine out. Say who may.";
+    if (crew) this.company.crew = crew.map(({ id, name, skills, shift, authorised, duty }) => ({ id, name, skills, shift, authorised: !!authorised, duty: duty!.map(([p, q]): [number, number] => [p + first, q + first]) }));
+    if (spares) this.company.spares = spares;
+    this.company.from = who; this.settleIn();
+    if (spares) { w.stock = Object.fromEntries(Object.entries(this.plant.spares).map(([k, s]) => [k, s.stock])); for (const d of w.deliveries) if (!(d.part in this.plant.spares)) d.part = this.plant.comps.find((c) => d.part.startsWith(c.type))?.spare ?? d.part; }
+    if (orders) w.reorder(orders.map((o) => ({ ...o, dueHour: o.dueHour + first, latePerHour: o.latePerHour ?? 0 })));
+    for (const c of this.agents.open()) if (c.state !== "approved") c.plannedAt = -1e9;
+    this.agents.log.push({ t: w.t, agent: "Person", station: 0, text: `${who} brought ${[spares && "the stock", orders && `${orders.length} open orders`, crew && "the shift plan"].filter(Boolean).join(", ")} up to date.` });
+    return null;
+  }
+  /** Puts people and spares of the company into the plant: here, after a restart, and in every browser. */
+  settleIn() { const { crew, spares } = this.company; if (crew) this.plant.pack.crew = crew; if (spares) shelve(this.plant, spares); }
   private approve(c: Case, x: Option, who: string) {
     const w = this.world, f = c.forecast!, m = MODES[f.mode], comp = this.plant.comps[f.comp], st = this.plant.stations[comp.station], start = Math.max(this.t, x.start), iso = (t: number) => this.feed.clock.iso(t);
-    if ((x.buy === "normal" || x.buy === "express") && w.partAt(comp.type) > x.eta + 30) this.order(comp.type, x.buy === "express");
+    if ((x.buy === "normal" || x.buy === "express") && w.partAt(comp.spare) > x.eta + 30) this.order(comp.spare, x.buy === "express");
     const j = w.schedule(f.comp, f.mode, start, x.who?.id ?? null);
     if (x.speed < 1) { this.setSpeed(c.station, x.speed); this.slowed.set(c.station, c); }
     this.agents.approved(this.observe(), c, x, who);
-    this.out.push({ do: "work", order: { key: `${this.plant.pack.id}/${c.id}/${j.id}/${Math.round(start)}`, approvedBy: who, title: `Swap the ${low(comp.name)}, ${low(st.name)}`, station: st.id, part: comp.id, start: iso(start), end: iso(start + m.minutes + 14), minutes: m.minutes + 14, person: x.who?.name ?? "",
+    this.out.push({ do: "work", order: { key: `${this.plant.pack.id}/${c.id}/${j.id}/${Math.round(start)}`, approvedBy: who, title: `Swap the ${low(comp.name)}, ${low(st.name)}`, station: st.id, part: comp.id, start: iso(start), end: iso(start + m.minutes + 14), minutes: m.minutes + 14, person: x.who?.name ?? "", asset: comp.spec.asset ?? st.asset, priority: f.likely - this.t < 720 ? 1 : f.likely - this.t < 2880 ? 2 : 3, down: w.down[st.index] >= 0,
       text: `${m.name} (${Math.round(c.suspects[0].p * 100)} % sure). Likely to stop ${w.cal.label(f.likely)}, between ${w.cal.label(f.early)} and ${w.cal.label(f.late)}. Lock out first. ${m.steps.map((q, i) => `${i + 1}. ${q}`).join(" ")}` } });
   }
 }

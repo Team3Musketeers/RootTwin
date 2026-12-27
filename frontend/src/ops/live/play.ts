@@ -42,7 +42,7 @@ export class LivePlay implements Shift {
     if (first) this.recall();
     this.board.look();
     const { comps, stations } = this.plant, w = this.session.world;
-    for (const j of w.jobs) if (j.state === "planned" && j.at <= this.t && (w.stock[comps[j.comp].type] ?? 0) > 0 && this.fresh(`job${j.id}`)) this.board.alert("job", `Lock out the ${low(stations[comps[j.comp].station].name)} and swap the ${low(comps[j.comp].name)}`, "technician", comps[j.comp].station, j.comp);
+    for (const j of w.jobs) if (j.state === "planned" && j.at <= this.t && (w.stock[comps[j.comp].spare] ?? 0) > 0 && this.fresh(`job${j.id}`)) this.board.alert("job", `Lock out the ${low(stations[comps[j.comp].station].name)} and swap the ${low(comps[j.comp].name)}`, "technician", comps[j.comp].station, j.comp);
     for (const k of this.session.tasks) if (this.fresh(`task${k.id}`)) this.board.alert("ask", `${this.session.name(k.who)} is at the ${low(stations[comps[k.comp].station].name)}. What do they find?`, "technician", comps[k.comp].station, k.comp, k.caseId);
     if (first) this.board.alerts.length = 0;             // what was there before this page was opened is no news
     this.version++;
@@ -59,7 +59,7 @@ export class LivePlay implements Shift {
   act(a: Act) {
     const lead = "The lead", w = this.work, task = "task" in a ? this.session.tasks.find((k) => k.id === a.task) : undefined;
     switch (a.do) {
-      case "approve": case "decline": case "risk": case "ceiling": case "arrived": case "normal": case "broke": this.send(a, a.do === "risk" || a.do === "ceiling" ? "The manager" : lead); return;
+      case "approve": case "decline": case "risk": case "ceiling": case "arrived": case "normal": case "broke": case "import": this.send(a, a.do === "risk" || a.do === "ceiling" ? "The manager" : lead); return;
       case "check": this.send({ do: "send", case: a.case, who: a.who, comp: a.comp, tool: a.tool }, a.who); return;
       case "answer": case "explain": case "settle": this.send(a, task?.who ?? lead); return;
       case "sensor": { const c = this.agents.open().find((x) => x.id === a.case), tag = c && this.plant.signals[c.suspects[0].signal]?.tag; void (tag && this.live.hand ? this.live.hand("NewSensor", tag) : Promise.resolve(true)).then((bad) => this.send({ do: "sensor", case: a.case, bad: bad !== false }, a.who)); return; }

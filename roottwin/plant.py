@@ -68,7 +68,9 @@ def check(pack) -> list[str]:
     twice("signals", [s["tag"] for s in pack["signals"]])
     twice("crew", [c["id"] for c in pack["crew"]])
     twice("orders", [o["id"] for o in pack["orders"]])
-    twice("spares", [s["part"] for s in pack["spares"]])
+    twice("spares", [k for s in pack["spares"] for k in s.get("fits", [s["part"]])])
+    kinds = {f"{s['id']}.{d['id']}": d["type"] for s in pack["stations"] for d in s["drive"]}
+    out += [f'spares.{s["part"]}: there is no {s["part"]} called "{k}"' for s in pack["spares"] for k in s.get("fits", []) if kinds.get(k) != s["part"]]
     places = set()
     for s in pack["stations"]:
         twice(f"stations.{s['id']}.drive", [d["id"] for d in s["drive"]])

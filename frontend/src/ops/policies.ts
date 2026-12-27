@@ -13,10 +13,10 @@ export type Policy = (s: Session) => void;                // called after every 
 /** What a skilled person does with a part known to be worn: get the spare fast, then swap it in the next stop that is not
  *  too far. How long it will last is not known, so the express fee is always paid when the normal way takes half a day. */
 function react(s: Session, comp: number, mode: string, d: number) {
-  const w = s.world, type = s.plant.comps[comp].type;
+  const w = s.world, part = s.plant.comps[comp].spare;
   if (w.jobs.some((j) => j.comp === comp && j.state !== "done" && j.state !== "cancelled")) return;
-  if (w.partAt(type) === Infinity) w.buy(type, s.plant.spares[type]!.leadHours > 12);
-  const ready = Math.max(w.t + 15, w.partAt(type) + 20), stop = w.cal.nextStop(ready);
+  if (w.partAt(part) === Infinity) w.buy(part, s.plant.spares[part].leadHours > 12);
+  const ready = Math.max(w.t + 15, w.partAt(part) + 20), stop = w.cal.nextStop(ready);
   w.schedule(comp, mode, d <= 0.8 && stop && stop.at - ready < 8 * 60 ? stop.at : ready, null);
 }
 const staffed = (s: Session) => s.plant.pack.crew.some((p) => s.world.cal.onDuty(p, s.t) && !s.world.isAway(p.id));

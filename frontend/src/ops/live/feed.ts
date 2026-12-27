@@ -22,21 +22,30 @@ export const sensorName = (p: Plant, j: number) => { const s = p.signals[j]; ret
 /** Logarithm of a ratio; for values that may be zero or negative the relative difference, which is the same for small changes. */
 const ratio = (x: number, e: number) => (x > 0 && e > 0 ? Math.log(x / e) : (x - e) / (Math.abs(e) || 1));
 
-/** Minutes since the first start of the day (`startsAt`), so that shifts and planned stops fall on the right hour. */
+const DAY = 86_400_000, wall = (y: number, m: number, d: number, h: number, i: number, s: number) => Date.UTC(y, m - 1, d, h, i, s);
+/** Minutes on the clock on the wall of the plant since the first start of the day (`startsAt`), so that shifts and planned stops
+ *  fall on the right hour also after the change to summer time: one hour is missing then, and in autumn one is there twice
+ *  (its second half hour of readings is taken for a repetition and left out). */
 export class PlantClock {
-  epoch = NaN;
-  constructor(private readonly plant: Plant) {}
-  /** Local minute of the day of a moment, in the zone of the plant. */
-  private local(ms: number) {
-    const p = new Intl.DateTimeFormat("en-GB", { timeZone: this.plant.pack.calendar.zone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(ms), n = (k: string) => Number(p.find((x) => x.type === k)!.value);
-    return n("hour") * 60 + n("minute") + n("second") / 60;
+  epoch = NaN;                                           // the wall clock at minute 0, in ms as if it were UTC
+  private quarter = NaN; private ahead = 0; private readonly shows: Intl.DateTimeFormat;
+  constructor(private readonly plant: Plant) { this.shows = new Intl.DateTimeFormat("en-GB", { timeZone: plant.pack.calendar.zone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }); }
+  /** How far the wall clock is ahead of UTC at a moment (ms). Zones change on a quarter of an hour at the most. */
+  private offset(ms: number) {
+    const q = Math.floor(ms / 900_000);
+    if (q !== this.quarter) { const p = this.shows.formatToParts(ms), n = (k: string) => Number(p.find((x) => x.type === k)!.value); this.quarter = q; this.ahead = wall(n("year"), n("month"), n("day"), n("hour"), n("minute"), n("second")) - Math.floor(ms / 1000) * 1000; }
+    return this.ahead;
   }
   t(ts: string | number) {
     const ms = typeof ts === "number" ? (ts < 1e11 ? ts * 1000 : ts) : Date.parse(ts);
-    if (Number.isNaN(this.epoch) && !Number.isNaN(ms)) this.epoch = ms - ((this.local(ms) - clock(this.plant.pack.calendar.startsAt) + 1440) % 1440) * 60_000;
-    return (ms - this.epoch) / 60_000;
+    if (Number.isNaN(ms)) return NaN;
+    const now = ms + this.offset(ms), start = clock(this.plant.pack.calendar.startsAt) * 60_000;
+    if (Number.isNaN(this.epoch)) this.epoch = Math.floor((now - start) / DAY) * DAY + start;
+    return (now - this.epoch) / 60_000;
   }
-  iso(t: number) { return new Date(this.epoch + t * 60_000).toISOString(); }
+  /** Plant minutes of a wall clock time (ms as if it were UTC), as the lists of a company write it. */
+  at(time: number) { return (time - this.epoch) / 60_000; }
+  iso(t: number) { const w = this.epoch + t * 60_000, near = w - this.offset(w); return new Date(w - this.offset(near)).toISOString(); }
 }
 
 interface Window { sum: number[]; raw: number[]; n: number[]; on: number[]; off: number[]; speed: number[]; heard: boolean[]; count: (number | null)[]; hall: number; halls: number; product: string }

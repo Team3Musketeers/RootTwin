@@ -1,6 +1,6 @@
 // What the plant can be seen through. Sensors turn the hidden wear into noisy readings every five minutes, and observe()
 // is the only door for the agents: readings, stock, people, orders and a way to try things in a copy. Never the wear.
-import { MEASURE, MODES, type Measure, type PartType, type Tool } from "./library";
+import { MEASURE, MODES, type Measure, type Tool } from "./library";
 import type { Plant } from "./pack";
 import { Rng, World, type Calendar, type Delivery, type Job } from "./world";
 
@@ -50,8 +50,8 @@ export interface Observation {
    *  `felt`: worked out from the housings themselves, so they are not an hour behind it. */
   readonly hall?: { readonly now: readonly number[]; readonly normal: number; readonly felt?: boolean }; readonly product?: { readonly now: readonly (string | number)[]; readonly normal: string | number };
   readonly speed: readonly number[]; readonly jobs: readonly Job[]; readonly deliveries: readonly Delivery[]; readonly supplierDelay: number; readonly rate: number;
-  stock(part: PartType): number;
-  partAt(part: PartType): number;
+  stock(part: string): number;
+  partAt(part: string): number;
   people(skill: string, t: number): { id: string; name: string; duty: boolean }[];
   /** A copy of the plant in which exactly these faults exist, and nothing else is wrong. */
   fork(beliefs: Belief[], seed: number): World;

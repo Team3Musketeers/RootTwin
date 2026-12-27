@@ -1,0 +1,11 @@
+# Atlas CMMS, open source (AGPL), can run on the same computer. No field for a foreign number: it goes in front of the title.
+# x-api-key needs a licence with API access, also when self-hosted (ApiKeyAuthFilter.java).
+system: Atlas CMMS, work order
+tested: our own stand-in only
+docs: https://github.com/Grashjs/cmms
+base: ${ATLAS_URL:-http://localhost:8080}
+auth: header x-api-key ${ATLAS_KEY}
+create:
+  send: POST /work-orders
+  id: id
+  body: { title: "{ref} {title}", description: "{text}", priority: "{priority|map 1=HIGH 2=HIGH 3=MEDIUM *=LOW}", estimatedStartDate: "{start|utc}", dueDate: "{end|utc}" }

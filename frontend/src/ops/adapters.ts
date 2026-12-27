@@ -65,7 +65,7 @@ const PARTS: [PartType, Words][] = [
   ["screw", ["ballscrew", "ball screw", "vis a bille", "kugelgewinde", "kugelrollspindel"]], ["gearbox", ["gearbox", "getriebe", "reducteur", "reducer", "gbx", "gear"]],
   ["bearing", ["bearing", "brg", "palier", "roulement", "lager"]], ["coupling", ["coupling", "accouplement", "kupplung", "cpl"]], ["belt", ["belt", "courroie", "riemen"]],
   ["seal", ["seal", "garniture", "dichtung", "joint"]], ["cylinder", ["cylinder", "verin", "zylinder", "cyl"]], ["valve", ["valve", "vanne", "ventil", "distributeur", "electrovanne", "vlv"]],
-  ["filter", ["filter", "filtre", "flt"]], ["pump", ["pump", "pompe", "pmp"]], ["shaft", ["shaft", "arbre", "welle"]], ["motor", ["motor", "moteur", "antrieb", "mtr", "mot"]],
+  ["filter", ["filter", "filtre", "flt"]], ["pump", ["pump", "pumpe", "pompe", "pmp"]], ["shaft", ["shaft", "arbre", "welle"]], ["motor", ["motor", "moteur", "antrieb", "mtr", "mot"]],
 ];
 const MACHINES: [MachineKind, Words][] = [
   ["pumpset", ["homogen", "compressor", "compresseur", "kompressor", "ventilat", "geblase", "blower", "pump station", "pumpwerk", "booster", "surpress"]],
@@ -100,6 +100,15 @@ const isa = (tag: string) => /^(?:[A-Z0-9]+[-_.])?([PTFVI])D?[TIEYR][A-Z]?[-_ ]?
 const split = (s: string) => plainWord(s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")).replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").trim();
 const at = (text: string, w: string) => (w.endsWith("$") || (w.length < 5 && !w.includes(" ")) ? ` ${text} `.indexOf(` ${w.replace("$", "")} `) : ` ${text}`.indexOf(w)), has = (text: string, words: Words) => words.find((w) => at(text, w) >= 0);
 /** The part a phrase is about. English and German put it last (pump seal, Motorlager), French puts it first (palier de pompe). */
+/** In a list of materials the thing comes first, its size and its place after it: "Rillenkugellager 6310", "Pump seal 40 mm", "Joint de
+ *  pompe". So the first run of part words decides, in it the last word (German, English) or the first one (French). */
+export function partOf(text: string): PartType | null {
+  const t = split(text), all = PARTS.flatMap(([is, words]) => words.map((word) => ({ is, word, at: at(t, word) }))).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.word.length - a.word.length);
+  if (!all.length || /\b(roulement|palier|joint|garniture|courroie|moteur|pompe|verin|vanne|filtre|reducteur|accouplement|arbre|electrovanne|distributeur)/.test(t)) return all[0]?.is ?? null;
+  let last = all[0];
+  for (const x of all) if (x.at <= last.at + last.word.length + 1 && x.at >= last.at) last = x.at > last.at ? x : last;           // the next word, or the next part of the same German word
+  return last.is;
+}
 function partIn(text: string, first: boolean) {
   const all = PARTS.flatMap(([is, words]) => words.map((word) => ({ is, word, at: at(text, word) }))).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.word.length - a.word.length);
   if (!all.length) return null;

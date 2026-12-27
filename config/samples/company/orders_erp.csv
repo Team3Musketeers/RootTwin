@@ -1,0 +1,7 @@
+Sales Document;Item;Sold-to party;Name 1;Material;Order Quantity;Delivered Quantity;Requested deliv.date;Reason for rejection
+0000118;000010;100210;Car maker North;40001;1,100;0;29.12.2026;
+0000119;000010;100340;Truck maker;40001;1,150;0;30.12.2026;
+0000120;000010;100210;Car maker North;40001;1,250;300;31.12.2026;
+0000120;000020;100210;Car maker North;40002;400;0;02.01.2027;
+0000121;000010;100511;Spare parts trade;40001;250;250;29.12.2026;
+0000122;000010;100511;Spare parts trade;40001;90;0;31.12.2026;Cancelled by customer

@@ -1,0 +1,11 @@
+# Limble CMMS: a task of type 4 (planned work order). meta1 is not shown to people, it is meant for linking systems.
+system: Limble CMMS, planned work order
+tested: our own stand-in only
+docs: https://apidocs.limblecmms.com/
+base: ${LIMBLE_URL:-https://eu-api.limblecmms.com}
+auth: basic ${LIMBLE_ID} ${LIMBLE_SECRET}
+find: { send: "GET /v2/tasks?limit=1&meta1={ref}", id: 0.taskID }
+create:
+  send: POST /v2/tasks
+  id: taskID
+  body: { name: "{title}", locationID: "{=${LIMBLE_LOCATION}|int}", type: 4, due: "{end|unix}", description: "{text}", estimatedTime: "{minutes}", scheduledStart: "{start|unix}", scheduledEnd: "{end|unix}", meta1: "{ref}" }

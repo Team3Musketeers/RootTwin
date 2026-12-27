@@ -1,17 +1,20 @@
 // Connect a plant: the list of tags that a company already has goes in, a plant that runs comes out. Every guess of the
 // computer is on the table with its reason, and a person can change it. Nothing leaves the browser.
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { merge, kindOf, readTable, type Cell } from "./erp";
 import { FACTS, KINDS, nextSensor, open, propose, retool, toPack, type Draft, type DraftStation, type Facts, type Match } from "./adapters";
 import { LIBRARY, MEASURE, type Measure, type PartType, low } from "./library";
-import { complete, validate, type Coverage, type MachineKind, type Plant, type PlantPack } from "./pack";
+import { clock, complete, validate, type Coverage, type MachineKind, type Plant, type PlantPack } from "./pack";
 import { milling, readRecording, type Recording } from "./recorded";
 import { SAMPLES, type Sample } from "./samples";
 import { LineView } from "./scene/LineView";
 import { frame, Scene, Window } from "./scene/Stage";
 import { Session } from "./session";
 import { plain, primary, Section, Tick } from "./ui/bits";
+import { Company, tableOf, useCompany } from "./ui/Company";
 import { Recorded } from "./ui/Recorded";
 
+const NONE: Plant["comps"] = [], HIDE = { names: false };
 const never = () => 0, yes = () => true, nothing = () => undefined, MAX = 2_000_000;
 const KIND: Record<MachineKind, string> = { press: "Press", mill: "Machine tool", carousel: "Rotary machine", conveyor: "Conveyor", tank: "Tanks", pumpset: "Pump set", robot: "Robot cell", packer: "Packer" };
 export const COVER: Record<Coverage, string> = { direct: "own sensor", virtual: "seen from a distance", rounds: "only on rounds" };
@@ -29,6 +32,8 @@ export function Connect({ onRun }: { onRun: (plant: Plant) => void }) {
       if ("pack" in r) { const bad = validate(r.pack); setSrc({ name, draft: null, pack: bad.length ? null : (r.pack as PlantPack), error: bad.length ? `This plant pack has ${bad.length} mistake${bad.length > 1 ? "s" : ""}: ${bad.slice(0, 4).map((b) => `${b.at}: ${b.text}`).join("; ")}` : "" }); return; }
       const rec = readRecording(r.table, name);
       if (rec) { play(rec); return; }
+      const table = readTable(text);
+      if (kindOf(table)) { bring(name, table); return; }
       if (!r.tags.length) throw new Error("No tags found. The first column has to be the name of the tag.");
       const draft = propose(r.tags.slice(0, 400));
       setFacts({ ...FACTS, name: sample?.name ?? name.replace(/\.[a-z]+$/i, "").replace(/[_-]+/g, " "), cycleSec: draft.cycleSec ?? FACTS.cycleSec, ...(sample ? { sector: sample.sector, product: sample.product, marginPerUnit: sample.margin } : {}) });
@@ -37,17 +42,30 @@ export function Connect({ onRun }: { onRun: (plant: Plant) => void }) {
   };
   const take = async (f: File | undefined) => {
     if (!f) return;
+    if (/\.xlsx$/i.test(f.name)) {
+      try { const table = await tableOf(f); if (kindOf(table)) bring(f.name, table); else read(f.name, table.map((r) => r.map((c) => String(c).replace(/\s+/g, " ")).join("\t")).join("\n")); } catch (e) { setSrc({ name: f.name, draft: null, pack: null, error: (e as Error).message }); }
+      return;
+    }
     if (f.size > MAX) { setSrc({ name: f.name, draft: null, pack: null, error: "This file is larger than 2 MB. Export the tag list only, without the recorded values." }); return; }
     const bytes = await f.arrayBuffer(); let text: string;
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { text = new TextDecoder("windows-1252").decode(bytes); }       // what a spreadsheet saves by default in Europe
     read(f.name, text);
   };
-  const made = useMemo(() => {
+  const base = useMemo(() => {
     if (!src || (!src.draft && !src.pack)) return null;
     const pack = src.pack ?? toPack(src.draft!, facts, src.name), problems = src.pack ? [] : validate(pack);
     return { pack, problems, plant: problems.length ? null : complete(pack) };
   }, [src, facts]);
-  const plant = useDeferredValue(made?.plant ?? null), change = (d: Draft) => setSrc({ ...src!, draft: d });
+  // the lists of the company take the place of the assumptions
+  const comps = base?.plant?.comps ?? NONE, today = useMemo(() => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }, []), company = useCompany(comps, today + clock(base?.pack.calendar.startsAt ?? "06:00") * 60_000, HIDE);
+  /** A list that came through the big door. It waits until there is a plant for it. */
+  const bring = (name: string, table: Cell[][]) => { company.add(name, table); if (!src?.draft && !src?.pack) setSrc({ name, draft: null, pack: null, error: "This list is kept. Now bring the tag list or the plant pack it belongs to." }); };
+  const made = useMemo(() => {
+    if (!base?.plant || !company.lists) return base;
+    const { money } = base.pack, pack = merge(base.pack, company.lists, Math.round(money.marginPerUnit * (3600 / Math.max(...base.plant.stations.map((s) => s.cycleSec))) * 0.2)), problems = validate(pack);
+    return { pack, problems, plant: problems.length ? null : complete(pack) };
+  }, [base, company.lists]);
+  const plant = useDeferredValue(made?.plant ?? base?.plant ?? null), change = (d: Draft) => setSrc({ ...src!, draft: d });
   const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(made!.pack, null, 2)], { type: "application/json" })); a.download = `${made!.pack.id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const num = (k: "marginPerUnit" | "cycleSec" | "labourPerHour" | "leadHours" | "people", name: string, unit: string, min: number, max: number) => <label className="flex items-center justify-between gap-3 text-body text-hmi-muted">{name}<span className="flex items-center gap-1.5"><input type="number" className={`hmi num w-20 text-right ${field}`} min={min} max={max} step="any" value={facts[k]} onChange={(e) => { const v = +e.target.value; if (v >= min && v <= max) setFacts({ ...facts, [k]: v }); }} /><span className="w-9 text-meta text-hmi-dim">{unit}</span></span></label>;
   if (import.meta.env.DEV) (window as unknown as { __connect: unknown }).__connect = { read, setView };
@@ -55,8 +73,8 @@ export function Connect({ onRun }: { onRun: (plant: Plant) => void }) {
     <div className="flex min-h-0 flex-1" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void take(e.dataTransfer.files[0]); }}>
       <aside className="relative z-10 flex w-[372px] shrink-0 flex-col overflow-y-auto border-r border-hmi-line bg-hmi-panel">
         <div className="px-4 pb-3 pt-4"><h1 className="cond text-[23px] font-semibold leading-7">Your machines are different. Their parts are not.</h1><p className="mt-1.5 text-body text-hmi-muted">Bring the tag list of your controller, SCADA or historian: the plant, its 3D model and its agents build themselves from it. Or bring recorded readings: the watcher reads them. The file stays in this browser.</p>
-          <input ref={file} type="file" accept=".csv,.txt,.tsv,.json" className="hidden" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
-          <button className={`${primary} mt-3`} onClick={() => file.current?.click()}>Choose a file</button><span className="ml-3 text-meta text-hmi-dim">CSV or JSON, or drop it here</span></div>
+          <input ref={file} type="file" accept=".csv,.txt,.tsv,.json,.xlsx" className="hidden" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+          <button className={`${primary} mt-3`} onClick={() => file.current?.click()}>Choose a file</button><span className="ml-3 text-meta text-hmi-dim">CSV, Excel or JSON, or drop it here</span></div>
         <Section title="Or try one of these" className="border-t">
           <div className="-mx-2">{SAMPLES.map((s) => <button key={s.file} aria-pressed={src?.name === s.file} onClick={() => read(s.file, s.text, s)} className={`flex w-full items-baseline justify-between gap-3 rounded-[4px] border-l-2 px-2.5 py-1.5 text-left ${src?.name === s.file ? "border-brand bg-white/[.06]" : "border-transparent hover:bg-white/[.04]"}`}><span className="cond text-title font-medium text-hmi-text">{s.name}</span><span className="text-meta text-hmi-muted">{s.note}</span></button>)}</div>
           <h4 className="cond mb-1 mt-3 text-body font-semibold">Real recordings</h4>
@@ -74,6 +92,7 @@ export function Connect({ onRun }: { onRun: (plant: Plant) => void }) {
             <label className="flex items-center justify-between gap-3 text-body text-hmi-muted">Shifts<select className={`w-[127px] ${field}`} value={facts.shifts} onChange={(e) => setFacts({ ...facts, shifts: +e.target.value as Facts["shifts"] })}><option value={1}>Morning</option><option value={2}>Two shifts</option><option value={3}>Day and night</option></select></label>
           </div>
         </Section>}
+        {(src?.draft || src?.pack || company.files.length > 0) && !src?.rec && <Section title="Lists from your ERP" right="read in this browser"><Company c={company} /></Section>}
         <div className={`sticky bottom-0 mt-auto gap-2 border-t border-hmi-line bg-hmi-panel px-4 py-3 ${src?.rec ? "hidden" : "flex"}`}><button className={primary} disabled={!made?.plant} onClick={() => made?.plant && onRun(made.plant)}>Run this plant</button><button className={plain} disabled={!made?.plant} onClick={save}>Save as plant pack</button></div>
       </aside>
       {src?.rec ? <div className="relative z-10 min-w-0 flex-1"><Recorded rec={src.rec} learn={learn} /></div> : <div className="flex min-w-0 flex-1 flex-col">

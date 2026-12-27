@@ -63,7 +63,7 @@ export function people(who: () => LiveSession, plant: Pretend, delay = 15) {
   const ready = new Map<string, number>(), end = new Map<number, number>(), coming: { part: string; at: number }[] = [];
   return () => {
     const live = who(), t = plant.t, w = live.world, wait = (k: string, min = delay) => { if (!ready.has(k)) ready.set(k, t + min); return t >= ready.get(k)!; }, act = (a: Parameters<LiveSession["act"]>[0], p: string) => void live.act(a, p);
-    for (const o of live.out.splice(0)) { if (o.do === "speed") plant.world.setSpeed(live.plant.stations.findIndex((s) => s.id === o.station), o.speed); else if (o.do === "order") coming.push({ part: o.part, at: t + live.plant.spares[o.part]![o.express ? "expressHours" : "leadHours"] * 60 }); }
+    for (const o of live.out.splice(0)) { if (o.do === "speed") plant.world.setSpeed(live.plant.stations.findIndex((s) => s.id === o.station), o.speed); else if (o.do === "order") coming.push({ part: o.part, at: t + o.hours * 60 }); }
     for (const a of [...coming]) if (t >= a.at) { coming.splice(coming.indexOf(a), 1); act({ do: "arrived", part: a.part as never }, "store"); }
     for (const k of live.tasks) if (wait(`task${k.id}`, TOOL[k.tool].minutes + 5)) {
       const c = live.agents.open().find((x) => x.id === k.caseId), at = c?.ask?.open ? live.plant.stations[c.station].comps.find((x) => isStranger(plant.world.wear[x]?.mode)) : undefined;
@@ -77,7 +77,7 @@ export function people(who: () => LiveSession, plant: Pretend, delay = 15) {
       else if (c.state === "proposed" && c.options.length && passes(c.checks) && wait(`${c.id}plan${c.options[0].id}`)) act({ do: "approve", case: c.id, option: c.options[0].id }, "Lea");
     }
     for (const j of w.jobs) {
-      const part = live.plant.comps[j.comp].type, p = w.people(MODES[j.mode].skill)[0];
+      const part = live.plant.comps[j.comp].spare, p = w.people(MODES[j.mode].skill)[0];
       if (j.state === "planned" && t >= j.at && (w.stock[part] ?? 0) > 0 && p && !end.has(j.id)) { end.set(j.id, t + j.minutes + 14 + (p.duty ? 0 : 60)); act({ do: "start", job: j.id }, p.p.id); plant.lock(j.comp); }
       else if (j.state === "working" && t >= (end.get(j.id) ?? Infinity)) { end.set(j.id, Infinity); const x = plant.swap(j.comp); act({ do: "finish", job: j.id, worn: !!x, other: x && isStranger(x.mode) && !j.mode.startsWith("OWN") ? MODES[x.mode].name : "", far: byEye(x?.d ?? 0) }, j.who!); }
     }

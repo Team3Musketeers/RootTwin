@@ -64,7 +64,7 @@ function people() {
   for (const d of w.deliveries) if (d.at <= t + 30 && once(`arrived${d.part}${Math.round(d.at / 60)}`)) void live.act({ do: "arrived", part: d.part }, "store");
   for (const j of w.jobs) {
     const key = plant.comps[j.comp].key, who = w.people(plant.comps[j.comp].type === "motor" ? "electrical" : "mechanical", t)[0]?.p ?? duty.find((p) => p.authorised);
-    if (j.state === "planned" && t >= j.at && (w.stock[plant.comps[j.comp].type] ?? 0) > 0 && who && !busy.has(j.id)) { busy.set(j.id, t + j.minutes + 14); hands({ do: "lock", comp: key }); void live.act({ do: "start", job: j.id }, j.who ?? who.id); }
+    if (j.state === "planned" && t >= j.at && (w.stock[plant.comps[j.comp].spare] ?? 0) > 0 && who && !busy.has(j.id)) { busy.set(j.id, t + j.minutes + 14); hands({ do: "lock", comp: key }); void live.act({ do: "start", job: j.id }, j.who ?? who.id); }
     else if (j.state === "working" && t >= (busy.get(j.id) ?? Infinity)) { busy.set(j.id, Infinity); hands({ do: "swap", job: j.id, comp: key }); }
   }
 }

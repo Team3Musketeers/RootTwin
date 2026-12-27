@@ -20,7 +20,7 @@ const PARTS = ["plant", "feed", "world", "sensors", "agents", "queue", "wishes",
 export function dump(l: LiveSession) {
   const a = l.agents;
   return {
-    v: 1, pack: l.plant.pack.id, epoch: l.feed.clock.epoch, feed: without(l.feed, ["plant", "clock", "names", "unknown"]), unknown: [...l.feed.unknown], sensors: without(l.sensors, []),
+    v: 2, pack: l.plant.pack.id, epoch: l.feed.clock.epoch, feed: without(l.feed, ["plant", "clock", "names", "unknown"]), unknown: [...l.feed.unknown], sensors: without(l.sensors, []),
     live: without(l, PARTS), slowed: [...inside(l).slowed].map(([s, c]) => [s, c.id] as const), world: { ...without(l.world, ["plant", "cal", "rng", "log"]), seed: l.world.rng.s },
     agents: { cases: a.cases, log: a.log.slice(-400), rows: a.ledger.rows, own: a.ledger.own, life: a.ledger.life, settings: a.settings, seq: crew(l).seq, watcher: without(crew(l).watcher, []) },
   };
@@ -29,12 +29,12 @@ type Doc = ReturnType<typeof dump>;
 function put(l: LiveSession, d: Omit<Doc, "v" | "pack" | "sensors">) {
   const { seed, ...world } = d.world, a = l.agents;
   l.feed.clock.epoch = d.epoch; Object.assign(l.feed, d.feed); l.feed.unknown.clear(); d.unknown.forEach((x) => l.feed.unknown.add(x));
-  Object.assign(l, d.live); Object.assign(l.world, world); l.world.rng.s = seed;
+  Object.assign(l, d.live); l.settleIn(); Object.assign(l.world, world); l.world.rng.s = seed;
   Object.assign(a, { cases: d.agents.cases, log: d.agents.log, settings: d.agents.settings }); Object.assign(a.ledger, { rows: d.agents.rows, own: d.agents.own, life: d.agents.life }); a.ledger.remember();
   inside(l).slowed = new Map(d.slowed.map(([s, id]) => [s, a.cases.find((c) => c.id === id)!]));
 }
 export function restore(plant: Plant, d: Doc, learn?: number): LiveSession {
-  if (d.v !== 1 || d.pack !== plant.pack.id) throw new Error("made for another plant or by another version");
+  if (d.v !== 2 || d.pack !== plant.pack.id) throw new Error("made for another plant or by another version");
   const l = new LiveSession(plant, learn), c = crew(l);
   put(l, d); Object.assign(l.sensors, d.sensors); Object.assign(c.watcher, d.agents.watcher); c.seq = d.agents.seq;
   for (const k of l.agents.cases) k.drifts = k.drifts.map((x) => (c.watcher.drifts.get(x.signal) as typeof x | undefined) ?? x);      // the same object in the running program, not only an equal one

@@ -47,6 +47,7 @@
           "id": { "$ref": "#/$defs/id" },
           "name": { "type": "string", "minLength": 1 },
           "does": { "type": "string" },
+          "asset": { "type": "string", "minLength": 1, "description": "number of this machine in the maintenance system, for work orders. A part may have its own" },
           "cycleSec": { "type": "number", "exclusiveMinimum": 0, "description": "seconds per unit at nominal speed" },
           "buffer": { "type": "number", "minimum": 0, "description": "units that can wait after this station" },
           "machine": { "enum": ["press", "mill", "carousel", "conveyor", "tank", "pumpset", "robot", "packer"], "description": "outline drawn around the components" },
@@ -64,6 +65,7 @@
                 "id": { "$ref": "#/$defs/id" },
                 "type": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw"] },
                 "name": { "type": "string" },
+                "asset": { "type": "string", "minLength": 1 },
                 "kW": { "type": "number", "exclusiveMinimum": 0 },
                 "rpm": { "type": "number", "exclusiveMinimum": 0 },
                 "ratio": { "type": "number", "exclusiveMinimum": 0 },
@@ -98,7 +100,8 @@
           "id": { "$ref": "#/$defs/id" }, "name": { "type": "string" },
           "skills": { "type": "array", "minItems": 1, "items": { "enum": ["mechanical", "electrical"] } },
           "shift": { "type": "string", "description": "name of one of the shifts" },
-          "authorised": { "type": "boolean", "description": "trained and authorised to lock machines out" }
+          "authorised": { "type": "boolean", "description": "trained and authorised to lock machines out" },
+          "duty": { "type": "array", "description": "hours from the first start of the day, [from, to]: for people who do not always work the same shift", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } }
         } }
     },
     "spares": {
@@ -107,7 +110,9 @@
         "properties": {
           "part": { "enum": ["motor", "coupling", "gearbox", "belt", "shaft", "bearing", "pump", "seal", "cylinder", "valve", "filter", "screw"] },
           "stock": { "type": "integer", "minimum": 0 }, "price": { "type": "number", "minimum": 0 },
-          "leadHours": { "type": "number", "minimum": 0 }, "expressHours": { "type": "number", "minimum": 0 }, "expressFee": { "type": "number", "minimum": 0 }
+          "leadHours": { "type": "number", "minimum": 0 }, "expressHours": { "type": "number", "minimum": 0 }, "expressFee": { "type": "number", "minimum": 0 },
+          "size": { "type": "string", "minLength": 1, "description": "for people: 6310, 15 kW, 80x250" },
+          "fits": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "only these parts, for example PRS.bearing" }
         } }
     },
     "orders": {

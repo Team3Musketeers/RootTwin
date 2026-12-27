@@ -63,9 +63,9 @@ function likely(s: Guess, comp: number, tool: Tool, positive: boolean) {
 
 /** Money at stake: a planned swap, and a breakdown (repair time plus the wait for an express spare). */
 export function stakes(o: Observation, comp: number, mode: string) {
-  const c = o.plant.comps[comp], m = MODES[mode], s = o.plant.spares[c.type]!, { labourPerHour, marginPerUnit } = o.plant.pack.money, st = o.plant.stations[c.station];
+  const c = o.plant.comps[comp], m = MODES[mode], s = o.plant.spares[c.spare], { labourPerHour, marginPerUnit } = o.plant.pack.money, st = o.plant.stations[c.station];
   const covered = st.units > st.need ? 1 : st.backup ? st.backup.rate : 0, perMin = o.rate * marginPerUnit * (1 - covered);
-  const wait = o.stock(c.type) > 0 ? 0 : s.expressHours * 60;
+  const wait = o.stock(c.spare) > 0 ? 0 : s.expressHours * 60;
   return { swap: s.price + ((m.minutes + 14) / 60) * labourPerHour, crash: s.price * 1.8 + (wait ? s.expressFee : 0) + (m.minutes * 1.7 + 14 + wait) * perMin };
 }
 export const nameOf = (o: Observation, s: Suspect) => (s.kind === "part" ? `${o.plant.comps[s.comp].name}: ${low(MODES[s.mode].name)}` : s.kind === "sensor" ? `sensor ${o.plant.signals[s.signal].tag}` : s.kind === "unknown" ? "a pattern that is not in the library" : "nothing wrong");

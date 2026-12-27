@@ -52,7 +52,7 @@ function* price(o: Observation, f: Forecast, others: Belief[], base: Omit<Option
   const c = o.plant.comps[f.comp], { until } = healthy, costs: number[] = [], went: { cost: number; late: number }[][] = [[], []];          // went: runs that held, runs that broke
   for (let i = 0; i < runs; i++) {
     const { w, broke } = play(o, f, others, (x) => {
-      if (base.buy === "normal" || base.buy === "express") x.buy(c.type, base.buy === "express");
+      if (base.buy === "normal" || base.buy === "express") x.buy(c.spare, base.buy === "express");
       if (!base.none) x.schedule(f.comp, f.mode, base.start, base.who?.id ?? null);
       x.setSpeed(c.station, base.speed); x.setBackup(c.station, base.backup);
     }, base.none ? until : base.start, until, i);
@@ -67,8 +67,8 @@ function* price(o: Observation, f: Forecast, others: Belief[], base: Omit<Option
 
 export const plan = (o: Observation, f: Forecast, others: Belief[], limit: number) => finish(planning(o, f, others, limit));
 export function* planning(o: Observation, f: Forecast, others: Belief[], limit: number): Bites<Option[]> {      // limit: the risk of a breakdown the plant manager accepts
-  const c = o.plant.comps[f.comp], st = o.plant.stations[c.station], m = MODES[f.mode], spare = o.plant.spares[c.type]!, job = m.minutes + 14, now = o.t + 15;
-  const have = o.partAt(c.type), routes: { buy: Option["buy"]; eta: number }[] = have <= o.t ? [{ buy: "stock", eta: o.t }] : have < Infinity ? [{ buy: "ordered", eta: have }] : [];
+  const c = o.plant.comps[f.comp], st = o.plant.stations[c.station], m = MODES[f.mode], spare = o.plant.spares[c.spare], job = m.minutes + 14, now = o.t + 15;
+  const have = o.partAt(c.spare), routes: { buy: Option["buy"]; eta: number }[] = have <= o.t ? [{ buy: "stock", eta: o.t }] : have < Infinity ? [{ buy: "ordered", eta: have }] : [];
   if (have > o.t + spare.expressHours * HOUR) {
     routes.push({ buy: "express", eta: o.t + spare.expressHours * HOUR + o.supplierDelay * 30 });
     if (have === Infinity) routes.push({ buy: "normal", eta: o.t + spare.leadHours * HOUR + o.supplierDelay * HOUR });
@@ -104,7 +104,7 @@ export interface Wait { t: number; cost: number; risk: number; stop: string | nu
 /** The price of waiting: what the same swap costs if it is done at each later hour. */
 export const waiting = (o: Observation, f: Forecast, others: Belief[], hours = 30, runs = 10) => finish(pricing(o, f, others, hours, runs));
 export function* pricing(o: Observation, f: Forecast, others: Belief[], hours = 30, runs = 10): Bites<Wait[]> {
-  const healthy = new Healthy(o, others, horizon(o, f)), c = o.plant.comps[f.comp], st = o.plant.stations[c.station], have = o.partAt(c.type), spare = o.plant.spares[c.type]!, out: Wait[] = [];
+  const healthy = new Healthy(o, others, horizon(o, f)), c = o.plant.comps[f.comp], st = o.plant.stations[c.station], have = o.partAt(c.spare), spare = o.plant.spares[c.spare], out: Wait[] = [];
   const fast = o.t + spare.expressHours * HOUR + o.supplierDelay * 30, slow = o.t + spare.leadHours * HOUR + o.supplierDelay * HOUR;
   const first = Math.min(have, fast) + 20, step = 60;
   for (let t = Math.max(o.t + 15, first); t <= o.t + hours * HOUR; t += step) {

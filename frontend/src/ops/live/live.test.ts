@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { complete, PACKS } from "../pack";
 import type { Happening } from "../session";
-import { Feed, type Slot } from "./feed";
+import { Feed, PlantClock, type Slot } from "./feed";
 import { LiveSession } from "./live";
 import { people, Pretend, type How } from "./pretend";
 import { dump, Mirror, read, restore, view, write } from "./state";
@@ -30,6 +30,17 @@ describe("telemetry becomes readings", () => {
     expect(rows.every((x) => Number.isNaN(x.r[j]))).toBe(true); expect(rows[1].ran[1]).toBe(0);
     rows = []; for (let i = 12; i < 60; i++) for (const s of line.stations) if (s.id !== "PRS") rows.push(...f.push(s.id, msg(i + 0.5, 1)));      // one station stops talking: the others do not wait for ever
     expect(rows.length).toBeGreaterThan(7); expect(f.lost(1)).toBe(true); expect(f.lost(0)).toBe(false);
+  });
+});
+
+describe("the clock of the plant", () => {
+  it("shifts and breaks stay on the right hour through summer and winter time", () => {
+    const c = new PlantClock(line), cal = new LiveSession(line).world.cal, at = (s: string) => c.t(s);                                  // Paris
+    const night = at("2026-03-28T23:00:00Z"); expect(night).toBe(18 * 60);                                                             // midnight, counted from 06:00
+    expect(at("2026-03-29T00:59:00Z") - night).toBe(119); expect(at("2026-03-29T01:00:00Z") - night).toBe(180);                        // 01:59, then 03:00
+    expect(cal.label(at("2026-03-30T08:00:00Z")).slice(-5)).toBe("10:00"); expect(cal.inStop(at("2026-03-30T08:05:00Z"))).toBe(true);   // the break at ten
+    for (const s of ["2026-03-29T00:59:00.000Z", "2026-03-29T01:00:00.000Z", "2026-07-01T12:34:00.000Z", "2026-10-25T03:00:00.000Z"]) expect(c.iso(c.t(s))).toBe(s);
+    expect(c.at(Date.UTC(2026, 2, 29, 6))).toBe(1440);
   });
 });
 
@@ -68,6 +79,22 @@ describe("the same agents on a plant that only talks", () => {
     const j = live.jobOf(c)!; live.world.stock.bearing = 1;
     expect(await say({ do: "start", job: j.id }, "a stranger")).toMatch(/authorised/); expect(await say({ do: "finish", job: j.id, worn: true, other: "", far: 0.4 })).toMatch(/not begun/); expect(await say({ do: "start", job: j.id }, "amal")).toBeNull(); expect(live.world.stock.bearing).toBe(0);
   }, 60_000);
+});
+
+describe("lists of the company, brought into a running plant", () => {
+  it("orders count from now, spares by size, people by their own plan, and a browser and a restart know them too", async () => {
+    const plant = () => complete(structuredClone(PACKS[0])), live = new LiveSession(plant()), truth = new Pretend(plant(), 5, [], { every: 5 }), say = (a: Parameters<LiveSession["act"]>[0]) => { const p = live.act(a, "Lea"); while (live.pump(50)); return p; };
+    const anchor = Date.UTC(2026, 11, 29, 6), crew = [{ id: "m1", name: "Mechanic 1", skills: ["mechanical" as const], shift: "Morning", authorised: true, duty: [[0, 8], [24, 32]] as [number, number][] }];
+    expect(await say({ do: "import", anchor, orders: [{ id: "A", customer: "B", units: 5, dueHour: 3 }] })).toMatch(/what time/);
+    run(truth, () => live, 10 * 60); const good = live.world.good;
+    expect(await say({ do: "import", anchor, crew: [{ ...crew[0], authorised: false }] })).toMatch(/lock/); expect(await say({ do: "import", anchor, orders: [{ id: "A", customer: "B", units: NaN, dueHour: 3 }] })).toMatch(/cannot be read/); expect(await say({ do: "import", anchor })).toMatch(/nothing/);
+    expect(await say({ do: "import", anchor, crew, orders: [{ id: "4711", customer: "Car maker", units: 300, dueHour: 11 }], spares: [{ part: "bearing", stock: 2, price: 90, leadHours: 24, size: "6310", fits: ["CNC.bearing", "PRS.bearing"] }, { part: "bearing", stock: 0, price: 20, leadHours: 24 }] })).toBeNull();
+    const w = live.world, comp = (k: string) => live.plant.comps[live.comp(k)];
+    expect(w.orders).toMatchObject([{ id: "4711", due: (24 + 11) * 60, until: good + 300, latePerHour: 0 }]); expect(w.stock).toMatchObject({ "bearing 6310": 2, bearing: 0 }); expect(comp("PRS.bearing").spare).toBe("bearing 6310"); expect(comp("CNV.bearing").spare).toBe("bearing");
+    expect([10, 25, 33, 49].map((h) => w.cal.onDuty(live.plant.pack.crew[0], h * 60))).toEqual([false, true, false, true]);                                    // tomorrow and the day after, mornings
+    const mirror = new Mirror(plant()); expect(mirror.take(read(write(view(live, 1, null), true)) as ReturnType<typeof view>)).toBe(true); expect(mirror.live.plant.pack.crew[0].name).toBe("Mechanic 1"); expect(mirror.live.plant.comps[live.comp("PRS.bearing")].spare).toBe("bearing 6310");
+    const again = restore(plant(), read(write(dump(live))) as ReturnType<typeof dump>); expect(again.world.stock).toEqual(w.stock); expect(again.plant.pack.crew).toEqual(live.plant.pack.crew); expect(again.world.cal.onDuty(again.plant.pack.crew[0], 25 * 60)).toBe(true);
+  }, 30_000);
 });
 
 describe("nothing is lost", () => {

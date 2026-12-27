@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { MODES, TOOL, low } from "../library";
 import type { LivePlay } from "../live/play";
-import { login, TROUBLE } from "../live/source";
+import { login, TROUBLE, type Sent } from "../live/source";
 import type { Task } from "../session";
 import { plain, primary, Section, span, when } from "./bits";
+import { Company, useCompany } from "./Company";
 
 export const field = "w-full rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1.5 text-body text-hmi-text";
 export const FAR: [number, string][] = [[0.15, "Just begun"], [0.4, "Half"], [0.8, "Nearly through"]];
@@ -42,7 +43,7 @@ export function LiveTechnician({ g }: { g: LivePlay }) {
   return <>
     {g.trouble && <Section><p role="alert" className="text-body text-warn">{g.trouble}</p></Section>}
     {g.session.tasks.map((k) => <Answer key={k.id} g={g} k={k} />)}
-    {due.map((j) => { const c = g.plant.comps[j.comp], spare = (w.stock[c.type] ?? 0) > 0, now = j.at <= g.t + 30; return (
+    {due.map((j) => { const c = g.plant.comps[j.comp], spare = (w.stock[c.spare] ?? 0) > 0, now = j.at <= g.t + 30; return (
       <Section key={j.id} title={`${j.kind === "planned" ? "Swap" : "Repair"} the ${low(c.name)}`} right={j.state === "working" ? "at work" : j.at > g.t ? when(g, j.at) : "now"}>
         <p className="text-body text-hmi-muted">{g.plant.stations[c.station].name}. {j.state === "working" ? `${g.session.name(j.who ?? "")} has locked it out.` : !spare ? "The spare is not here yet." : now ? "The spare is here. Begin with the lockout." : `In ${span(j.at - g.t)}.`}</p>
         <button className={`${now && spare ? primary : plain} mt-2`} disabled={!spare && j.state === "planned"} onClick={() => g.act({ do: "begin", job: j.id })}>{j.state === "working" ? "Go on" : "Lock out and begin"}</button>
@@ -67,10 +68,33 @@ export function LiveLead({ g }: { g: LivePlay }) {
     {learning.length > 0 && <Section title="The agents are still learning"><p className="text-body text-hmi-muted">They need six hours of normal work of each station before they judge. Missing: {learning.map((s) => low(s.name)).join(", ")}.</p></Section>}
     {l.unexplained >= 0 && <Halted key={l.unexplained} g={g} first={l.unexplained} />}
     {[...l.odd].map(([j, m]) => <Section key={j} title={`${g.plant.signals[j].tag} is not at its usual value`}><p className="text-body text-hmi-muted">Since the agents watch it is {Math.abs(Math.round((Math.exp(m) - 1) * 100))} % {m > 0 ? "above" : "below"} what the plant file says. They treat it as a sign, not as normal.</p><button className={`${plain} mt-2`} onClick={() => g.act({ do: "normal", signal: j })}>It is always like that</button></Section>)}
+    {g.source.orders && g.source.orders.length > 0 && <Orders g={g} rows={g.source.orders} />}
+    <FromErp g={g} />
     {w.deliveries.length > 0 && <Section title="On its way"><ul className="space-y-1.5 text-body">{w.deliveries.map((d, i) => <li key={i} className="flex items-center justify-between gap-3"><span className="text-hmi-text">{d.part}{d.express ? ", express" : ""}</span><button className={`${plain} h-7 px-2 text-meta`} onClick={() => g.act({ do: "arrived", part: d.part })}>It is here</button></li>)}</ul></Section>}
   </>;
 }
 
+const WAY: Record<Sent["state"], string> = { ready: "goes out now", sending: "goes out now", waiting: "waits, the other side is busy", unsure: "may have arrived: asking", sent: "arrived", look: "look for it there", refused: "refused" };
+/** What has become of the approved work orders on the other side. */
+function Orders({ g, rows }: { g: LivePlay; rows: Sent[] }) {
+  return (
+    <Section title="Work orders sent out" right={rows[0].system}>
+      <ul className="space-y-2 text-body">{rows.slice(-4).reverse().map((r) => <li key={r.key}><div className="flex justify-between gap-3"><span className="min-w-0 truncate text-hmi-text" title={r.title}>{r.title}</span><span className={`shrink-0 ${r.state === "refused" || r.state === "look" || r.hold ? "text-warn" : "text-hmi-muted"}`}>{r.remote ? `no. ${r.remote}` : WAY[r.state]}</span></div>
+        <p className="text-meta text-hmi-dim">{r.hold ? "On hold here: stop it there too. " : ""}{r.remote ? "" : `${r.why}${r.why ? ". " : ""}`}Approved by {low(r.by)}, our number {r.ref}.</p>
+        {(r.state === "refused" || r.state === "look") && <button className={`${plain} mt-1 h-7 px-2 text-meta`} onClick={() => void g.source.resend(r.key)}>Try again</button>}</li>)}</ul>
+    </Section>
+  );
+}
+/** Orders, stock and the shift plan of the company, brought up to date while the plant runs. */
+function FromErp({ g }: { g: LivePlay }) {
+  const l = g.source.live, now = Number.isNaN(l.feed.clock.epoch) ? Date.now() : l.feed.clock.epoch + Math.floor(g.t / 1440) * 86_400_000, c = useCompany(g.plant.comps, now, { names: true, trusted: g.plant.pack.crew.filter((p) => p.authorised).map((p) => p.name) }), { lists } = c;
+  return (
+    <details className="shrink-0 border-b border-hmi-line px-4 py-3"><summary className="cond cursor-pointer text-body font-semibold text-hmi-text">Orders, stock and shifts of the company{l.company.from ? <span className="ml-2 font-normal text-hmi-dim">by {low(l.company.from)}</span> : ""}</summary>
+      <div className="mt-2"><Company c={c} note="As your ERP exports them. The agents plan with them at once." />
+        {lists && <button className={`${primary} mt-3`} disabled={!!lists.crew && !lists.crew.rows.some((p) => p.authorised)} onClick={() => { g.act({ do: "import", anchor: c.anchor, spares: lists.stock?.rows, orders: lists.orders?.rows, crew: lists.crew?.rows }); c.clear(); }}>Use these lists</button>}</div>
+    </details>
+  );
+}
 /** At the edge of the picture: break something, and look at what comes in. */
 export function LiveTools({ g }: { g: LivePlay }) {
   const [open, setOpen] = useState<"break" | "wire" | null>(null), { source } = g, [comp, setComp] = useState(g.plant.comps.findIndex((c) => c.type === "bearing")), kinds = TROUBLE.filter((x) => x.type === g.plant.comps[comp].type), [kind, setKind] = useState("spall"), at = kinds.find((x) => x.kind === kind) ?? kinds[0], [hours, setHours] = useState(24), [said, setSaid] = useState(""), [pace, setPace] = useState(300);

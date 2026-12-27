@@ -7,6 +7,7 @@
                                       state file, survives a restart        journal: who decided what, when, and why
 
     GET  /live           what is running, and who asks                       GET  /live/journal    the audit trail
+    GET  /live/orders    work orders on their way to the maintenance system  POST /live/orders     {"key": ...}: try this one again
     GET  /live/stream    server-sent events: hello, state, said, hands       POST /live/act        {"a": {"do": "approve", ...}, "who": "amal"}
     POST /live/hand      {"do": "Swap", "args": ["PRS.bearing"]}: hands and bad luck, only with the simulated PLC
 
@@ -106,7 +107,8 @@ class Live:
         self.now = 0.0                                       # clock of the plant, seconds since 1970
         self.coming: list[tuple[float, str]] = []            # simulated plant: spares on their way, (when, which)
         self.write_speed = None
-        self.outbox = None
+        self.outbox = None                                   # enterprise/outbox.py: work orders for the maintenance system of the company
+        self.held: set[str] = set()                          # orders that are out there and should wait
 
     # ------------------------------------------------------------ the night watch speaks
     def hear(self, line: str) -> None:
@@ -130,10 +132,13 @@ class Live:
             if m["do"] == "speed" and self.write_speed:
                 asyncio.ensure_future(self.write_speed(m["station"], m["speed"]))
             if m["do"] == "order" and self.demo:             # its store: the part comes when the plant file says
-                spare = next(s for s in self.pack["spares"] if s["part"] == m["part"])
-                self.coming.append((self.now + 3600 * (spare.get("expressHours") or spare["leadHours"] if m["express"] else spare["leadHours"]), m["part"]))
-            if m["do"] == "work" and self.outbox:
+                self.coming.append((self.now + 3600 * m["hours"], m["part"]))
+            if self.outbox and m["do"] == "work":
                 self.outbox.put(m["order"])
+            if self.outbox and m["do"] == "hold":            # what has left the building only a person can take back
+                self.held |= {r["key"] for r in self.outbox.all() if r["key"].split("/")[2:3] == [str(m["job"])]}
+            if self.outbox and m["do"] in ("work", "hold"):
+                self.show(self.orders())
         elif k == "ready" and self.demo:                     # the first morning went by quickly, from now on people can follow
             asyncio.ensure_future(self.demo("Pace", self.factor))
         elif k == "hands" and self.demo:
@@ -153,6 +158,22 @@ class Live:
                     self.brain.say(dict(k="sync", id=name))
                 else:
                     q.put_nowait(line)
+
+    def orders(self) -> str:
+        """The work orders as one line for the browsers."""
+        rows = [] if self.outbox is None else [{**{k: r[k] for k in ("key", "ref", "state", "remote", "why", "system", "tested")}, "title": r["body"]["title"], "start": r["body"]["start"], "by": r["body"]["approvedBy"], "hold": r["key"] in self.held} for r in self.outbox.all()[-20:]]
+        return json.dumps(dict(k="orders", rows=rows, connected=self.outbox is not None))
+
+    async def deliver(self, stop: asyncio.Event) -> None:
+        """Sends what waits in the outbox, in a thread: a slow maintenance system must not hold up the plant."""
+        while not stop.is_set():
+            try:
+                if await asyncio.to_thread(self.outbox.work):
+                    self.show(self.orders())
+            except (LookupError, ValueError) as e:           # an address or a password is missing in the environment
+                log.warning("work orders wait: %s", e)
+                await asyncio.sleep(28)
+            await asyncio.sleep(2)
 
     async def act(self, a: dict, who: str) -> str | None:
         """Null: done. A sentence: why not."""
@@ -187,6 +208,13 @@ class Live:
     async def run(self, stop: asyncio.Event, simulate: dict | None = None, extra: tuple[str, ...] = ()) -> None:
         from roottwin.enterprise.connector import Readings, poll_opcua, rows
         source, readings, changed, tasks, client = dict(self.cfg.get("opcua") or {}), Readings(), asyncio.Event(), [], None
+        box = (simulate or {}).get("outbox") or self.cfg.get("outbox")
+        if box:
+            from roottwin.enterprise.outbox import Outbox, load as mapping
+            loop = asyncio.get_running_loop()
+            self.folder.mkdir(parents=True, exist_ok=True)
+            self.outbox = Outbox(self.folder / f"{self.id}.outbox.db", {**mapping(box), **(simulate or {}).get("mapping", {})}, tell=lambda e: loop.call_soon_threadsafe(self.note, e, "outbox", "agents"))
+            tasks.append(asyncio.create_task(self.deliver(stop)))
         self.brain = Brain(["--pack", str(ROOT / self.cfg["pack"]), "--file", str(self.folder / f"{self.id}.state.json"), *extra], self.hear)
         try:
             if simulate is not None:
@@ -296,7 +324,7 @@ async def stream(request: Request) -> StreamingResponse:
         name, q = f"e{next(x.count)}", asyncio.Queue(maxsize=48)
         x.eyes[name] = q
         try:
-            yield f"data: {json.dumps(dict(k='hello', plant=x.id))}\n\n"
+            yield f"data: {json.dumps(dict(k='hello', plant=x.id))}\n\ndata: {x.orders()}\n\n"
             x.brain.say(dict(k="sync", id=name))
             quiet = 0
             while True:
@@ -353,6 +381,45 @@ async def hand(request: Request) -> dict:
     return dict(result=await x.demo(m["do"], *m["args"]))
 
 
+@router.get("/orders")
+def orders(request: Request) -> dict:
+    auth.need(request, "see")
+    return json.loads(plant().orders())
+
+
+@router.post("/orders")
+async def again(request: Request) -> dict:
+    """A person has looked, or corrected the mapping: try once more."""
+    x, m = plant(), await body_of(request)
+    p = auth.need(request, "outbox")
+    if x.outbox is None or not isinstance(m.get("key"), str):
+        raise HTTPException(404, "There is no such order.")
+    x.outbox.again(m["key"])
+    x.note(dict(do="outbox", again=m["key"]), p.name, p.role)
+    return {}
+
+
+standin = APIRouter(prefix="/standin")                       # for --simulate: something that answers like a maintenance system (MaintainX), so that an order can be seen to arrive
+_there: dict[str, dict] = {}
+
+
+@standin.get("/v1/workorders/external/{ref}")
+def standin_find(ref: str) -> dict:
+    if ref not in _there:
+        raise HTTPException(404, "not found")
+    return dict(workOrder=_there[ref])
+
+
+@standin.post("/v1/workorders", status_code=201)
+async def standin_create(request: Request) -> dict:
+    m = await body_of(request)
+    ref = str(m.get("externalId"))
+    if len(_there) > 500:
+        _there.clear()
+    _there.setdefault(ref, dict(id=4711 + len(_there), title=str(m.get("title"))[:200]))
+    return _there[ref]
+
+
 @router.get("/journal")
 def journal(request: Request, after: int = 0, limit: int = 200) -> dict:
     auth.need(request, "audit")
@@ -365,8 +432,9 @@ def settings(path: Path = ROOT / "config" / "enterprise.yaml") -> dict:
 
 
 @asynccontextmanager
-async def running(simulate: bool, pack: str | None = None, factor: float = 300.0, autopilot: bool = False, fresh: bool = False, plc: int = 8050):
-    """The live plant, as long as the server around it runs. Used by main() below and by roottwin/api.py (ROOTTWIN_LIVE)."""
+async def running(simulate: bool, pack: str | None = None, factor: float = 300.0, autopilot: bool = False, fresh: bool = False, plc: int = 8050, here: str = ""):
+    """The live plant, as long as the server around it runs. Used by main() below and by roottwin/api.py (ROOTTWIN_LIVE).
+    `here`: address of this server; a simulated plant sends its work orders to the stand-in there."""
     global live
     cfg = {"pack": pack or "config/plants/roottwin-line.json"} if simulate else settings()
     if not cfg.get("pack"):
@@ -375,10 +443,11 @@ async def running(simulate: bool, pack: str | None = None, factor: float = 300.0
     if not simulate:
         os.environ.pop("ROOTTWIN_OPEN", None)                # a real plant is never open to everybody
     if simulate and fresh:
-        for f in folder.glob("*.state.json"):
+        for f in [*folder.glob("*.state.json"), *folder.glob("*.outbox.db")]:
             f.unlink()
+    box = dict(outbox="maintainx", mapping=dict(system="stand-in for a maintenance system", base=f"{here}/standin", auth="none")) if here else {}
     live, stop = Live(cfg, folder), asyncio.Event()
-    task = asyncio.create_task(live.run(stop, dict(endpoint=f"opc.tcp://127.0.0.1:{plc}/plc/", factor=factor) if simulate else None, ("--autopilot",) if autopilot else ()))
+    task = asyncio.create_task(live.run(stop, dict(endpoint=f"opc.tcp://127.0.0.1:{plc}/plc/", factor=factor, **box) if simulate else None, ("--autopilot",) if autopilot else ()))
     task.add_done_callback(lambda t: t.cancelled() or not t.exception() or log.error("the live plant stopped: %s", t.exception()))
     try:
         yield live
@@ -413,10 +482,12 @@ def main() -> None:
 
     @asynccontextmanager
     async def lifespan(_app):
-        async with running(a.simulate, a.pack, a.factor, a.autopilot, a.fresh, a.port + 10):
+        async with running(a.simulate, a.pack, a.factor, a.autopilot, a.fresh, a.port + 10, f"http://127.0.0.1:{a.port}"):
             yield
     app = FastAPI(lifespan=lifespan)
     app.include_router(router)
+    if a.simulate:
+        app.include_router(standin)
     app.include_router(auth.router)
     app.include_router(rooms_router)
     app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True))

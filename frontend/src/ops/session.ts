@@ -1,7 +1,7 @@
 // One run of the game: a plant, a scenario that disturbs it, the agents (or not), and the people who decide. Every way to
 // intervene goes through here, so a player, the autopilot and the comparison runs have exactly the same powers.
 import { Agents, type Case, type Option, type Wish } from "./agents";
-import { LIBRARY, MODES, TOOL, type PartType, type Tool, low } from "./library";
+import { LIBRARY, MODES, TOOL, type Tool, low } from "./library";
 import type { Order, Plant } from "./pack";
 import { Sensors, type Observation, type Readings } from "./sensors";
 import { isStranger } from "./strangers";
@@ -15,7 +15,7 @@ export type Happening =
   | { at: number; do: "truck"; units: number; hours: number }                             // raw material for `units` left, the truck is late
   | { at: number; do: "rush"; order: Order }
   | { at: number; do: "away"; who: string; hours: number }
-  | { at: number; do: "shelf"; part: PartType; stock: number };
+  | { at: number; do: "shelf"; part: string; stock: number };
 /** `rough`: the plant does not keep to the library of the agents, see truth.ts. */
 export interface Scenario { id: string; title: string; story: string; lesson: string; plant: string; hours: number; seed: number; happenings: Happening[]; rough?: Rough }
 export interface Task { id: number; who: string; comp: number; tool: Tool; left: number; caseId: number | null }
@@ -88,7 +88,7 @@ export class Session {
     const level = this.agents!.ledger.level(this.agents!.settings.ceiling), w = this.world, st = this.plant.stations[x.station];
     if (x.do === "hold") { const j = w.jobs.find((k) => k.comp === x.comp && k.state === "planned"); if (j) w.cancel(j); }
     else if (x.do === "buy" && level >= 2) {
-      const part = this.plant.comps[x.comp].type;
+      const part = this.plant.comps[x.comp].spare;
       if (w.partAt(part) === Infinity) { w.buy(part, x.express); this.agents!.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Ordered the ${part} without asking: the record allows it.` }); }
     } else if (x.do === "slow" && level >= 3 && w.speed[x.station] > x.speed) {
       w.setSpeed(x.station, x.speed); this.agents!.log.push({ t: w.t, agent: "Planner", station: x.station, text: `Slowed the ${low(st.name)} to ${Math.round(x.speed * 100)} % without asking: it can be undone.` });
@@ -99,7 +99,7 @@ export class Session {
   jobOf(c: Case): Job | undefined { const comp = c.suspects[0]?.comp; return this.world.jobs.find((j) => j.comp === comp && j.state !== "done" && j.state !== "cancelled"); }
   /** Yes to a plan: buy, book the person and the time, set the speed. */
   approve(c: Case, x: Option, who = "The lead") {
-    const w = this.world, f = c.forecast!, part = this.plant.comps[f.comp].type;
+    const w = this.world, f = c.forecast!, part = this.plant.comps[f.comp].spare;
     if ((x.buy === "normal" || x.buy === "express") && w.partAt(part) > x.eta + 30) w.buy(part, x.buy === "express");
     w.schedule(f.comp, f.mode, Math.max(this.t, x.start), x.who?.id ?? null);
     w.setSpeed(c.station, x.speed); w.setBackup(c.station, x.backup);

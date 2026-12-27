@@ -31,13 +31,14 @@ class Server:
         self.live, self.stop, self.url = None, None, f"http://127.0.0.1:{port()}"
         app = FastAPI()
         app.include_router(module.router)
+        app.include_router(module.standin)
         app.include_router(auth.router)
 
         @app.on_event("startup")
         async def up():
             module.live = self.live = module.Live({"pack": "config/plants/roottwin-line.json"}, folder)
             self.stop = asyncio.Event()
-            self.task = asyncio.create_task(self.live.run(self.stop, dict(endpoint=f"opc.tcp://127.0.0.1:{port()}/plc/", factor=factor, plan=plan, beat=0.05), extra))
+            self.task = asyncio.create_task(self.live.run(self.stop, dict(endpoint=f"opc.tcp://127.0.0.1:{port()}/plc/", factor=factor, plan=plan, beat=0.05, outbox="maintainx", mapping=dict(system="stand-in", base=f"{self.url}/standin", auth="none")), extra))
 
         @app.on_event("shutdown")
         async def down():
@@ -87,6 +88,9 @@ def test_a_worn_bearing_is_found_over_opc_ua_and_swapped_before_it_breaks(tmp_pa
         does = [e["a"]["do"] for e in said["entries"]]
         assert said["broken"] is None and "out:work" in does and any(e["a"].get("agent") == "Watcher" for e in said["entries"])
         order = next(e["a"] for e in said["entries"] if e["a"]["do"] == "out:work")
+        sent = httpx.get(f"{s.url}/live/orders").json()                                  # and it has arrived in a maintenance system: our own stand-in
+        assert [(r["state"], r["remote"], r["by"]) for r in sent["rows"]] == [("sent", "4711", "autopilot")] and sent["connected"]
+        assert module._there[sent["rows"][0]["ref"]]["title"] == order["title"] and any(e["a"]["do"] == "outbox" and e["a"]["state"] == "sent" for e in said["entries"])
         assert order["station"] == "PRS" and order["part"] == "bearing" and "Lock out first" in order["text"]
         assert httpx.get(f"{s.url}/live").json()["watching"] is True
     assert (tmp_path / "roottwin-line.state.json").is_file()                            # goes on here next time

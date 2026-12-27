@@ -21,6 +21,7 @@ live:
   #   period_s: 5
   #   security: Basic256Sha256                       # and user, clock: as for the sources below
   # mqtt: true                                       # or: another connector publishes the plant on the broker already
+  # outbox: sap-notification                         # approved work orders go there once: a file of config/outbox, addresses and passwords from the environment
   # speed_node: "ns=2;s={station}.SpeedSetpoint"     # the only thing the agents may ever write, 0.5 to 1, and only with the ceiling "Act within limits"
 server:
   endpoint: opc.tcp://0.0.0.0:4840/roottwin/

@@ -3,7 +3,7 @@
 // its own seed, and cheap to copy: the agents try a plan by copying the world and letting it run (see planner.ts).
 //
 // `wear` is the truth and nobody may look at it: agents only get what observe() in sensors.ts hands out.
-import { MODES, type PartType } from "./library";
+import { MODES } from "./library";
 import { clock, type Order, type Person, type Plant } from "./pack";
 
 export interface Wear { mode: string; d: number; k: number; jitter: number }        // damage 0..1, growth per running minute at nominal speed
@@ -14,7 +14,7 @@ export interface Job {
   at: number;                                    // earliest start (minute); waits longer for a person or a part
   who: string | null; left: number; minutes: number; from: number; finding?: Finding; locked: boolean;
 }
-export interface Delivery { part: PartType; at: number; express: boolean }
+export interface Delivery { part: string; at: number; express: boolean }             // part: a key of plant.spares, "bearing" or "bearing 6310"
 export interface Entry { t: number; kind: "stop" | "warn" | "job" | "part" | "order" | "info"; text: string; comp?: number }
 /** An order in the book: due time (min), cumulated units after which it is complete, minutes late. */
 export interface Booked extends Order { due: number; until: number; late: number; done: number | null }
@@ -60,7 +60,7 @@ export class Calendar {
   /** How a day is called: counted in a game, by its name on a live plant (live/live.ts). */
   day = (d: number) => (d ? `Day ${d + 1}` : "");
   label(t: number) { const m = this.minute(t), d = this.day(Math.floor((t + this.plant.start) / DAY)); return `${d ? `${d} ` : ""}${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
-  onDuty(p: Person, t: number) { return p.shift === this.shiftName(t); }
+  onDuty(p: Person, t: number) { return p.duty ? p.duty.some(([a, b]) => t >= a * 60 && t < b * 60) : p.shift === this.shiftName(t); }
 }
 
 export class World {
@@ -69,7 +69,7 @@ export class World {
   speed: number[]; backup: boolean[]; buf: number[]; idle: number[];                 // idle: minutes this station had nothing to do or nowhere to put it
   down: number[];                                 // failed component per station, or -1
   jobs: Job[] = [];
-  stock: Partial<Record<PartType, number>> = {};
+  stock: Record<string, number> = {};
   deliveries: Delivery[] = [];
   away = new Map<string, [number, number]>();     // people who are missing, from - to
   raw = Infinity; rawAt = 0;                      // units of raw material left, and when the next truck comes
@@ -77,7 +77,7 @@ export class World {
   good = 0; scrap = 0; shipped = 0; plan = 0;
   money: Money = { lost: 0, parts: 0, labour: 0, express: 0, backup: 0, late: 0 };
   stopMin = 0; failures = 0; wasted = 0;          // unplanned minutes without output, breakdowns, jobs that found nothing
-  orders: Booked[] = [];
+  orders: Booked[] = []; private base = 0;         // base: good units that belong to no order of the list
   log: Entry[] | null = [];
   rng: Rng;
   private seq = 1;
@@ -91,7 +91,7 @@ export class World {
     this.wear = plant.comps.map(() => null);
     this.speed = Array(n).fill(1); this.backup = Array(n).fill(false); this.down = Array(n).fill(-1); this.idle = Array(n).fill(0);
     this.buf = plant.stations.map((s) => s.buffer * 0.5);
-    for (const [k, s] of Object.entries(plant.spares)) this.stock[k as PartType] = s.stock;
+    for (const [k, s] of Object.entries(plant.spares)) this.stock[k] = s.stock;
     for (const o of plant.pack.orders) this.accept(o);
     this.rate = Math.min(...plant.stations.map((s) => 60 / s.cycleSec));
     this.beat = Math.max(0.25, Math.min(...plant.stations.map((s, i) => (i < n - 1 && s.buffer ? s.buffer : Infinity))) / this.rate / 3);
@@ -113,16 +113,16 @@ export class World {
   // ------------------------------------------------------------ what people and agents can do
   setSpeed(station: number, v: number) { this.speed[station] = Math.max(0.5, Math.min(1.1, v)); this.even = false; }
   setBackup(station: number, on: boolean) { if (this.plant.stations[station].backup && this.backup[station] !== on) { this.backup[station] = on; this.even = false; } }
-  buy(part: PartType, express = false): Delivery {
-    const s = this.plant.spares[part]!, d = { part, express, at: this.t + (express ? s.expressHours : s.leadHours) * 60 + this.supplierDelay * 60 * (express ? 0.5 : 1) };
+  buy(part: string, express = false): Delivery {
+    const s = this.plant.spares[part], d = { part, express, at: this.t + (express ? s.expressHours : s.leadHours) * 60 + this.supplierDelay * 60 * (express ? 0.5 : 1) };
     this.deliveries.push(d);
     if (express) this.money.express += s.expressFee;
     this.note("part", `${express ? "Express order" : "Order"}: ${part}, arrives ${this.cal.label(d.at)}`);
     return d;
   }
-  /** When a spare of this type can be in the hand: now, or with the first delivery nobody else is waiting for. */
-  partAt(part: PartType, skip?: Job): number {
-    const wanted = this.jobs.filter((j) => j !== skip && (j.state === "planned" || j.state === "locking") && this.plant.comps[j.comp].type === part).length;
+  /** When this spare can be in the hand: now, or with the first delivery nobody else is waiting for. */
+  partAt(part: string, skip?: Job): number {
+    const wanted = this.jobs.filter((j) => j !== skip && (j.state === "planned" || j.state === "locking") && this.plant.comps[j.comp].spare === part).length;
     const all = [...Array(Math.max(0, this.stock[part] ?? 0)).fill(this.t), ...this.deliveries.filter((d) => d.part === part).map((d) => d.at).sort((a, b) => a - b)];
     return all[wanted] ?? Infinity;
   }
@@ -151,9 +151,11 @@ export class World {
   /** A new order: made in the order of the due dates, after what is already complete. */
   accept(o: Order) {
     this.orders = [...this.orders, { ...o, due: o.dueHour * 60, until: 0, late: 0, done: null }].sort((a, b) => a.due - b.due);
-    let sum = 0;
+    let sum = this.base;
     for (const x of this.orders) x.until = sum += x.units;
   }
+  /** The list of open orders has been read anew (live plant): what is made from now on goes to them. */
+  reorder(list: Order[]) { this.orders = []; this.base = this.good; for (const o of list) this.accept(o); this.even = false; }
 
   // ------------------------------------------------------------ one step
   step(dt = 1) {
@@ -230,8 +232,8 @@ export class World {
       this.note("stop", `${this.plant.stations[i].name}: ${this.plant.comps[c].name} failed`, c);
       const j = this.jobs.find((x) => x.comp === c && x.state === "planned") ?? this.schedule(c, w.mode, this.t, null);
       j.kind = "breakdown"; j.mode = w.mode; j.at = this.t; j.who = null; j.minutes = MODES[w.mode].minutes * BREAKDOWN_TIME;
-      const part = this.plant.comps[c].type;
-      if (this.partAt(part, j) > this.t + this.plant.spares[part]!.expressHours * 60) this.buy(part, true);
+      const part = this.plant.comps[c].spare;
+      if (this.partAt(part, j) > this.t + this.plant.spares[part].expressHours * 60) this.buy(part, true);
     }
   }
   protected work(dt: number, stopped: boolean) {
@@ -240,13 +242,13 @@ export class World {
       if (j.state === "done" || j.state === "cancelled") continue;
       const c = this.plant.comps[j.comp];
       if (j.state === "planned") {
-        if (this.t < j.at || (this.stock[c.type] ?? 0) < 1) continue;
+        if (this.t < j.at || (this.stock[c.spare] ?? 0) < 1) continue;
         const skill = MODES[j.mode].skill, free = this.people(skill), pick = free.find((x) => x.p.id === j.who) ?? free[0];
         if (!pick) continue;                                                    // everybody is busy or away
         if (!pick.duty && j.kind === "planned" && j.who !== pick.p.id && !stopped && this.t < j.at + 240) continue;     // a planned job waits for the shift
-        this.stock[c.type]!--;
+        this.stock[c.spare]--;
         j.who = pick.p.id; j.state = "locking"; this.even = false; j.left = (j.locked ? LOCK_MIN : 0) + (pick.duty ? 0 : ARRIVE_MIN);
-        const spare = this.plant.spares[c.type]!, hours = (j.minutes + LOCK_MIN + CLEAR_MIN) / 60;
+        const spare = this.plant.spares[c.spare], hours = (j.minutes + LOCK_MIN + CLEAR_MIN) / 60;
         this.money.parts += spare.price * (j.kind === "breakdown" ? BREAKDOWN_PARTS : 1);
         this.money.labour += hours * money.labourPerHour * (pick.duty ? 1 : 1.5) + (pick.duty ? 0 : money.callOut ?? 0);
         this.note("job", `${pick.p.name} ${pick.duty ? "locks out" : "is called in for"} ${this.plant.stations[c.station].name}`, j.comp);

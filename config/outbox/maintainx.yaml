@@ -1,0 +1,13 @@
+# MaintainX: externalId is unique per organisation, a second order with the same one is answered with 409.
+system: MaintainX, work order
+tested: our own stand-in only
+docs: https://api.getmaintainx.com/v1/docs
+base: ${MAINTAINX_URL:-https://api.getmaintainx.com}
+auth: bearer ${MAINTAINX_TOKEN}
+find: { send: "GET /v1/workorders/external/{ref}", id: workOrder.id }
+create:
+  send: POST /v1/workorders
+  id: id
+  double: [409]
+  doubleId: conflictingMxId
+  body: { title: "{title}", description: "{text}", type: PREVENTIVE, priority: "{priority|map 1=HIGH 2=HIGH 3=MEDIUM *=LOW}", startDate: "{start|utc}", dueDate: "{end|utc}", externalId: "{ref}" }

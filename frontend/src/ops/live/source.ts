@@ -13,6 +13,8 @@ import { Mirror, read, type State } from "./state";
 export interface Me { name: string | null; role: string | null; may: string[] }
 export interface Wire { at: number; topic: string; body: string }
 export type Bench = [worn: boolean, far: number, other: string];
+/** An approved work order on its way to the maintenance system of the company (roottwin/enterprise/outbox.py). */
+export interface Sent { key: string; ref: string; state: "ready" | "sending" | "waiting" | "unsure" | "sent" | "look" | "refused"; remote: string | null; why: string; system: string; tested: string; title: string; start: string; by: string; hold: boolean }
 export interface Source {
   readonly live: LiveSession; readonly simulated: boolean; readonly from: string; readonly me: Me;
   /** Counts the states that came in: the page looks when it changes. */
@@ -21,6 +23,10 @@ export interface Source {
   readonly state: "open" | "quiet" | "lost"; readonly wire: Wire[];
   act(a: LiveAct, who: string): Promise<string | null>;
   hand: ((what: string, ...args: (string | number)[]) => Promise<unknown>) | null;
+  /** Work orders for the maintenance system; null: none is connected, they stay here. */
+  readonly orders: Sent[] | null;
+  /** Tries an order again that was refused or that nobody was sure of. */
+  resend(key: string): Promise<string | null>;
   /** The agents are still learning the normal, faster than the plant will run later. */
   readonly warming: boolean;
   open(): void; close(): void;
@@ -52,15 +58,17 @@ export class ServerSource implements Source {
     this.hand = a.simulated ? async (what, ...args) => (await post("/live/hand", { do: what, args })).result : null;
   }
   get live() { return this.mirror.live; }
-  readonly warming = false;
+  readonly warming = false; orders: Sent[] | null = null;
+  async resend(key: string) { const r = await post("/live/orders", { key }); return r.ok ? null : r.why; }
   get state() { return this.down ? "lost" : Date.now() - this.last > 10_000 ? "quiet" : "open"; }
   open() {
     this.ear?.close();
     const ear = this.ear = new EventSource("/live/stream");
     ear.onmessage = (e) => {
       if (this.ear !== ear) return;
-      const m = read(e.data as string) as State | { k: "hello" };
+      const m = read(e.data as string) as State | { k: "hello" } | { k: "orders"; rows: Sent[]; connected: boolean };
       this.down = false;
+      if (m.k === "orders") { this.orders = m.connected ? m.rows : null; this.rev++; return; }
       if (m.k !== "state") return;
       if (!this.mirror.take(m)) { this.open(); return; }                       // a gap: the server sends the whole picture to who comes new
       if (m.after !== null) this.last = Date.now();
@@ -80,7 +88,7 @@ export class PageSource implements Source {
   rev = 0; readonly wire: Wire[] = []; readonly simulated = true; readonly from = "a simulated plant in this page"; readonly me: Me = { name: null, role: "everything", may: ["*"] }; readonly live: LiveSession;
   private truth: Pretend; private pace = 300; private timer = 0; private due = 0; private coming: { part: string; at: number }[] = [];
   constructor(pack: PlantPack = PACKS[0]) {
-    const plant = complete(pack); this.live = new LiveSession(plant); this.truth = new Pretend(plant, 1 + Math.floor(Math.random() * 1e6), [], { every: 1, day: 2 });
+    const plant = complete(structuredClone(pack)); this.live = new LiveSession(plant); this.truth = new Pretend(plant, 1 + Math.floor(Math.random() * 1e6), [], { every: 1, day: 2 });
   }
   /** The first morning, quickly: the agents learn the normal. */
   get warming() { return this.truth.t < 390; }
@@ -90,14 +98,14 @@ export class PageSource implements Source {
     while (this.warming && performance.now() < until) { if (!this.live.pump(6)) for (const { station, m } of this.truth.step()) this.live.tell(station, m); }
     this.rev++;
   }
-  readonly state = "open" as const;
+  readonly state = "open" as const; readonly orders = null; resend() { return Promise.resolve(null); }
   private beat() {
     if (document.hidden) return;
     const from = this.live.t, { plant } = this.live;
     if (!this.live.agents.busy) for (this.due += (this.pace / 60) * (BEAT / 1000); this.due >= 1; this.due--) for (const { station, m } of this.truth.step()) { this.live.tell(station, m); if (Object.keys(m.sensors).length) this.wire.push({ at: this.truth.t, topic: `factory/${plant.pack.id}/${station}/telemetry`, body: JSON.stringify({ ts: m.ts, sensors: Object.fromEntries(Object.entries(m.sensors).map(([k, v]) => [k, Number(v.toPrecision(4))])), ...(m.run ? { run: m.run } : {}) }) }); }
     this.wire.splice(0, Math.max(0, this.wire.length - LINES));
     this.live.pump(12);
-    for (const o of this.live.out.splice(0)) { if (o.do === "speed") this.truth.world.setSpeed(plant.stations.findIndex((s) => s.id === o.station), o.speed); else if (o.do === "order") { const s = plant.spares[o.part]!; this.coming.push({ part: o.part, at: this.live.t + (o.express ? s.expressHours : s.leadHours) * 60 }); } }
+    for (const o of this.live.out.splice(0)) { if (o.do === "speed") this.truth.world.setSpeed(plant.stations.findIndex((s) => s.id === o.station), o.speed); else if (o.do === "order") this.coming.push({ part: o.part, at: this.live.t + o.hours * 60 }); }
     for (const d of this.coming.filter((x) => x.at <= this.live.t)) { this.coming.splice(this.coming.indexOf(d), 1); void this.live.act({ do: "arrived", part: d.part as never }, "store"); }
     if (this.live.t !== from) this.rev++;
   }

@@ -1,0 +1,16 @@
+# IBM Maximo Manage: work order through the object structure MXAPIWODETAIL (JSON API, API key).
+# transactionid is Maximo's own guard: the same number within five minutes is refused with 409.
+system: IBM Maximo, work order
+tested: our own stand-in only
+docs: https://ibm-maximo-dev.github.io/maximo-restapi-documentation/crud/create_and_update
+base: ${MAXIMO_URL}
+auth: header apikey ${MAXIMO_KEY}
+headers: { transactionid: "{ref}", properties: "wonum,workorderid" }
+find:
+  send: GET /maximo/api/os/mxapiwodetail?lean=1&oslc.pageSize=1&oslc.select=wonum&oslc.where=externalrefid="{ref}"
+  id: member.0.wonum
+create:
+  send: POST /maximo/api/os/mxapiwodetail?lean=1
+  id: wonum
+  double: [409]
+  body: { siteid: "${MAXIMO_SITE}", description: "{title|cut 100}", description_longdescription: "{text}", assetnum: "{asset}", worktype: "${MAXIMO_WORKTYPE:-PM}", targstartdate: "{start}", targcompdate: "{end}", wopriority: "{priority}", externalrefid: "{ref}" }

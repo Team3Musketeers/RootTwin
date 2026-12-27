@@ -18,7 +18,7 @@ describe("a shift can be played", () => {
     g.approve(c, c.options[0]);
     const a = g.jump(); expect(a[a.length - 1].kind).toBe("job"); expect(g.work?.stage).toBe("lock");
     expect(g.lock(3)).toBe(false);                          // the lock before the switch: refused
-    for (let i = 0; i < 6; i++) g.lock(i);
+    for (let i = 0; i < 6; i++) { g.lock(i); g.lock(i); }                          // every step tapped twice, as on a phone: no mistake
     expect(g.work?.stage).toBe("swap"); g.swapped(); expect(g.bench()).toBe(true); g.report(true);
     g.jump(); expect(g.agents.ledger.right).toBe(1);
     while (!g.over) g.jump();
@@ -56,6 +56,7 @@ describe("the same shift without agents", () => {
     const sc = SCENARIOS.find((s) => s.id === "quiet-bearing")!, plant = complete(PACKS[0]), m = new Meanwhile(plant, sc), seen = new Set<string>();
     for (let t = 10; t <= sc.hours * 60; t += 10) { while (m.s.t < t && !m.s.over) m.follow(t, 50); expect(m.s.t).toBe(Math.min(t, sc.hours * 60)); seen.add(m.status); }
     const work = rivals(plant, sc); let r = work.next(); while (!r.done) r = work.next();
+    const early = rivals(plant, sc, 60); let e = early.next(); while (!e.done) e = early.next(); expect(e.value.rounds.cost).toBe(0); expect(r.value.rounds.cost).toBeGreaterThan(10_000);          // ended after an hour: the others are asked about that hour only
     expect(m.cost).toBeCloseTo(r.value.rounds.cost, 6); expect([...seen].join("; ")).toMatch(/stands still/);
   }, 30_000);
 });

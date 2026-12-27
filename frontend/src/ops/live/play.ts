@@ -77,6 +77,7 @@ export class LivePlay implements Shift {
       }
       case "lock":
         if (!w || w.stage !== "lock") return;
+        if (a.step < w.done) return;                       // tapped twice
         if (a.step !== w.done) { w.wrong++; this.version++; return; }
         if (++w.done === LOCKOUT.length) { void this.source.act({ do: "start", job: w.job.id }, this.who).then((why) => { if (why) { this.trouble = why; this.work = null; } else { w.stage = "swap"; void this.live.hand?.("Lock", this.plant.comps[w.job.comp].key); } this.version++; }); }
         this.version++; return;

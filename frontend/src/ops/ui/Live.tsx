@@ -115,7 +115,7 @@ function FromErp({ g }: { g: LivePlay }) {
   const l = g.source.live, now = Number.isNaN(l.feed.clock.epoch) ? Date.now() : l.feed.clock.epoch + Math.floor(g.t / 1440) * 86_400_000, c = useCompany(g.plant.comps, now, { names: true, trusted: g.plant.pack.crew.filter((p) => p.authorised).map((p) => p.name) }), { lists } = c;
   return (
     <details className="shrink-0 border-b border-hmi-line px-4 py-3"><summary className="cond cursor-pointer text-body font-semibold text-hmi-text">Orders, stock and shifts of the company{l.company.from ? <span className="ml-2 font-normal text-hmi-dim">by {low(l.company.from)}</span> : ""}</summary>
-      <div className="mt-2"><Company c={c} note="As your ERP exports them. The agents plan with them at once." />
+      <div className="mt-2"><Company c={c} note="As your ERP exports them. The agents plan with them at once. What a late order costs is in no list: here it counts as nothing." />
         {lists && <button className={`${primary} mt-3`} disabled={!!lists.crew && !lists.crew.rows.some((p) => p.authorised)} onClick={() => void g.bring({ do: "import", anchor: c.anchor, spares: lists.stock?.rows, orders: lists.orders?.rows, crew: lists.crew?.rows }).then((why) => { if (!why) c.clear(); })}>Use these lists</button>}</div>
     </details>
   );

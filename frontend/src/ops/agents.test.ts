@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Agents, nameOf, passes, type Option } from "./agents";
+import { Agents, nameOf, passes, type Case, type Option } from "./agents";
 import { diagnose } from "./agents/diagnostician";
 import { forecast } from "./agents/forecaster";
 import { review } from "./agents/guard";
@@ -136,6 +136,21 @@ describe("a plan that was approved", () => {
     w.schedule(c, "BRG-SPALL", eta + 60, "amal"); expect(w.partFor(c)).toBe(eta); expect(w.partAt("bearing")).toBe(Infinity);                     // for its own job it is there, for anybody else it is taken
     expect(s.observe().partFor(c)).toBe(eta);
   });
+  const own = (happenings: Scenario["happenings"], hours = 60, seed = 3) => new Session(line, { id: "x", title: "", story: "", lesson: "", plant: "", hours, seed, happenings }), crew = (s: Session, yes: (c: Case) => boolean) => { const p = agents(5); return () => { const held = s.agents!.open().filter((c) => c.state === "proposed" && !yes(c)); for (const c of held) c.state = "asking"; p(s); for (const c of held) if (c.state === "asking") c.state = "proposed"; }; };
+  it("two worn couplings and one spare: only one of them gets it, for the other one the agents think again", () => {
+    const s = own([{ at: 300, do: "wear", comp: "PRS.coupling", mode: "CPL-SPIDER", hours: 30 }, { at: 300, do: "wear", comp: "PAL.coupling", mode: "CPL-SPIDER", hours: 30 }]), both = () => s.agents!.open().filter((c) => c.state === "proposed" && c.options.length && c.options[0].buy === "stock"), p = crew(s, () => false);
+    expect(s.world.stock.coupling).toBe(1); while (both().length < 2 && !s.over && !s.world.failures) { s.step(); p(); }
+    const [a, b] = both(); expect(a && b).toBeTruthy(); expect(s.approve(a, a.options[0], "Lea")).toBe(true); expect(s.approve(b, b.options[0], "Lea")).toBe(false); expect(b.state).toBe("asking"); expect(s.agents!.log.at(-1)!.text).toMatch(/The last coupling has just gone/);
+    const all = agents(5); s.run(1e6, () => all(s)); expect(s.world.failures).toBe(0);
+  }, 40_000);
+  it("the supplier slips: another plan comes, and a no to it leaves the approved one alone", () => {
+    const s = own([{ at: 120, do: "wear", comp: "PRS.bearing", mode: "BRG-SPALL", hours: 34 }]), p = crew(s, () => false); s.world.stock.bearing = 0;
+    let c = s.agents!.open()[0]; while (!s.over && !(c?.state === "proposed" && c.options[0]?.buy !== "stock")) { s.step(); p(); c = s.agents!.open()[0]; }
+    expect(s.approve(c, c.options[0], "Lea")).toBe(true); const j = s.jobOf(c)!, x = c.chosen!; for (const d of s.world.deliveries) d.at = j.at + 200;
+    const until = s.t + 300; while (s.t < until && c.state === "approved") { s.step(); p(); } expect(c.state).toBe("proposed"); expect(c.late).toBe(true); expect(s.agents!.log.some((l) => /^The spare comes .* too late for/.test(l.text))).toBe(true);
+    s.decline(c, "not now", "Lea"); expect(c.state).toBe("approved"); expect(c.chosen).toBe(x); expect(j.state).toBe("planned"); expect(s.agents!.log.at(-1)!.text).toMatch(/^Lea said no: not now\. It stays with/);
+    const quiet = s.t + 110; while (s.t < quiet) { s.step(); p(); expect(c.state).toBe("approved"); }
+  }, 40_000);
 });
 describe("questions", () => {
   it("two parts that fail at one station at the same time: the one a person has found stays the cause", () => {

@@ -23,6 +23,7 @@ import type { Shared } from "./shared";
 export interface Desk { role: Role; setRole: (r: Role) => void; waiting: Record<Role, number>; pace: number; setPace: (p: number) => void; next: () => void; hint: string | null; end: () => void; clock: string; stop: string | null; state: NonNullable<Shift["live"]>["state"] | null }
 const HOLD: Partial<Record<Alert["kind"], number>> = { case: 5200, ask: 5200, plan: 11000, faster: 6000, job: 600, found: 4500, stop: 5000, late: 2500 };       // seconds of the one-minute show, in ms
 
+const WEIGHT: Record<Alert["kind"], number> = { end: 9, stop: 8, job: 7, faster: 6, plan: 6, ask: 6, late: 4, found: 3, case: 1 };
 /** Somebody who has logged in to a live plant stays at the own desk. */
 const own = (g: Shift) => (g.live?.me.role && g.live.me.role in ROLE ? (g.live.me.role as Role) : null);
 /** Does this device give the clock? Alone always, in a room the one that opened it. */
@@ -30,7 +31,7 @@ const leads = (g: Shift) => g.link?.clock ?? true;
 
 export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g: Shift; demo: boolean; shared: Shared | null; onLoop?: () => void; onDesk: (d: Desk | null) => void; onAgain: () => void; onLeave: () => void }) {
   const [tick, setTick] = useState(0), [role, setDesk] = useState<Role>(own(g) ?? (shared && !g.link?.clock ? "technician" : "lead")), [caseId, setCase] = useState<number | null>(null), [focus, setFocus] = useState<number | null>(null), [look, setLook] = useState<Look>("whole"), [future, setFuture] = useState<number | null>(null), [swap, setSwap] = useState(-1), [note, setNote] = useState<Alert | null>(null), [done, setDone] = useState(false);
-  const redraw = useCallback(() => setTick((x) => x + 1), []), seen = useRef(0), held = useRef(false), chosen = g.agents.cases.find((c) => c.id === caseId) ?? g.agents.open()[0];
+  const redraw = useCallback(() => setTick((x) => x + 1), []), seen = useRef(g.alerts.length), held = useRef(false), chosen = g.agents.cases.find((c) => c.id === caseId) ?? g.agents.open()[0];
   const go = useCallback((comp: number | null) => { setFocus(comp); setFuture(null); setSwap(-1); }, []), narrow = useNarrow();
   const setRole = useCallback((r: Role) => { setDesk(r); shared?.sit(r); }, [shared]), at_desk = useRef(role); at_desk.current = role;
   useEffect(() => shared?.sit(at_desk.current), [shared]);
@@ -62,7 +63,8 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
       if (demo && hold && now > hold) { hold = 0; setFuture(null); g.skipping = true; }
       const stepping = g.skipping, worked = g.advance(dt, g.behind > 2 ? 28 : stepping ? 8 : 14);
       if (g.alerts.length > seen.current) {
-        const a = g.alerts[g.alerts.length - 1]; seen.current = g.alerts.length;
+        // several things at once: what needs an answer comes before what is only news, and in a room what is for this desk
+        const fresh = g.alerts.slice(seen.current), here = shared ? fresh.filter((x) => x.role === at_desk.current) : [], a = (here.length ? here : fresh).reduce((p, x) => (WEIGHT[x.kind] >= WEIGHT[p.kind] ? x : p)); seen.current = g.alerts.length;
         attend(a); setTick((x) => x + 1); drawn = now;
         if (demo) { g.skipping = false; hold = a.kind === "end" ? 0 : now + (HOLD[a.kind] ?? 3000) * hurry(); } else if (a.kind === "case" || a.kind === "found" || a.kind === "late") { held.current = stepping; if (!stepping && leads(g)) g.act({ do: "pace", value: g.tempo }); }         // news, not a decision: the clock goes on, unless somebody goes from event to event
       } else if (worked && now - drawn > (gfx.current.light ? 480 : 240)) { setTick((x) => x + 1); drawn = now; }
@@ -147,14 +149,17 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
 }
 /** What the agents are worth, all the time: the same shift with a good crew and no agents runs along. */
 function Beside({ g }: { g: Game }) {
-  const m = useMemo(() => new Meanwhile(g.plant, g.scenario), [g]);
+  const m = useMemo(() => new Meanwhile(g.plant, g.scenario), [g]), [, again] = useState(0);
   m.follow(g.t);
+  // after a jump over many hours it needs a moment, also when the shift is over and nothing else moves on the page
+  const behind = g.t - m.s.t > 30 && !m.s.over;
+  useEffect(() => { if (!behind) return; const h = setTimeout(() => again((x) => x + 1), 30); return () => clearTimeout(h); });
   const here = g.session.world.spent(), more = m.cost - here;
   return (
     <div className="relative z-10 flex h-8 shrink-0 items-center gap-3 border-t border-hmi-line bg-hmi-panel px-4 text-body" title="Same faults, same people, same shelves, two rounds a shift. Simulated, with invented prices.">
       <span className="cond shrink-0 font-semibold text-hmi-text">The same shift without agents</span>
-      <span className={`min-w-0 truncate ${m.stopped ? "text-alarm" : "text-hmi-muted"}`}>{m.status}</span>
-      <span className="num ml-auto shrink-0 text-hmi-muted">trouble cost <span className="text-hmi-text">{cash(g, m.cost)}</span> there, <span className="text-hmi-text">{cash(g, here)}</span> here{more > 500 ? <span className="ml-2 text-brand">{cash(g, more)} saved</span> : null}</span>
+      <span className={`min-w-0 truncate ${m.stopped && !behind ? "text-alarm" : "text-hmi-muted"}`}>{behind ? `catching up, at ${m.s.world.cal.label(m.s.t)}` : m.status}</span>
+      <span className={`num ml-auto shrink-0 text-hmi-muted ${behind ? "invisible" : ""}`}>trouble cost <span className="text-hmi-text">{cash(g, m.cost)}</span> there, <span className="text-hmi-text">{cash(g, here)}</span> here{more > 500 ? <span className="ml-2 text-brand">{cash(g, more)} saved</span> : null}</span>
     </div>
   );
 }

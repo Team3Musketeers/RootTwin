@@ -11,7 +11,7 @@ import type { Shift } from "./game";
 
 export type Question =
   | { ask: "why" } | { ask: "sure" } | { ask: "left" } | { ask: "who" } | { ask: "blind" } | { ask: "wrong" } | { ask: "alone" } | { ask: "prices" } | { ask: "now" }
-  | { ask: "slower"; speed: number } | { ask: "late"; hours: number } | { ask: "ill" } | { ask: "wait"; hours: number };
+  | { ask: "job" } | { ask: "slower"; speed: number } | { ask: "late"; hours: number } | { ask: "ill" } | { ask: "wait"; hours: number };
 export interface Answer { by: Agent | "Twin"; text: string; rows: [string, string][]; from: string; comp?: number }       // from: where the numbers come from
 /** What makes sense to ask right now: chips above the box, one click each. */
 export function chips(g: Shift, c: Case | undefined): { text: string; q: Question }[] {
@@ -20,17 +20,18 @@ export function chips(g: Shift, c: Case | undefined): { text: string; q: Questio
   return [{ text: other ? `Why the ${part}, not the ${other}?` : `Why the ${part}?`, q: { ask: "why" } }, { text: "What if you are wrong?", q: { ask: "wrong" } }, { text: "What if we wait a day?", q: { ask: "wait", hours: 24 } }, { text: "What if we run at 70 %?", q: { ask: "slower", speed: 0.7 } }, { text: "What if the spare is 10 hours late?", q: { ask: "late", hours: 10 } }, { text: "What if it breaks now?", q: { ask: "now" } }, { text: "Who can do it?", q: { ask: "who" } }];
 }
 const WORDS: [Question["ask"], RegExp][] = [
-  ["wrong", /wrong|mistak|false|tromp|erreur|faux/], ["late", /(spare|supplier|part|delivery|piece|pièce|fourniss|livrais).*(late|delay|retard)|(late|delay|retard).*(spare|supplier|part|piece|pièce|fourniss)/], ["slower", /slow|speed|\d+ ?%|ralent|vitesse/], ["ill", /\bill\b|sick|\baway\b|absent|malade/],
-  ["now", /(break|fail|stop).*now|now.*(break|fail)|casse.*maintenant|maintenant.*(casse|panne)/], ["wait", /wait|later|tomorrow|day|attend|demain|plus tard|jour/], ["who", /\bwho\b|\bqui\b|person|technician/], ["left", /how long|time left|when.*(stop|break|fail)|combien de temps|quand/], ["sure", /sure|certain|confiden|probab|s[uû]r/],
-  ["blind", /not see|cannot see|blind|miss|sensor|voir|capteur/], ["alone", /alone|without asking|yourself|seul/], ["prices", /price|euro|money|cost come|prix|argent/], ["why", /why|because|reason|pourquoi|raison/],
+  ["sure", /\b(sure|certain|confident|sûrs?|certains?)\b/], ["job", /(how long|how much time|combien de temps).*(repair|swap|work|job|replac|chang|répar|rempla|travail)|(repair|swap|job|réparation).*(take|last|dure|prend)/],
+  ["wrong", /wrong|mistak|false|tromp|erreur|faux/], ["late", /(spare|supplier|part|delivery|piece|pièce|fourniss|livrais).*(late|delay|retard)|(late|delay|retard).*(spare|supplier|part|piece|pièce|fourniss)/], ["slower", /slow|speed|\b(run|at|à)\b.*\d+ ?%|ralent|vitesse/], ["ill", /\bill\b|sick|\baway\b|absent|malade/],
+  ["now", /\b(break|fail|stop)\w*\b.*\bnow\b|\bnow\b.*\b(break|fail)|casse.*maintenant|maintenant.*(casse|panne)/], ["wait", /wait|later|tomorrow|day|attend|demain|plus tard|jour/], ["who", /\bwho\b|\bqui\b|person|technician/], ["left", /how long|time left|when.*(stop|break|fail)|combien de temps|quand/], ["sure", /sure|certain|confiden|probab|s[uû]r/],
+  ["blind", /not see|cannot see|blind|miss|sensor|voir|capteur/], ["alone", /alone|without asking|yourself|seul/], ["prices", /price|euro|money|cost come|prix|argent/], ["why", /why|because|reason|unknown|\bknown\b|seen before|pourquoi|raison|inconnu|connu/],
 ];
 /** Free text: English or French key words, numbers taken from the text. Null = not understood. */
 export function understand(text: string): Question | null {
-  const t = text.toLowerCase(), hit = WORDS.find(([, re]) => re.test(t))?.[0], n = Number(/(\d+(?:[.,]\d+)?)/.exec(t)?.[1]?.replace(",", ".") ?? NaN), hours = Number.isNaN(n) ? NaN : /day|jour/.test(t) ? n * 24 : n;
+  const t = text.toLowerCase(), hit = WORDS.find(([, re]) => re.test(t))?.[0], n = Number(/(\d+(?:[.,]\d+)?)/.exec(t)?.[1]?.replace(",", ".") ?? NaN), hours = Number.isNaN(n) ? NaN : /day|jour/.test(t) ? n * 24 : /\d ?min/.test(t) ? n / 60 : n;
   if (!hit) return null;
   if (hit === "slower") return { ask: "slower", speed: Math.max(0.5, Math.min(1, (Number.isNaN(n) ? 70 : n) / 100)) };
   if (hit === "late") return { ask: "late", hours: Math.max(1, Math.min(48, Number.isNaN(hours) ? 10 : hours)) };
-  if (hit === "wait") return { ask: "wait", hours: Math.max(1, Math.min(48, Number.isNaN(hours) ? 24 : hours)) };
+  if (hit === "wait") return { ask: "wait", hours: Math.max(0.25, Math.min(48, Number.isNaN(hours) ? 24 : hours)) };
   return { ask: hit } as Question;
 }
 
@@ -65,9 +66,15 @@ export function* answer(g: Shift, c: Case | undefined, q: Question): Bites<Answe
   if (q.ask === "blind") { const b = g.plant.comps.filter((k) => k.coverage === "rounds"), v = g.plant.comps.filter((k) => k.coverage === "virtual"); return { by: "Watcher", text: b.length ? `${b.length} part${b.length > 1 ? "s" : ""} without any signal near ${b.length > 1 ? "them" : "it"}: there we are as blind as everybody. ${v.length} more we only see from a distance, by the cycle time or the motor current.` : `Every part has at least one signal near it. ${v.length} we only see from a distance.`, rows: b.map((k) => [k.name, g.plant.stations[k.station].name]), from: "plant pack and component library" }; }
   if (!open || !f || !x) return { by: "Watcher", text: "There is no open case with a forecast. Ask again when the agents have noticed something.", rows: [], from: "" };
   const part = o.plant.comps[f.comp], others = g.agents.open().filter((k) => k !== open && k.forecast).map((k) => ({ comp: k.forecast!.comp, mode: k.forecast!.mode, d: k.forecast!.d, k: k.forecast!.k }));
+  const job = g.session.world.jobs.find((j) => j.comp === f.comp && /ing$/.test(j.state)), m = MODES[f.mode];
+  // somebody is at the machine: what would happen with another plan is no question any more, and the twin would try it on a machine that is taken apart
+  if (job && ["slower", "wait", "late", "ill", "now", "who"].includes(q.ask)) return { by: "Planner", comp: f.comp, text: `The work has begun: ${g.session.name(job.who ?? "")} is at the ${low(o.plant.stations[part.station].name)}. ${q.ask === "who" ? "" : "Another plan does not help now."}`.trim(), rows: [["Work left", job.state === "working" ? `about ${Math.max(1, Math.round(job.left))} min, then lock off and test` : `about ${job.minutes} min of work`]], from: "work order" };
   switch (q.ask) {
+    case "job": return { by: "Planner", comp: f.comp, text: `${m.minutes} minutes of work and 14 to lock, test and release. ${x.stop ? `In the ${low(x.stop)} it costs no output.` : `The ${low(o.plant.stations[part.station].name)} stands still meanwhile.`}`, rows: m.steps.map((s, i): [string, string] => [`${i + 1}`, s]), from: g.plant.pack.illustrative ? "library, assumed times" : "library, corrected by what people report" };
     case "why": {
-      const a = open.suspects[0], b = open.suspects.find((s) => s.kind === "part" && s.comp !== a.comp) ?? open.suspects[1], list = b ? decisive(o, a, b).filter((k) => k.says > 0.1).slice(0, 3) : [], first = list[0];
+      // the causes were weighed some time ago: what they lead us to expect is worked out for the wear of now
+      const k = f.comp === open.suspects[0].comp ? f.d / Math.max(0.005, open.suspects[0].d) : 1, grown = <T extends Suspect | undefined>(s: T): T => (s ? { ...s, d: Math.min(1, s.d * k) } : s);
+      const a = grown(open.suspects[0]), b = grown(open.suspects.find((s) => s.kind === "part" && s.comp !== a.comp) ?? open.suspects[1]), list = b ? decisive(o, a, b).filter((k) => k.says > 0.1).slice(0, 3) : [], first = list[0];
       return { by: "Diagnostician", comp: a.comp, text: `${Math.round(a.p * 100)} % ${nameOf(o, a)}${b ? `, ${Math.round(b.p * 100)} % ${nameOf(o, b)}` : ""}. ${first ? `${MEASURE[o.plant.signals[first.j].measure].name} decides: it changed by ${pc(first.y)}. With the first cause we expect ${pc(first.a)}, with the second ${pc(first.b)}.` : ""}${open.tests.some((t) => t.positive && t.comp === a.comp) ? " And a person measured it on the machine." : ""}`, rows: list.map((k) => [o.plant.signals[k.j].tag, `${pc(k.y)}, expected ${pc(k.a)} or ${pc(k.b)}`]), from: "readings of the last half hour, component library" };
     }
     case "sure": { const l = g.agents.ledger; return { by: "Diagnostician", text: `${Math.round(open.suspects[0].p * 100)} % for ${nameOf(o, open.suspects[0])}. ${open.tests.length ? `${open.tests.length} check by hand${open.tests.length > 1 ? "s" : ""} so far.` : "Nobody has checked it by hand yet."} Record: ${l.right} of ${l.rows.length} calls confirmed.`, rows: open.suspects.slice(0, 3).map((s) => [nameOf(o, s), `${Math.round(s.p * 100)} %`]), from: "Bayes over the signals of the station" }; }

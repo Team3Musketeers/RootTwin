@@ -6,9 +6,17 @@ import { SCENARIOS } from "./scenarios";
 
 describe("questions to the agents", () => {
   it("are understood in English and French, and what is not understood says so", () => {
-    const q: [string, Question | null][] = [["Why this part?", { ask: "why" }], ["Pourquoi ce roulement ?", { ask: "why" }], ["what happens if the supplier is 6 hours late", { ask: "late", hours: 6 }], ["et si on attend 2 jours ?", { ask: "wait", hours: 48 }], ["can we run at 80 %", { ask: "slower", speed: 0.8 }], ["are you sure?", { ask: "sure" }], ["who does it", { ask: "who" }], ["what if it breaks now", { ask: "now" }], ["et si vous vous trompez ?", { ask: "wrong" }], ["how long will it last", { ask: "left" }], ["what is the weather", null], ["Sacha is ill", { ask: "ill" }]];
+    const q: [string, Question | null][] = [["Why this part?", { ask: "why" }], ["Pourquoi ce roulement ?", { ask: "why" }], ["what happens if the supplier is 6 hours late", { ask: "late", hours: 6 }], ["et si on attend 2 jours ?", { ask: "wait", hours: 48 }], ["can we run at 80 %", { ask: "slower", speed: 0.8 }], ["are you sure?", { ask: "sure" }], ["who does it", { ask: "who" }], ["what if it breaks now", { ask: "now" }], ["et si vous vous trompez ?", { ask: "wrong" }], ["how long will it last", { ask: "left" }], ["what is the weather", null], ["Sacha is ill", { ask: "ill" }],
+      // what a jury may type
+      ["Do you know when it will break?", { ask: "left" }], ["Why are you only 91 % sure?", { ask: "sure" }], ["How can you be 91% sure?", { ask: "sure" }], ["What if we wait 30 minutes?", { ask: "wait", hours: 0.5 }], ["Is this an unknown failure?", { ask: "why" }], ["How long does the repair take?", { ask: "job" }], ["combien de temps prend la réparation ?", { ask: "job" }], ["run it at 85%", { ask: "slower", speed: 0.85 }]];
     for (const [text, is] of q) expect(understand(text), text).toEqual(is);
   });
+  it("while somebody is at the machine, other plans are no question any more", () => {
+    const sc = SCENARIOS.find((s) => s.id === "quiet-bearing")!, g = new Game(complete(PACKS[0]), sc);
+    while (!g.work) { g.jump(5); for (const c of g.agents.open()) { if (c.ask && g.hands()[0]) g.check(g.hands()[0].id, c.ask.comp, c.ask.tool, c.id); if (c.state === "proposed" && c.options.length) g.approve(c, c.options[0]); } }
+    const c = g.agents.open()[0]; for (const q of [{ ask: "wait", hours: 24 }, { ask: "slower", speed: 0.7 }, { ask: "who" }] as Question[]) expect(run(g, c, q).text).toMatch(/^The work has begun: \w+ is at the gearbox press\./);
+    expect(run(g, c, { ask: "job" }).rows.length).toBeGreaterThan(3); expect(run(g, c, { ask: "why" }).text).toMatch(/we expect \+\d/);
+  }, 30_000);
   it("are answered with numbers from the twin, and nothing in the shift changes", () => {
     const sc = SCENARIOS.find((s) => s.id === "quiet-bearing")!, g = new Game(complete(PACKS[0]), sc);
     expect(chips(g, undefined).length).toBe(3); expect(run(g, undefined, { ask: "why" }).text).toMatch(/no open case/);

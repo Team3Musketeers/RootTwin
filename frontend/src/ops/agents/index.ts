@@ -24,6 +24,9 @@ export interface Case {
   said?: { name: string; p: number; t: number };         // the cause that was named last in the log
   eyes?: { t: number; n: number };                       // when a person last looked at the station without a hint, and how often
   calm?: { name: string; t: number };                    // the part of which was said that there is time
+  late?: boolean;                                        // the new plan is there because the spare comes too late for the approved one
+  again?: number;                                        // how often another plan was brought after the first yes
+  no?: Record<string, number>;                           // checks that found nothing, by part and tool: how often
 }
 export interface Settings { risk: number; ceiling: Level }
 /** hold: a work order waits, because the reason for it is in doubt. cause: the work order gets another cause for the same part, with
@@ -33,7 +36,7 @@ export type Wish = { do: "cause"; station: number; comp: number; mode: string } 
 // Times that depend on how fast parts wear hold for a demonstration, where weeks are squeezed into hours. In a plant they are as
 // many times longer as its parts last longer (Plant.life).
 const REPLAN = 180;                                      // minutes after which a plan is made again even if nothing changed
-const STALE = 360;                                       // a check that found nothing is worth six hours: wear goes on
+const STALE = 360;                                       // a check that found nothing is worth six hours: wear goes on. The second time twelve, then a day: nobody likes to look four times
 const SOON = 3 * 1440, FELT = 0.12;                      // days that are left, or damage that a hand finds: no reason to wait with a check any longer
 const LOOK = 30;                                         // minutes between two forecasts of the same part
 const AGAIN = 60;                                        // minutes between two looks for a better plan than the approved one
@@ -84,9 +87,10 @@ export class Agents {
   private follow(o: Observation, c: Case, wishes: Wish[]) {
     const { life } = o.plant;
     c.drifts = c.drifts.filter((d) => this.watcher.drifts.has(d.signal));
+    if (c.state !== "approved" && c.chosen && o.jobs.some((j) => j.comp === c.suspects[0]?.comp && /ing$/.test(j.state))) { c.state = "approved"; c.options = []; c.ask = null; }      // somebody is at the machine: no time for other plans
     if (c.state === "approved") { this.monitor(o, c, wishes); return; }
     if (!c.drifts.length && !c.tests.some((t) => t.positive)) { this.close(o, c, "The signals are back to normal", "Watcher"); return; }
-    c.tests = c.tests.filter((t) => t.positive || o.t - t.t < STALE * life);
+    c.tests = c.tests.filter((t) => t.positive || o.t - t.t < STALE * life * 2 ** ((c.no?.[`${t.comp} ${t.tool}`] ?? 1) - 1));
     const before = c.suspects[0], list = diagnose(o, c.station, c.tests, this.ledger).filter((s) => !(s.kind === "part" && c.cleared.includes(s.comp)));
     const sum = list.reduce((a, s) => a + s.p, 0) || 1;
     c.suspects = list.map((s) => ({ ...s, p: s.p / sum }));
@@ -191,19 +195,20 @@ export class Agents {
     }
     this.foresee(o, c, top);
     if (this.jumped(o, c, top)) { wishes.push({ do: "hold", station: c.station, comp: top.comp }); return; }
-    const risk = riskUntil(o, c.forecast!, job.at, o.speed[c.station]);
-    if (risk <= Math.max(0.25, 3 * this.settings.risk) || c.worse || o.t - c.plannedAt < AGAIN || this.work.some((w) => w.c === c)) return;
+    const risk = riskUntil(o, c.forecast!, job.at, o.speed[c.station]), late = o.partFor(top.comp) > job.at + 15;                       // late: the supplier has slipped, there will be nothing to put in
+    if ((risk <= Math.max(0.25, 3 * this.settings.risk) && !late) || c.worse || o.t - c.plannedAt < AGAIN || this.work.some((w) => w.c === c)) return;
     // quietly look for a better plan. What somebody has approved with open eyes is no news as long as it still is the best one
-    const f = c.forecast!, bites = planning(o, f, this.others(c), this.settings.risk), done = (list: Option[]) => { if (c.state === "approved" && c.chosen === x) this.better(o, c, f, list, risk, wishes); };
+    const f = c.forecast!, bites = planning(o, f, this.others(c), this.settings.risk), done = (list: Option[]) => { if (c.state === "approved" && c.chosen === x) this.better(o, c, f, list, risk, late, wishes); };
     c.plannedAt = o.t;
     if (this.patient) this.work.push({ c, bites, done }); else done(finish(bites));
   }
-  /** Asks again only when another plan is clearly better now than the approved one. */
-  private better(o: Observation, c: Case, f: Forecast, list: Option[], risk: number, wishes: Wish[]) {
-    const x = c.chosen!, best = list[0], is = (k: Option) => !k.none && Math.abs(k.start - x.start) <= 20 && k.speed === x.speed, now = list.find(is);
-    if (best.none || is(best) || (now && best.cost > 0.9 * now.cost && best.risk > now.risk - 0.15)) return;
-    c.worse = true; c.expected = f.likely; c.options = [];
-    this.say(o, "Forecaster", c.station, `It wears faster than expected: ${Math.round(risk * 100)} % chance to break before ${o.cal.label(x.start)}. There is a better plan now.`);
+  /** Asks again only when another plan is clearly better now than the approved one, and each time it has to be better by more: forecasts
+   *  move from hour to hour, and nobody wants to say yes seven times. */
+  private better(o: Observation, c: Case, f: Forecast, list: Option[], risk: number, late: boolean, wishes: Wish[]) {
+    const x = c.chosen!, best = list[0], is = (k: Option) => !k.none && Math.abs(k.start - x.start) <= 20 && k.speed === x.speed && !(late && (k.buy === "express" || k.buy === "normal")), now = list.find(is), n = c.again ?? 0;
+    if (best.none || is(best) || (now && best.cost > Math.max(0.2, 0.9 - 0.2 * n) * now.cost && best.risk > now.risk - 0.15 - 0.15 * n)) return;
+    c.worse = true; c.late = late; c.again = n + 1; c.expected = f.likely; c.options = [];
+    this.say(o, late ? "Planner" : "Forecaster", c.station, late ? `The spare comes ${o.cal.label(o.partFor(f.comp))}, too late for ${o.cal.label(x.start)}. Here is another plan.` : `It wears faster than expected: ${Math.round(risk * 100)} % chance to break before ${o.cal.label(x.start)}. There is a better plan now.`);
     this.present(o, c, f, list, wishes);
   }
 
@@ -220,6 +225,7 @@ export class Agents {
   // ------------------------------------------------------------ what people answer
   answered(o: Observation, c: Case, t: Test, who: string) {
     if (c.ask?.open) c.eyes = { t: o.t, n: (c.eyes?.n ?? 0) + 1 };
+    if (!t.positive) { const k = `${t.comp} ${t.tool}`; c.no = { ...c.no, [k]: (c.no?.[k] ?? 0) + 1 }; }
     c.tests.push(t); c.ask = null; c.plannedAt = -1e9;
     this.say(o, "Person", c.station, `${who}: ${o.plant.comps[t.comp].name}, ${t.positive ? "found it" : "nothing unusual"}.`);
   }
@@ -251,10 +257,18 @@ export class Agents {
     this.say(o, "Learner", c.station, `Learned: ${low(name)} (${this.pattern(o, c.station)}). From now on I look for it at every ${low(LIBRARY[type].name)} of this plant.`);
   }
   approved(o: Observation, c: Case, x: Option, who: string) {
-    c.chosen = x; c.state = "approved"; c.worse = false; c.ask = null;
+    c.chosen = x; c.state = "approved"; c.worse = c.late = false; c.ask = null;
     this.say(o, "Person", c.station, `${who} approved: ${x.label}.`);
+    const { comps } = o.plant, spare = comps[c.suspects[0].comp]?.spare;
+    for (const k of this.open()) if (k !== c && k.state !== "approved" && k.options.length && comps[k.suspects[0].comp]?.spare === spare) k.plannedAt = -1e9;          // it counted on the same spare
   }
+  /** The spare that this plan counted on has gone to another job. */
+  taken(o: Observation, c: Case) { c.options = []; c.checks = []; c.state = "asking"; c.plannedAt = -1e9; this.say(o, "Planner", c.station, `The last ${o.plant.comps[c.suspects[0].comp].spare} has just gone to another job. I plan again.`); }
   declined(o: Observation, c: Case, why: string, who: string) {
+    if (c.chosen && o.jobs.some((j) => j.comp === c.suspects[0]?.comp && j.state === "planned")) {                                    // no to the new plan: the one in the book stays, and is not asked about again
+      c.state = "approved"; c.options = []; c.ask = null; c.worse = c.late = false; c.plannedAt = o.t + Math.min(720, 120 * 2 ** Math.max(0, (c.again ?? 1) - 1)) - AGAIN;      // two hours of peace, then four, then eight
+      this.say(o, "Person", c.station, `${who} said no: ${why}. It stays with ${low(c.chosen.label)}.`); return;
+    }
     c.quietUntil = o.t + 120 * o.plant.life; c.state = "watching"; c.options = []; c.chosen = null;
     this.say(o, "Person", c.station, `${who} said no: ${why}. The agents look again in ${o.plant.life === 1 ? "two hours" : o.plant.life < 24 ? `${Math.round(2 * o.plant.life)} hours` : `${days(120 * o.plant.life)} days`}.`);
   }

@@ -173,7 +173,7 @@ export function FrameDriver() {
     const loop = (now: number) => {
       if (!ready(now)) { raf = requestAnimationFrame(loop); t0 = now; warm = now + 4000; return; }          // files and shaders first (startup.ts)
       const asleep = now > activeUntil && now - touched > g.idleAfter * 1000;
-      const cap = !document.hasFocus() ? Math.min(IDLE_FPS, g.fps) : now < activeUntil ? g.fpsActive : asleep ? g.idle : Math.min(g.fps, need.fps);
+      const cap = now < activeUntil && document.hasFocus() ? g.fpsActive : Math.min(need.fps, !document.hasFocus() ? Math.min(IDLE_FPS, g.fps) : asleep ? g.idle : g.fps);        // a scene that needs four never gets ten because nobody looks
       const interval = 1000 / cap;
       if (now - last < interval - 3) { next(interval); return; }          // -3 ms: vsync jitter, so 30 fps on 60 Hz is every 2nd frame
       last = now;

@@ -259,6 +259,8 @@ export class LiveSession {
         const c = find(a.case), x = c?.options.find((k) => k.id === a.option);
         if (!c || !x || x.none) return "This plan is no longer on the table.";
         if (c.state === "approved") return "Somebody has approved this case already.";
+        const j = this.jobOf(c); if (j && j.state !== "planned") return "Somebody is at work there already.";
+        if ((x.buy === "stock" || x.buy === "ordered") && w.partFor(c.forecast!.comp) > Math.max(this.t, x.start)) { this.agents.taken(this.observe(), c); return "The spare has just gone to another job. The agents plan again."; }
         this.approve(c, x, who); return null;
       }
       case "decline": { const c = find(a.case); if (!c) return "This case is closed."; const j = c.state === "approved" ? this.jobOf(c) : undefined; if (j?.state === "working") return "The work has begun."; if (j) this.takeBack(j, `${this.name(who)} has taken it back`); this.agents.declined(this.observe(), c, a.why, this.name(who)); return null; }
@@ -316,6 +318,7 @@ export class LiveSession {
         const j = w.jobs.find((x) => x.id === a.job); if (!j || j.state !== "working") return "This job has not begun.";
         if (j.who && who !== j.who && who !== this.name(j.who)) return `${this.name(j.who)} has locked this machine out. Only who holds the lock can say that it is free. Take over first.`;
         const st = plant.comps[j.comp].station;
+        if (this.result?.comp === j.comp) this.result = null;                            // measured at the old part
         j.finding = a.worn ? "confirmed" : "nothing"; j.state = "done"; if (!a.worn) w.wasted++; if (w.down[st] === j.comp) w.down[st] = -1; w.money.labour += (j.minutes / 60) * money.labourPerHour;
         if (j.kind === "planned") this.agents.found(this.observe(), j.comp, a.worn, this.name(j.who ?? who), a.other, a.far);
         this.rewritten++;

@@ -24,23 +24,26 @@ function example(ctx: AudioContext): { node: AudioNode; damage: (x: number) => v
 
 export default function Listen() {
   const [on, setOn] = useState<From | null>(null), [why, setWhy] = useState(""), [heard, setHeard] = useState<Heard | null>(null), [lines, setLines] = useState<Line[]>([]), [blades, setBlades] = useState(0), [turns, setTurns] = useState<{ normal: number | null; now: number | null }>({ normal: null, now: null }), [strong, setStrong] = useState<{ hz: number; more: number }[]>([]), [hurt, setHurt] = useState(0), [loud, setLoud] = useState(false);
-  const stop = useRef<() => void>(() => undefined), canvas = useRef<HTMLCanvasElement>(null), again = useRef(false), count = useRef(blades), damage = useRef<(x: number) => void>(() => undefined), volume = useRef<GainNode | null>(null);
+  const stop = useRef<() => void>(() => undefined), run = useRef(0), canvas = useRef<HTMLCanvasElement>(null), again = useRef(false), count = useRef(blades), damage = useRef<(x: number) => void>(() => undefined), volume = useRef<GainNode | null>(null);
   count.current = blades;
-  const end = useCallback(() => { stop.current(); stop.current = () => undefined; setOn(null); }, []);
-  useEffect(() => () => stop.current(), []);
+  // The browser may take its time to ask for the microphone. Whoever leaves the page meanwhile, or taps twice, must not have it switched on later: only the
+  // last start counts, and what an older one still gets is given back at once.
+  const quiet = useCallback(() => { run.current++; stop.current(); stop.current = () => undefined; }, []), end = useCallback(() => { quiet(); setOn(null); }, [quiet]);
+  useEffect(() => quiet, [quiet]);
   const start = async (from: From) => {
-    stop.current(); setWhy(""); setHeard(null); setLines([]); setTurns({ normal: null, now: null }); setStrong([]); setHurt(0); setLoud(false);
+    quiet(); const me = run.current; setWhy(""); setHeard(null); setLines([]); setTurns({ normal: null, now: null }); setStrong([]); setHurt(0); setLoud(false);
     let stream: MediaStream | null = null;
-    const ctx = new AudioContext(), quit: (() => void)[] = [() => void ctx.close()];
+    const ctx = new AudioContext(), quit: (() => void)[] = [() => void ctx.close()], away = () => run.current !== me; stop.current = () => quit.splice(0).forEach((f) => f());
     try {
       void ctx.resume();
       if (from === "microphone") {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser gives a page the microphone only over https.");
         // everything that makes a voice clearer takes the machine away
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        if (away()) { stream.getTracks().forEach((t) => t.stop()); return; }
         quit.push(() => stream!.getTracks().forEach((t) => t.stop()));
       }
-    } catch (e) { void ctx.close(); setWhy((e as Error).name === "NotAllowedError" ? "The browser did not allow the microphone. Allow it for this page and try again." : (e as Error).name === "NotFoundError" ? "There is no microphone on this device." : (e as Error).message); return; }
+    } catch (e) { if (away()) return; quiet(); setWhy((e as Error).name === "NotAllowedError" ? "The browser did not allow the microphone. Allow it for this page and try again." : (e as Error).name === "NotFoundError" ? "There is no microphone on this device." : (e as Error).message); return; }
     const fast = ctx.createAnalyser(), fine = ctx.createAnalyser(); fast.fftSize = FAST; fine.fftSize = FINE; fast.smoothingTimeConstant = fine.smoothingTimeConstant = 0;
     if (stream) { const s = ctx.createMediaStreamSource(stream); s.connect(fast); s.connect(fine); }
     else { const m = example(ctx), g = ctx.createGain(); g.gain.value = 0; m.node.connect(fast); m.node.connect(fine); m.node.connect(g).connect(ctx.destination); damage.current = m.damage; volume.current = g; }
@@ -68,9 +71,9 @@ export default function Listen() {
       if (canvas.current) paint(canvas.current, bins, usual, ctx.sampleRate, h);
     };
     const timer = window.setInterval(tick, FRAME); quit.push(() => clearInterval(timer));
-    const lock = await navigator.wakeLock?.request("screen").catch(() => null); quit.push(() => void lock?.release());
+    setOn(from);
+    const lock = await navigator.wakeLock?.request("screen").catch(() => null); if (away()) void lock?.release(); else quit.push(() => void lock?.release());
     if (import.meta.env.DEV) (window as unknown as { __ear: unknown }).__ear = { damage: (x: number) => damage.current(x) };
-    stop.current = () => quit.forEach((f) => f()); setOn(from);
   };
   const state = heard?.state, left = heard ? Math.max(0, heard.learn - heard.n) : LEARN, slower = turns.normal && turns.now ? turns.now / turns.normal - 1 : 0;
   return (

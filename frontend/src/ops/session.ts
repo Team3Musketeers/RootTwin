@@ -48,7 +48,7 @@ export class Session {
   comp(key: string) { return this.plant.comps.findIndex((c) => c.key === key); }
 
   /** Let the agents finish their plan, a few milliseconds at a time (pages only: see Agents.patient). */
-  think(ms = 6) { this.agents?.think(ms); this.wishes.splice(0).forEach((x) => this.allow(x)); }
+  think(ms = 6) { this.agents?.think(ms); if (!this.agents?.busy) this.wishes.splice(0).forEach((x) => this.allow(x)); }        // all plans first: else a slow device orders a spare before the next plan is made, a fast one after it
   private wishes: Wish[] = [];
 
   /** One minute. While the agents plan, the clock stands still. */
@@ -98,14 +98,16 @@ export class Session {
 
   // ------------------------------------------------------------ people decide
   jobOf(c: Case): Job | undefined { const comp = c.suspects[0]?.comp; return this.world.jobs.find((j) => j.comp === comp && j.state !== "done" && j.state !== "cancelled"); }
-  /** Yes to a plan: buy, book the person and the time, set the speed. */
-  approve(c: Case, x: Option, who = "The lead") {
-    const w = this.world, f = c.forecast!, part = this.plant.comps[f.comp].spare;
+  /** Yes to a plan: buy, book the person and the time, set the speed. False: it cannot be carried out any more, and the agents think again. */
+  approve(c: Case, x: Option, who = "The lead"): boolean {
+    const w = this.world, f = c.forecast!, part = this.plant.comps[f.comp].spare, j = this.jobOf(c);
+    if (j && j.state !== "planned") return false;                                  // somebody is at the machine already
+    if ((x.buy === "stock" || x.buy === "ordered") && w.partFor(f.comp) > Math.max(this.t, x.start)) { this.agents!.taken(this.observe(), c); return false; }      // two worn parts, one spare
     if ((x.buy === "normal" || x.buy === "express") && w.partFor(f.comp) > x.eta + 30) w.buy(part, x.buy === "express");
     w.schedule(f.comp, f.mode, Math.max(this.t, x.start), x.who?.id ?? null);
     w.setSpeed(c.station, x.speed); w.setBackup(c.station, x.backup);
     if (x.speed < 1) this.slowed.set(c.station, c); else this.slowed.delete(c.station);
-    this.agents!.approved(this.observe(), c, x, who);
+    this.agents!.approved(this.observe(), c, x, who); return true;
   }
   decline(c: Case, why: string, who = "The lead") { this.agents!.declined(this.observe(), c, why, who); }
   /** Sends somebody to a running machine with a tool. */
@@ -142,6 +144,7 @@ export class Session {
     this.agents!.sensorFixed(this.observe(), c, signal, real, this.name(who));
   }
   private finished(j: Job) {
+    if (this.result?.comp === j.comp) this.result = null;                          // what was measured there has gone with the old part
     if (this.plant.stations[this.plant.comps[j.comp].station].backup) this.world.setBackup(this.plant.comps[j.comp].station, false);
     if (j.kind !== "planned") return;
     const r = this.reports.get(j.id), real = this.bench.get(j.id), who = this.name(j.who ?? "");

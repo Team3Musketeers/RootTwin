@@ -191,7 +191,7 @@ export class World {
     if (!this.even || this.raw !== Infinity) return dt;
     let far = this.cal.free[this.cal.minute(this.t)] - (this.t % 1);
     if (far <= dt || this.wear.some(Boolean) || this.jobs.some((j) => j.state !== "done" && j.state !== "cancelled") || this.away.size) return dt;
-    for (const o of this.orders) if (o.done === null) { if (this.t < o.due) far = Math.min(far, o.due - this.t); far = Math.min(far, Math.max(dt, (o.until - this.good) / this.rate)); }
+    for (const o of this.orders) if (o.done === null) { far = Math.min(far, Math.max(dt, (o.until - this.good) / this.rate)); if (this.t < o.due) { far = Math.min(far, o.due - this.t); break; } }        // sorted by due date: the later ones come later in every way
     for (const d of this.deliveries) far = Math.min(far, d.at - this.t);
     return Math.max(dt, Math.floor(far));
   }
@@ -276,7 +276,7 @@ export class World {
     for (const o of this.orders) {
       if (o.done !== null) continue;
       if (this.good >= o.until) { o.done = this.t; this.note("order", `${o.id} complete${o.late ? `, ${Math.round(o.late)} min late` : ", on time"}`); continue; }
-      if (this.t < o.due) continue;
+      if (this.t < o.due) break;                         // sorted by due date and filled one after the other: neither done nor late are the later ones. A company has thousands
       if (!o.late) this.note("order", `${o.id} is late`);
       o.late += dt; this.money.late += ((o.latePerHour ?? 0) / 60) * dt;
     }

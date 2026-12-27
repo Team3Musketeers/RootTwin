@@ -60,11 +60,13 @@ export function Connect({ onRun }: { onRun: (plant: Plant) => void }) {
   const comps = base?.plant?.comps ?? NONE, today = useMemo(() => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }, []), company = useCompany(comps, today + clock(base?.pack.calendar.startsAt ?? "06:00") * 60_000, HIDE);
   /** A list that came through the big door. It waits until there is a plant for it. */
   const bring = (name: string, table: Cell[][]) => { company.add(name, table); if (!src?.draft && !src?.pack) setSrc({ name, draft: null, pack: null, error: "This list is kept. Now bring the tag list or the plant pack it belongs to." }); };
+  // no list says what a late hour costs: a fifth of what the line makes in an hour is assumed, shown, and can be changed
+  const [late, setLate] = useState<number | null>(null), fifth = base?.plant ? Math.round(base.pack.money.marginPerUnit * (3600 / Math.max(...base.plant.stations.map((s) => s.cycleSec))) * 0.2) : 0;
   const made = useMemo(() => {
     if (!base?.plant || !company.lists) return base;
-    const { money } = base.pack, pack = merge(base.pack, company.lists, Math.round(money.marginPerUnit * (3600 / Math.max(...base.plant.stations.map((s) => s.cycleSec))) * 0.2)), problems = validate(pack);
+    const pack = merge(base.pack, company.lists, late ?? fifth), problems = validate(pack);
     return { pack, problems, plant: problems.length ? null : complete(pack) };
-  }, [base, company.lists]);
+  }, [base, company.lists, late, fifth]);
   const plant = useDeferredValue(made?.plant ?? base?.plant ?? null), change = (d: Draft) => setSrc({ ...src!, draft: d });
   const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(made!.pack, null, 2)], { type: "application/json" })); a.download = `${made!.pack.id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const num = (k: "marginPerUnit" | "cycleSec" | "labourPerHour" | "leadHours" | "people", name: string, unit: string, min: number, max: number) => <label className="flex items-center justify-between gap-3 text-body text-hmi-muted">{name}<span className="flex items-center gap-1.5"><input type="number" className={`hmi num w-20 text-right ${field}`} min={min} max={max} step="any" value={facts[k]} onChange={(e) => { const v = +e.target.value; if (v >= min && v <= max) setFacts({ ...facts, [k]: v }); }} /><span className="w-9 text-meta text-hmi-dim">{unit}</span></span></label>;
@@ -92,7 +94,9 @@ export function Connect({ onRun }: { onRun: (plant: Plant) => void }) {
             <label className="flex items-center justify-between gap-3 text-body text-hmi-muted">Shifts<select className={`w-[127px] ${field}`} value={facts.shifts} onChange={(e) => setFacts({ ...facts, shifts: +e.target.value as Facts["shifts"] })}><option value={1}>Morning</option><option value={2}>Two shifts</option><option value={3}>Day and night</option></select></label>
           </div>
         </Section>}
-        {(src?.draft || src?.pack || company.files.length > 0) && !src?.rec && <Section title="Lists from your ERP" right="read in this browser"><Company c={company} /></Section>}
+        {(src?.draft || src?.pack || company.files.length > 0) && !src?.rec && <Section title="Lists from your ERP" right="read in this browser"><Company c={company} />
+          {company.lists?.orders?.rows.some((o) => o.latePerHour === undefined) && <label className="mt-3 flex items-center justify-between gap-3 text-body text-hmi-muted">One late order costs, an hour<span className="flex items-center gap-1.5"><input type="number" className={`hmi num w-20 text-right ${field}`} min={0} max={1e7} step="any" value={late ?? fifth} onChange={(e) => { const v = +e.target.value; if (v >= 0 && v <= 1e7) setLate(v); }} />{base?.pack.money.currency}</span></label>}
+          {company.lists?.orders?.rows.some((o) => o.latePerHour === undefined) && <p className="mt-1 text-meta text-hmi-dim">No list says it. {late === null ? "Assumed: a fifth of what the line makes in an hour." : "Your value."}</p>}</Section>}
         <div className={`sticky bottom-0 mt-auto gap-2 border-t border-hmi-line bg-hmi-panel px-4 py-3 ${src?.rec ? "hidden" : "flex"}`}><button className={primary} disabled={!made?.plant} onClick={() => made?.plant && onRun(made.plant)}>Run this plant</button><button className={plain} disabled={!made?.plant} onClick={save}>Save as plant pack</button></div>
       </aside>
       {src?.rec ? <div className="relative z-10 min-w-0 flex-1"><Recorded rec={src.rec} learn={learn} /></div> : <div className="flex min-w-0 flex-1 flex-col">

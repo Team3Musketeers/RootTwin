@@ -63,12 +63,13 @@ export class Board {
   private notice(begins?: (j: Job) => void) {
     const w = this.s.world, { comps, stations } = this.plant;
     for (const c of this.s.agents!.cases) {
-      const top = c.suspects[0], comp = top?.comp ?? null, key = c.state === "closed" ? "closed" : c.ask ? `?${c.ask.comp}${c.ask.tool}` : c.state === "proposed" && c.options.length ? (c.worse ? "faster" : "plan") : c.state, was = this.seen.get(c.id);
+      const top = c.suspects[0], comp = top?.comp ?? null, key = c.state === "closed" ? "closed" : c.ask ? `?${c.ask.comp}${c.ask.tool}` : c.state === "proposed" && c.options.length ? (c.worse ? (c.late ? "spare" : "faster") : "plan") : c.state, was = this.seen.get(c.id);
       if (key === was) continue;
       this.seen.set(c.id, key);
       if (was === undefined) this.alert("case", `The agents noticed something at the ${low(stations[c.station].name)}`, "lead", c.station, comp, c.id);
       else if (c.ask && key[0] === "?") this.alert("ask", c.ask.text, "technician", c.station, c.ask.comp, c.id);
       else if (key === "plan") this.alert("plan", `A plan for the ${low(comps[top.comp].name)} waits for your yes`, "lead", c.station, comp, c.id);
+      else if (key === "spare") this.alert("faster", `The spare for the ${low(comps[top.comp].name)} comes late: a new plan waits`, "lead", c.station, comp, c.id);
       else if (key === "faster") this.alert("faster", `The ${low(comps[top.comp].name)} wears faster than expected`, "lead", c.station, comp, c.id);
     }
     if (w.failures > this.fails) { this.fails = w.failures; w.down.forEach((c, i) => { if (c >= 0) this.alert("stop", `${stations[i].name} stopped: ${low(comps[c].name)} failed`, "lead", i, c); }); }
@@ -192,7 +193,7 @@ export class Game implements Shift {
     switch (a.do) {
       case "pace": this.paused = a.value === 0; this.pace = a.value; this.tempo = a.value || this.tempo; this.skipping = false; return true;
       case "next": if (this.work) return false; this.paused = false; this.skipping = true; return true;
-      case "approve": { const x = c?.options.find((o) => o.id === a.option); if (!c || !x || x.none || c.state === "approved") return false; this.approve(c, x, who); return true; }
+      case "approve": { const x = c?.options.find((o) => o.id === a.option); if (!c || !x || x.none || c.state === "approved") return false; return this.approve(c, x, who); }
       case "decline": if (!c) return false; this.decline(c, a.why, who); return true;
       case "check": return this.check(a.who, a.comp, a.tool, a.case);
       case "sensor": if (!c || c.suspects[0]?.kind !== "sensor") return false; this.setSensor(c, a.who); return true;
@@ -224,7 +225,7 @@ export class Game implements Shift {
     this.board.look((j) => { if (this.handsOn && (this.show || !this.autopilot)) this.work = { job: j, stage: "lock", done: 0, wrong: 0, order: shuffle(LOCKOUT.length, this.rng), hurt: false }; });
   }
   // ------------------------------------------------------------ decisions
-  approve(c: Case, x: Option, who = "You") { this.session.approve(c, x, who); if (!passes(c.checks) && c.options[0] === x) this.breach("Approved a plan that the Guard refused", 4); this.version++; }
+  approve(c: Case, x: Option, who = "You") { const bad = !passes(c.checks) && c.options[0] === x, done = this.session.approve(c, x, who); if (done && bad) this.breach("Approved a plan that the Guard refused", 4); this.version++; return done; }
   decline(c: Case, why: string, who = "You") { this.session.decline(c, why, who); this.version++; }
   /** People who could walk to a machine now. */
   hands() { return handsOf(this.session); }
@@ -236,6 +237,7 @@ export class Game implements Shift {
   lock(step: number) {
     const w = this.work;
     if (!w || w.stage !== "lock") return false;
+    if (step < w.done) return false;                       // tapped twice: it is done already
     if (step !== w.done) { w.wrong++; this.breach(`Lockout: "${LOCKOUT[step]}" too early`, 2); this.version++; return false; }
     if (++w.done === LOCKOUT.length) w.stage = "swap";
     this.version++;
@@ -282,12 +284,12 @@ export const gone = (s: Session) => Math.max(0, s.world.plan - s.world.good) / s
 const rival = (name: string, s: Session): Rival => ({ name, cost: s.world.spent(), gone: gone(s), failures: s.world.failures, late: s.world.orders.filter((o) => o.late > 0).length });
 /** The same trouble without a player: a good crew without agents, and the agents with a person who just says yes. Works in
  *  small bites, so the page can go on. */
-export function* rivals(plant: Plant, sc: Scenario): Generator<void, { rounds: Rival; agents: Rival }, void> {
-  const a = new Session(plant, sc, false), pa = rounds(sc.seed);
-  while (!a.over) { for (let i = 0; i < 400 && !a.over; i++) { a.step(); pa(a); } yield; }
+export function* rivals(plant: Plant, sc: Scenario, until = Infinity): Generator<void, { rounds: Rival; agents: Rival }, void> {        // until: when the shift was ended before its time
+  const a = new Session(plant, sc, false), pa = rounds(sc.seed), over = (s: Session) => s.over || s.t >= until;
+  while (!over(a)) { for (let i = 0; i < 400 && !over(a); i++) { a.step(); pa(a); } yield; }
   const b = new Session(plant, sc), pb = agents();
   b.agents!.patient = true;
-  while (!b.over) { if (b.agents!.busy) b.think(8); else for (let i = 0; i < 60 && !b.over && !b.agents!.busy; i++) { b.step(); pb(b); } yield; }
+  while (!over(b)) { if (b.agents!.busy) b.think(8); else for (let i = 0; i < 60 && !over(b) && !b.agents!.busy; i++) { b.step(); pb(b); } yield; }
   return { rounds: rival("Good crew, no agents", a), agents: rival("Agents, every plan approved", b) };
 }
 export const toolFor = (mode: string) => TOOL[MODES[mode].tool].name;

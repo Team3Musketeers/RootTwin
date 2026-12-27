@@ -30,6 +30,7 @@ export type Wish = { do: "buy"; station: number; comp: number; express: boolean 
 const REPLAN = 180;                                      // minutes after which a plan is made again even if nothing changed
 const STALE = 360;                                       // a check that found nothing is worth six hours: wear goes on
 const LOOK = 30;                                         // minutes between two forecasts of the same part
+const AGAIN = 60;                                        // minutes between two looks for a better plan than the approved one
 const pct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(Math.abs(x) < 0.1 ? 1 : 0)} %`;
 
 export class Agents {
@@ -162,10 +163,19 @@ export class Agents {
     this.foresee(o, c, top);
     if (this.jumped(o, c, top)) { wishes.push({ do: "hold", station: c.station, comp: top.comp }); return; }
     const risk = riskUntil(o, c.forecast!, job.at, o.speed[c.station]);
-    if (risk > Math.max(0.25, 3 * this.settings.risk, x.risk + 0.15) && !c.worse) {              // what somebody has approved with open eyes is no news
-      c.worse = true; c.state = "proposed"; c.options = []; c.plannedAt = -1e9;
-      this.say(o, "Forecaster", c.station, `It wears faster than expected: ${Math.round(risk * 100)} % chance to break before ${o.cal.label(x.start)}. A new plan is needed.`);
-    }
+    if (risk <= Math.max(0.25, 3 * this.settings.risk) || c.worse || o.t - c.plannedAt < AGAIN || this.work.some((w) => w.c === c)) return;
+    // quietly look for a better plan. What somebody has approved with open eyes is no news as long as it still is the best one
+    const f = c.forecast!, bites = planning(o, f, this.others(c), this.settings.risk), done = (list: Option[]) => { if (c.state === "approved" && c.chosen === x) this.better(o, c, f, list, risk, wishes); };
+    c.plannedAt = o.t;
+    if (this.patient) this.work.push({ c, bites, done }); else done(finish(bites));
+  }
+  /** Asks again only when another plan is clearly better now than the approved one. */
+  private better(o: Observation, c: Case, f: Forecast, list: Option[], risk: number, wishes: Wish[]) {
+    const x = c.chosen!, best = list[0], is = (k: Option) => !k.none && Math.abs(k.start - x.start) <= 20 && k.speed === x.speed, now = list.find(is);
+    if (best.none || is(best) || (now && best.cost > 0.9 * now.cost && best.risk > now.risk - 0.15)) return;
+    c.worse = true; c.expected = f.likely; c.options = [];
+    this.say(o, "Forecaster", c.station, `It wears faster than expected: ${Math.round(risk * 100)} % chance to break before ${o.cal.label(x.start)}. There is a better plan now.`);
+    this.present(o, c, f, list, wishes);
   }
 
   /** The normal of a signal has been learned (again): see live/live.ts. */

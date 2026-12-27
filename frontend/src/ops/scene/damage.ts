@@ -2,7 +2,7 @@
 // effects: flakes and cracks that appear one after the other, heat colours, drops with a puddle, a belt that sags, a hub
 // that wobbles. Everything hangs on a piece of the rig and moves with it. Schematic on purpose: bigger than in reality.
 import * as THREE from "three";
-import { beltPath, pitchOf, vBelt, BELT, type Rings } from "../../scene3d/parts";
+import { beltPath, BLOWER, pitchOf, vBelt, BELT, type Rings } from "../../scene3d/parts";
 import { BEARINGS } from "../library";
 import { Rng } from "../world";
 import { AXIS } from "./models";
@@ -26,6 +26,8 @@ export const SPOT: Record<string, Spot> = {
   "PMP-CAV": { at: [0.25, 0, 0], span: 0.44, look: "xray", dir: [0.9, 0.35, 0.8], close: { at: [0.26, 0, 0], span: 0.24, dir: [1, 0.3, 0.6] } }, "SEA-LEAK": { at: [0.09, -0.06, 0], span: 0.44, look: "whole" },
   "CYL-LEAK": { at: [0.32, -0.12, 0], span: 0.7, look: "whole" }, "VLV-STICK": { at: [0.18, -0.1, 0], span: 0.38, look: "xray" },
   "FLT-CLOG": { at: [0.13, 0.02, 0], span: 0.5, look: "xray" }, "SCR-WEAR": { at: [0.32, 0, 0], span: 0.42, look: "xray", close: { at: [0.3, 0, 0], span: 0.17 } },
+  "FAN-DUST": { at: [0.2, 0.01, 0], span: 0.56, look: "xray", dir: [1, 0.4, 0.95], close: { at: [0.2, 0.02, 0.02], span: 0.38, dir: [0.22, 0.42, 1] } }, "FAN-BLADE": { at: [0.42, 0.02, 0], span: 0.5, look: "apart", dir: [0.62, 0.55, 1], close: { at: [0.4, 0.09, 0.05], span: 0.2, dir: [0.3, 0.75, 0.9] } },
+  "BRK-WEAR": { at: [0.12, 0.16, 0], span: 0.5, look: "apart", dir: [0.7, 0.4, 1], close: { at: [0.13, 0.19, 0.01], span: 0.4, dir: [0.75, 0.42, 1] } }, "BRK-DRAG": { at: [0.14, 0.01, 0], span: 0.5, look: "whole", dir: [1, 0.4, 0.95] },
 };
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1);
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -104,7 +106,9 @@ export function heatTint(d: number) {
   return heat.copy(HEAT[HEAT.length - 1][1]);
 }
 const rgb = (hex: string) => new THREE.Color(hex);
-const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008");
+const SOOT = rgb("#120c08"), EMBER = rgb("#ff5a1f"), VARNISH = rgb("#5a3210"), DIRT = rgb("#3a2a17"), RED = rgb("#ef4444"), OILY = rgb("#3b2a08"), DARK = rgb("#4a2008"), DUST = rgb("#6b6250"), GLOW = rgb("#d8330a");
+/** Puts a piece back where it was, in its full size, when the damage goes. */
+const back = (p: RigPiece | undefined) => { const home = p?.home.clone(); return { dispose: () => { if (p && home) { p.home.copy(home); p.mesh.scale.set(1, 1, 1); } } }; };
 
 export function damageFor(mode: string, rig: PartRig): Damage {
   const r = new Rng(11), parts: { dispose(): void }[] = [], keep = <T extends { dispose(): void }>(x: T) => { parts.push(x); return x; };
@@ -160,6 +164,26 @@ export function damageFor(mode: string, rig: PartRig): Damage {
     case "VLV-STICK": return done((d, t) => { rig.hesitate = d * (0.5 + 0.5 * Math.sin(t * 3)); rig.tint("spool", VARNISH, d * 0.9); if (d > 0.5) rig.tint("plugA", RED, 0.9 * (Math.sin(t * 8) > 0 ? 1 : 0.2)); });
     case "FLT-CLOG": return done((d) => { rig.tint("paper", DIRT, clamp(d * 1.05) * 0.95); rig.tint("gauge", RED, d > 0.6 ? 1 : 0, d > 0.6 ? 1.6 : 0); });
     case "SCR-WEAR": { const marks = keep(new Pits(rig.get("thread"), Array.from({ length: 48 }, (_, i) => { const a = r.next() * Math.PI * 2, x = 0.3 + (r.next() - 0.5) * 0.36; return { p: [x, 0.019 * Math.cos(a), 0.019 * Math.sin(a)], size: 0.0026 + r.next() * 0.003, at: 0.02 + i * 0.016 }; }), 700)); return done((d) => { marks.set(d); rig.tint("thread", heatTint(d * 0.6), d * 0.35); }); }
+    case "FAN-DUST": case "FAN-BLADE": {
+      const x0 = 0.152, R = 0.138, r0 = R * BLOWER.root, n = rig.spec.vanes ?? 11, wrap = (BLOWER.wrap * Math.PI) / 180, lean = Math.atan2(Math.log((R * 0.99) / r0), -wrap);        // the same curve as blade() in parts.ts
+      const on = (v: number, f: number, x: number, lift: number) => { const q = r0 * ((R * 0.99) / r0) ** f, a = (v / n) * Math.PI * 2 - wrap * f, ny = Math.sin(a + lean), nz = -Math.cos(a + lean); return { p: [x0 + x, q * Math.cos(a) + ny * lift, q * Math.sin(a) + nz * lift] as [number, number, number], n: [0, ny, nz] as [number, number, number] }; };
+      if (mode === "FAN-BLADE") {
+        const v = Math.round((n * 60) / 360), marks = keep(new Pits(rig.get("wheel"), Array.from({ length: 44 }, (_, i) => { const s = i / 43; return { p: on(v, 1 - s * 0.72, 0.003 + 0.022 * s * s + Math.sin(i * 1.9) * 0.0011, 0.0019).p, size: 0.0036 + r.next() * 0.0014, at: 0.02 + i * 0.0175 }; }), 620));
+        return done((d) => marks.set(d));
+      }
+      const e = new THREE.Euler(); rig.bend.set("wheel", e);
+      const lumps = keep(new Bits(rig, "wheel", Array.from({ length: 170 }, (_, i) => ({ ...on(i % n === 4 ? 5 : i % n, 0.25 + r.next() * 0.74, 0.007 + r.next() * 0.05, 0.0008), size: 0.006 + r.next() * 0.01, at: 0.02 + i * 0.0045 })), new THREE.MeshStandardMaterial({ color: "#857a64", roughness: 1 })));       // one blade stays clean: its lump broke off
+      return done((d, t, speed) => { lumps.set(d); e.set(0, 0.045 * d * Math.cos(t * 6 * speed), 0.045 * d * Math.sin(t * 6 * speed)); rig.tint("wheel", DUST, d * 0.8); });
+    }
+    case "BRK-WEAR": {
+      const sides = [["padA", 1], ["backA", 1], ["padB", -1], ["backB", -1]] as const, home = sides.map(([id]) => { const p = rig.get(id); keep(back(p)); return p?.home.x ?? 0; });
+      // grooves that follow the turn, in the face of the disc that one sees, and cracks in the pad that ran on it
+      const marks = keep(new Pits(rig.get("disc"), Array.from({ length: 48 }, (_, i) => { const k = i % 4, q = [0.108, 0.129, 0.146, 0.118][k], a = [0.55, 0.2, 0.75, 2.2][k] + Math.ceil(Math.floor(i / 4) / 2) * (i % 8 < 4 ? 1 : -1) * (0.0068 / q); return { p: [0.1385, q * Math.cos(a), q * Math.sin(a)], size: 0.0042 + r.next() * 0.001, at: 0.02 + Math.floor(i / 4) * 0.055 + k * 0.012 }; }), 560));
+      const cracks = keep(new Pits(rig.get("padA"), Array.from({ length: 40 }, (_, i) => { const k = i % 4, f = Math.floor(i / 4) / 9, a = [-0.24, -0.07, 0.1, 0.25][k] + Math.sin(f * 5 + k * 2) * 0.03, q = 0.099 + (k % 2 ? f : 1 - f) * 0.058; return { p: [0.0122, q * Math.cos(a), q * Math.sin(a)], size: 0.0036 + r.next() * 0.0014, at: 0.05 + f * 0.6 + k * 0.03 }; }), 620));
+      const lost = 0.0122 * 0.74;
+      return done((d) => { marks.set(d); cracks.set(d); sides.forEach(([id, s], i) => { const p = rig.get(id); if (!p) return; p.home.x = home[i] + s * lost * d; if (id.startsWith("pad")) p.mesh.scale.x = 1 - 0.74 * d; }); rig.tint("padB", DARK, d * 0.35); });
+    }
+    case "BRK-DRAG": { const hot = new THREE.Color(); return done((d) => { const e = clamp((d - 0.5) / 0.45); hot.copy(heatTint(d)).lerp(GLOW, e); rig.tint("disc", hot, clamp(d * 1.1) * 0.8, e * 0.55); rig.tint("hub", heatTint(d * 0.55), d * 0.5); for (const id of ["padA", "padB"]) rig.tint(id, hot, d * 0.6, e * 0.35); }); }
   }
   return done(() => undefined);
 }

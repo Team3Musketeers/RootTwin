@@ -9,7 +9,8 @@
 export type Measure = "vibration" | "temperature" | "current" | "cycle" | "pressure" | "flow" | "particles";
 export type Skill = "mechanical" | "electrical";
 export type Tool = "pen" | "camera" | "meter" | "watch" | "oil" | "look";
-export type PartType = "motor" | "coupling" | "gearbox" | "belt" | "shaft" | "bearing" | "pump" | "seal" | "cylinder" | "valve" | "filter" | "screw";
+export type PartType = "motor" | "coupling" | "gearbox" | "belt" | "shaft" | "bearing" | "pump" | "seal" | "cylinder" | "valve" | "filter" | "screw"
+  | "fan" | "brake";
 
 export interface Mode {
   code: string;
@@ -111,6 +112,20 @@ export const LIBRARY: Record<PartType, Component> = {
     { code: "SCR-WEAR", name: "Worn ball nut", cause: "The balls and the thread wear, play appears.", share: 1, hours: [34, 50], stress: 2,
       gain: { current: 0.4, vibration: 0.9, cycle: 0.08 }, notice: 0.65, sense: "marks on the finished parts", scrap: 0.1, minutes: 95, skill: "mechanical", tool: "meter", finding: "a motor current that rises at one end of the travel",
       steps: ["Support the axis", "Undo the nut housing", "Swap the screw with its nut", "Set the preload", "Measure the backlash and set the zero point"] }] },
+  fan: { type: "fan", name: "Radial fan", does: "Moves air to cool, dry or extract.", rate: 2.5, modes: [
+    { code: "FAN-DUST", name: "Dust on the blades", cause: "Dust sticks to the wheel. Then a lump breaks off and the wheel is out of balance.", share: 0.75, hours: [26, 40], stress: 2,
+      gain: { vibration: 2.2, flow: -0.3, temperature: 0.18 }, notice: 0.55, sense: "a hum that shakes the duct", minutes: 40, skill: "mechanical", tool: "pen", finding: "one strong peak at once per turn",
+      steps: ["Open the inspection door", "Block the wheel: a draught can turn it", "Scrape and brush every blade", "Look for cracks at the blade roots", "Turn by hand: it must stop anywhere", "Close the door"] },
+    { code: "FAN-BLADE", name: "Cracked blade", cause: "Rust and vibration start a crack at the root of a blade.", share: 0.25, hours: [14, 24], stress: 3,
+      gain: { vibration: 3, flow: -0.08 }, notice: 0.65, sense: "a tick with every turn", minutes: 90, skill: "mechanical", tool: "look", finding: "a dark line at the root of one blade",
+      steps: ["Open the inspection door", "Block the wheel", "Draw the wheel off the shaft", "Fit the new wheel and its key", "Check the gap to the inlet all around", "Balance it and close the door"] }] },
+  brake: { type: "brake", name: "Disc brake", does: "Stops the shaft and holds the load, also without current.", rate: 1.5, modes: [
+    { code: "BRK-WEAR", name: "Worn pads", cause: "Every stop takes some lining off the pads. The gap grows until the magnet can hardly pull them open.", share: 0.7, hours: [28, 42], stress: 1,
+      gain: { temperature: 0.4, current: 0.22, cycle: 0.2 }, notice: 0.6, sense: "a late start and a burnt smell", minutes: 60, skill: "mechanical", tool: "watch", finding: "starts and stops that come late",
+      steps: ["Support the load: the brake no longer holds it", "Pull the calliper open and pin it", "Swap both pads", "Set the gap on both sides with a feeler gauge", "Open and close it ten times by hand", "Time one stop"] },
+    { code: "BRK-DRAG", name: "Dragging brake", cause: "The rectifier gives the magnet too little voltage, the calliper stays half closed and the pads rub all the time.", share: 0.3, hours: [12, 20], stress: 2,
+      gain: { temperature: 0.8, current: 0.35, cycle: 0.05 }, notice: 0.5, sense: "a hot disc", minutes: 35, skill: "electrical", tool: "meter", finding: "a coil voltage that is too low",
+      steps: ["Prove that the terminals are dead", "Support the load", "Swap the rectifier", "Measure the coil", "Test release and stop"] }] },
 };
 export const MODES: Record<string, Mode & { type: PartType }> = Object.fromEntries(Object.values(LIBRARY).flatMap((c) => c.modes.map((m) => [m.code, { ...m, type: c.type }])));
 
@@ -138,6 +153,7 @@ export function tones(s: { type: PartType; bearing?: string; teeth?: number[]; v
     case "bearing": { const b = bearingTones(s.bearing ?? "6310", rpm); return [["Shaft", b.shaft], ["Damaged outer race", b.outer], ["Damaged inner race", b.inner], ["Damaged ball", b.ball], ["Cage", b.cage]]; }
     case "gearbox": { const [z1, z2] = s.teeth ?? [14, 36]; return [["Input shaft", fr], ["Output shaft", (fr * z1) / z2], ["Tooth mesh", meshTone(z1, rpm)]]; }
     case "pump": return [["Shaft", fr], ["Vanes", fr * (s.vanes ?? 7)]];
+    case "fan": return [["Once per turn", fr], ["Blades", fr * (s.vanes ?? 11)]];
     case "coupling": case "shaft": return [["Once per turn", fr], ["Twice per turn", 2 * fr]];
     default: return [];
   }

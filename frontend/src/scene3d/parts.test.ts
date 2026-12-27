@@ -23,6 +23,7 @@ const all: Record<string, () => THREE.BufferGeometry> = {
   push: () => P.push(P.circle(0.05), 0, 0.02, 0.001, [P.circle(0.02)]), screws: () => P.screws(0.05, 6, 0.005),
   outerRing: () => P.outerRing(b6310), "outerRing open": () => P.outerRing(b6310, { from: 50, sweep: 260 }), innerRing: () => P.innerRing(b6310), balls: () => P.ballSet(b6310), cage: () => P.cage(b6310),
   jawHub: () => P.jawHub(0.08, 0.035, 0.05, 0.022), spider: () => P.spider(0.08, 0.02), pulley: () => P.pulley(0.12, 3, 0.03), belt: () => P.vBelt(0.07, 0.12, 0.4, 0), "belt slack": () => P.vBelt(0.07, 0.12, 0.4, 0, 0.03),
+  blower: () => P.blower(0.138, 0.09, 11, 0.03), scroll: () => P.scrollSheet(0.149, 0.092, 0.262, 0.14, 0.26), "scroll wall": () => P.push(P.scroll(0.149, 0.092, 0.262, 0.013), 0, 0.004, 0.001, [P.circle(0.09, 48)]),
   impeller: () => P.impeller(0.12, 0.03, 7, 0.02), volute: () => P.volute(0.13, 0.03, 0.055, false), "volute open": () => P.volute(0.13, 0.03, 0.055, true),
   frame: () => P.finFrame(0.17, -0.2, 0.2), stator: () => P.statorCore(0.14, 0.09, -0.12, 0.12), windings: () => P.windings(0.115, 0.018, 0.12, 1), "windings back": () => P.windings(0.115, 0.018, -0.12, -1), rotor: () => P.rotor(0.088, -0.12, 0.12), fan: () => P.fan(0.13, 0),
   pleats: () => P.pleats(0.06, 0.04, 0, 0.2), thread: () => P.thread(0.025, 0.012, 0, 0.4, 0.004), cover: () => P.gearCover(0.055, 0.125, 0.16, 0.12), sump: () => P.gearSump(0.055, 0.125, 0.16, 0.12, 0.16),

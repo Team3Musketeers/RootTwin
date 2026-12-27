@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { weld } from "./weld";
 
-type P2 = [number, number];
+export type P2 = [number, number];
 const TAU = Math.PI * 2, D = Math.PI / 180;
 
 // ------------------------------------------------------------------ tools
@@ -100,7 +100,7 @@ export function push(outline: P2[] | THREE.Shape, x0: number, x1: number, bevel 
   g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1));          // shape x -> -z, y -> y, depth -> +x: a rotation, faces stay outward
   return crease(g);
 }
-const arc = (cz: number, cy: number, r: number, a0: number, a1: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cz + r * Math.cos(a), cy + r * Math.sin(a)]; });
+export const arc = (cz: number, cy: number, r: number, a0: number, a1: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cz + r * Math.cos(a), cy + r * Math.sin(a)]; });
 export const circle = (r: number, n = 32, cz = 0, cy = 0): P2[] => arc(cz, cy, r, 0, TAU * (1 - 1 / n), n - 1);
 /** Hexagon head screws on a circle around the shaft, heads towards +x. */
 export function screws(radius: number, n: number, size: number, x = 0, from = 0) {
@@ -199,25 +199,46 @@ export function vBelt(R1: number, R2: number, dist: number, x: number, sag = 0) 
 export const BELT = V;
 
 // ------------------------------------------------------------------ pump
+/** One bent blade that stands on a plate at x = 0, from radius r0 to R, leaning back by `wrap` against the turn. `wide`: its width
+ *  at a share f of the way out. The curve is a logarithmic spiral: the flow meets every bit of it at the same angle. */
+function blade(r0: number, R: number, from: number, wrap: number, wide: (f: number) => number, t: number, n = 16) {
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, r = r0 * (R / r0) ** f, a = from - wrap * f, slope = Math.atan2(Math.log(R / r0), -wrap), w = wide(f), k = t * (0.5 + Math.min(1, f * 6, (1 - f) * 8) * 0.5);
+    const c = Math.cos(a), s = Math.sin(a), dy = -Math.sin(a + slope) * k, dz = Math.cos(a + slope) * k;                     // across the vane
+    pos.push(0, r * c - dy, r * s - dz, w, r * c - dy, r * s - dz, w, r * c + dy, r * s + dz, 0, r * c + dy, r * s + dz);
+  }
+  for (let i = 0; i < n; i++) for (let q = 0; q < 4; q++) { const a = i * 4 + q, b = i * 4 + ((q + 1) % 4); idx.push(a, a + 4, b, b, a + 4, b + 4); }
+  idx.push(0, 1, 2, 0, 2, 3); const e = n * 4; idx.push(e, e + 2, e + 1, e, e + 3, e + 2);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return crease(g, 40);
+}
 /** Closed impeller without its front plate: back plate, hub and backward curved vanes. */
 export function impeller(R: number, width: number, vanes: number, bore: number) {
   const back = turn([[0, bore], [0, R], [-0.004, R], [-0.006, R * 0.6], [-0.012, R * 0.3], [-0.018, bore * 1.7], [-0.018, bore]].reverse() as P2[], { seg: 64 }), hub = turn([[0, 0], [0, bore * 1.7], [width * 0.75, bore * 1.25], [width * 1.02, bore * 0.6], [width * 1.06, 0]], { seg: 32 });
-  const gs = [back, hub], r0 = R * 0.36, wrap = 115 * D, n = 16, t = Math.max(0.0025, R * 0.022);
-  for (let v = 0; v < vanes; v++) {
-    const pos: number[] = [], idx: number[] = [];
-    for (let i = 0; i <= n; i++) {
-      const f = i / n, r = r0 * (R / r0) ** f, a = (v / vanes) * TAU - wrap * f, slope = Math.atan2(Math.log(R / r0), -wrap), w = width * (1 - 0.42 * f), k = t * (0.5 + Math.min(1, f * 6, (1 - f) * 8) * 0.5);
-      const c = Math.cos(a), s = Math.sin(a), dy = -Math.sin(a + slope) * k, dz = Math.cos(a + slope) * k;                   // across the vane
-      pos.push(0, r * c - dy, r * s - dz, w, r * c - dy, r * s - dz, w, r * c + dy, r * s + dz, 0, r * c + dy, r * s + dz);
-    }
-    for (let i = 0; i < n; i++) for (let q = 0; q < 4; q++) { const a = i * 4 + q, b = i * 4 + ((q + 1) % 4); idx.push(a, a + 4, b, b, a + 4, b + 4); }
-    idx.push(0, 1, 2, 0, 2, 3); const e = n * 4; idx.push(e, e + 2, e + 1, e, e + 3, e + 2);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    gs.push(crease(g, 40));
-  }
-  return join(...gs);
+  return join(back, hub, ...Array.from({ length: vanes }, (_, v) => blade(R * 0.36, R, (v / vanes) * TAU, 115 * D, (f) => width * (1 - 0.42 * f), Math.max(0.0025, R * 0.022))));
 }
+// ------------------------------------------------------------------ radial fan
+/** Wheel of a radial fan: back plate with its hub, bent blades, and the cover ring that narrows from the inlet to the rim. */
+export const BLOWER = { eye: 0.62, root: 0.68, rim: 0.7, wrap: 36 };                                 // inlet and blade root as a share of the radius, width at the rim, lean of the blades (degrees)
+export function blower(R: number, width: number, blades: number, bore: number) {
+  const re = R * BLOWER.eye, rim = width * BLOWER.rim, r0 = R * BLOWER.root, t = 0.0032, hub = bore * 1.62, wide = (r: number) => width - ((width - rim) * (r - re)) / (R - re);
+  return join(ring(-0.0045, 0, hub * 0.9, R, 0.001, { seg: 72 }),
+    turn([[-0.02, bore], [-0.02, hub - 0.002], [-0.018, hub], [0.012, hub], [0.02, hub * 0.94], [0.034, hub * 0.8], [0.04, hub * 0.78], [0.042, hub * 0.74], [0.042, bore]], { seg: 44 }),
+    turn([[rim, R], [rim + t, R], [width + t * 1.4, re + t * 2.2], [width + 0.006, re + t], [width + 0.013, re + t], [width + 0.013, re], [width, re]], { seg: 72, soft: 30 }),
+    ...Array.from({ length: blades }, (_, v) => blade(r0, R * 0.99, (v / blades) * TAU, BLOWER.wrap * D, (f) => wide(r0 * ((R * 0.99) / r0) ** f) + 0.0004, 0.0019, 12)));
+}
+/** Casing of a radial fan across the shaft, for push(): a spiral that gives the air more room with every degree of the turn, then
+ *  lets it out upwards. `grow`: how much wider it is after a full turn, `out`: the same outline moved outwards (sheet, lip). */
+export function scroll(r: number, grow: number, top: number, out = 0, n = 64): P2[] {
+  const a0 = -36 * D, a1 = 270 * D, tongue = r * Math.sin(a0) + out, pts: P2[] = [[tongue, top]];
+  for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n, q = r + (grow * (a - a0)) / TAU + out; if (a > 0 || q * Math.sin(a) >= tongue - 1e-9) pts.push([q * Math.sin(a), q * Math.cos(a)]); }
+  pts.push([pts[pts.length - 1][0], top]);
+  return pts.map(([z, y]) => [-z, y]);                                                              // push() turns the picture over: written like this it opens the way the wheel turns, from y to z
+}
+/** The bent sheet between the two side walls of that casing. */
+export const scrollSheet = (r: number, grow: number, top: number, x0: number, x1: number, t = 0.004) => push([...scroll(r, grow, top, t), ...scroll(r, grow, top).reverse()], x0, x1, 0);
 /** Spiral casing: its section grows around the wheel and leaves upwards. `open`: the front half is cut away. */
 export function volute(R: number, r0: number, r1: number, open: boolean) {
   const nT = 56, nP = 14, pos: number[] = [], idx: number[] = [], a0 = open ? 90 * D : -140 * D, a1 = 220 * D, wall = 0.007;

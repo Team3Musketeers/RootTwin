@@ -28,6 +28,9 @@ const SHOWS: Record<string, { places: string[]; unit: string; good: number[]; ba
   "FLT-CLOG": { places: ["Clogging gauge"], unit: "% of the scale", good: [22], bad: [112], digits: 0 },
   "CYL-LEAK": { places: ["Stroke 1", "Stroke 2", "Stroke 3"], unit: "s", good: [1.8, 1.8, 1.8], bad: [2.7, 2.8, 2.9], digits: 2 },
   "VLV-STICK": { places: ["Stroke 1", "Stroke 2", "Stroke 3"], unit: "s", good: [1.8, 1.8, 1.8], bad: [2.2, 3.1, 1.9], digits: 2 },
+  "FAN-BLADE": { places: ["Longest crack at a blade"], unit: "mm", good: [0], bad: [70], digits: 0 },
+  "BRK-WEAR": { places: ["Stop 1", "Stop 2", "Stop 3"], unit: "s", good: [0.6, 0.6, 0.6], bad: [1.4, 1.5, 1.5], digits: 2 },
+  "BRK-DRAG": { places: ["Voltage at the magnet"], unit: "% of normal", good: [100], bad: [54], digits: 0 },
 };
 const HZ = 260, STEP = 1;
 /** `rpm`: speed of the shaft at this part. `seed`: the same check at the same minute shows the same thing on every device. */
@@ -42,9 +45,10 @@ export function read(plant: Plant, w: Pick<World, "wear" | "speed">, comp: numbe
     const code = wear && real ? wear.mode : "", hit = (name: string) => list.find(([n]) => n === name)?.[1] ?? 0, full = wear ? (MODES[wear.mode].gain.vibration ?? 0) * level * real : 0;
     if (code === "BRG-SPALL") [1, 0.55, 0.3].forEach((k, i) => add(hit("Damaged outer race") * (i + 1), full * k * 0.8));
     if (code === "CPL-ALIGN") add(2 * fr, full);
+    if (code === "FAN-DUST") add(fr, full);
     if (code === "SHF-CRACK") { add(fr, full * 0.6); add(2 * fr, full * 0.8); }
     if (code === "PMP-CAV") for (let k = 60; k < HZ; k++) h[k] += full * 0.22 * Math.abs(rng.normal());
-    const look: Record<string, string[]> = { bearing: ["Damaged outer race", "Damaged inner race"], coupling: ["Twice per turn"], shaft: ["Once per turn", "Twice per turn"], pump: ["Vanes"], gearbox: ["Tooth mesh"] };
+    const look: Record<string, string[]> = { bearing: ["Damaged outer race", "Damaged inner race"], coupling: ["Twice per turn"], shaft: ["Once per turn", "Twice per turn"], pump: ["Vanes"], gearbox: ["Tooth mesh"], fan: ["Once per turn"] };
     return { ...none, kind: "spectrum", unit: "mm/s", from: 0, step: STEP, values: h.map((x) => Math.round(x * 100) / 100), marks: list.filter(([n, hz]) => look[c.type]?.includes(n) && hz < HZ).map(([text, at]) => ({ at: Math.round(at * 10) / 10, text })) };
   }
   const s = mode && SHOWS[mode.code];

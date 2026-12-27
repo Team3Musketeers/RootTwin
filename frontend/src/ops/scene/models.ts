@@ -1,4 +1,4 @@
-// The twelve components as 3D assemblies, made from the generators of scene3d/parts.ts and the values of the plant pack
+// The components of the library as 3D assemblies, made from the generators of scene3d/parts.ts and the values of the plant pack
 // (bearing designation, teeth, vanes, bore...). One convention for all, so a drive builds itself from a list:
 //   - the shaft comes in at x = 0 on the axis and leaves at x = `len`, moved sideways by `out` (gears and belts do that)
 //   - every piece has an id, a name, a finish, where it goes in the exploded view, and what moves it
@@ -18,7 +18,7 @@ export interface ModelPiece {
   slide?: number;                                        // moves along x by this much with every stroke
   housing?: boolean; inside?: boolean; liquid?: boolean;
 }
-export interface Model { len: number; pieces: ModelPiece[]; out: [number, number]; ratio: number; focus: V3; span: number }     // out: [y, z] of the leaving shaft; focus, span: what the camera frames
+export interface Model { len: number; pieces: ModelPiece[]; out: [number, number]; ratio: number; focus: V3; span: number; dir?: V3 }     // out: [y, z] of the leaving shaft; focus, span: what the camera frames; dir: from where, for a part whose face looks along the shaft
 
 export const AXIS = 0.27;                                // height of the shaft above the base plate
 const S = 0.03;                                          // radius of the main shaft
@@ -201,7 +201,48 @@ function screw(): Model {
   ] };
 }
 
-const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw };
+/** Radial fan: the shaft comes through its bearing housing into the casing, the air comes in on the other side and leaves upwards. */
+function fan(spec: DriveSpec): Model {
+  const n = spec.vanes ?? 11, R = 0.138, r = R * 1.08, grow = 0.092, top = 0.262, x0 = 0.142, x1 = 0.258, xm = (x0 + x1) / 2, re = R * P.BLOWER.eye, len = 0.33, left = -r - (grow * 306) / 360, right = r * Math.sin((-36 * Math.PI) / 180);
+  const rect = (z0: number, z1: number, h: number): P.P2[] => [[-z1, -h], [-z0, -h], [-z0, h], [-z1, h]], wall = (x: number, hole: number) => P.push(P.scroll(r, grow, top - 0.004, 0.013), x, x + 0.004, 0.0008, [P.circle(hole, 48)]);
+  const foot = (x: number, s: number) => P.join(P.push([[-0.11, -AXIS], [0.11, -AXIS], [0.11, -AXIS + 0.012], [0.07, -0.165], [-0.07, -0.165], [-0.11, -AXIS + 0.012]], x, x + 0.006, 0.0012), at(box(0.034, 0.008, 0.22, 0.002), x + 0.003 + s * 0.017, -AXIS + 0.004, 0), ...[-0.085, 0.085].map((z) => at(P.screws(0, 1, 0.0055), x + 0.003 + s * 0.019, -AXIS + 0.008, z, 0, 0, H)));
+  const bell = Array.from({ length: 10 }, (_, i): P.P2 => { const f = i / 9; return [0.246 + (x1 + 0.038 - 0.246) * f, re - 0.004 + 0.03 * (1 - Math.sqrt(1 - (f * 0.985) ** 2))]; }), rim = bell[9][1];
+  return { len, out: [0, 0], ratio: 1, focus: [0.19, -0.015, -0.02], span: 0.8, dir: [1, 0.42, 0.92], pieces: [
+    { id: "shaft", name: "Fan shaft", mat: "steel", g: shaft(0, x0 + 0.05), away: [0, 0, 0], spin: 1 },
+    { id: "bearing", name: "Bearing housing", mat: "castIron", g: P.join(P.turn([[0.014, S * 1.15], [0.014, 0.05], [0.017, 0.053], [0.034, 0.053], [0.038, 0.047], [0.092, 0.047], [0.096, 0.053], [0.113, 0.053], [0.116, 0.05], [0.116, S * 1.15]], { seg: 48 }), at(P.screws(0.042, 6, 0.0045).rotateY(Math.PI), 0.014), pedestal(0.065, 0.07, 0.095, 0.05)), away: [-0.13, 0, 0] },
+    { id: "back", name: "Rear side wall", mat: "paintBlue", g: P.join(wall(x0 - 0.004, 0.04), foot(x0 - 0.01, -1)), away: [0, 0, 0], housing: true },
+    { id: "casing", name: "Spiral casing", mat: "paintBlue", g: P.join(P.scrollSheet(r, grow, top, x0, x1), at(P.push(rect(left - 0.03, right + 0.034, (x1 - x0) / 2 + 0.03), 0, 0.008, 0.001, [rect(left, right, (x1 - x0) / 2)]), xm, top - 0.004, 0, 0, 0, H), ...[left - 0.017, (left + right) / 2, right + 0.019].flatMap((z) => [-1, 1].map((s) => at(P.screws(0, 1, 0.0048), xm + s * ((x1 - x0) / 2 + 0.017), top + 0.004, z, 0, 0, H)))), away: [0, 0, 0], housing: true },
+    { id: "wheel", name: `Fan wheel, ${n} blades`, mat: "brushedAlu", g: at(P.blower(R, 0.09, n, S), x0 + 0.01), away: [0.22, 0, 0], spin: 1 },
+    { id: "front", name: "Front side wall", mat: "paintBlue", g: P.join(wall(x1, re + 0.006), foot(x1 + 0.004, 1), ...Array.from({ length: 9 }, (_, i) => { const a = -20 + i * 34, q = r + (grow * (a + 36)) / 360 + 0.0068; return P.screws(q, 1, 0.0038, x1 + 0.004, a); })), away: [0.36, 0, 0], housing: true },
+    { id: "cone", name: "Inlet cone", mat: "steel", g: P.join(P.turn([...bell.map(([x, q]): P.P2 => [x, q + 0.0025]), ...[...bell].reverse()], { seg: 64 }), ring(x1 + 0.004, x1 + 0.0075, re + 0.002, 0.108, 0.001, { seg: 56 }), at(P.screws(0.1, 8, 0.0042), x1 + 0.0075)), away: [0.46, 0, 0] },
+    { id: "guard", name: "Inlet guard", mat: "safetyYellow", g: P.join(...[0.26, 0.52, 0.77, 1.01].map((f) => P.crease(at(new THREE.TorusGeometry(rim * f, 0.0021, 6, 44), x1 + 0.038, 0, 0, 0, H), 70)), ...[0, 1, 2].map((i) => P.crease(at(new THREE.CylinderGeometry(0.0021, 0.0021, rim * 2.02, 6), x1 + 0.041, 0, 0, (i * Math.PI) / 3), 70))), away: [0.56, 0, 0] },
+  ] };
+}
+
+/** Disc brake that holds without current: the springs press the pads on the disc, the magnet pulls them off. */
+function brake(): Model {
+  const len = 0.32, m = 0.125, t = 0.013, R = 0.165, q = 0.147, x0 = 0.19, x1 = 0.285, open = { from: 124, sweep: 246, seg: 52 };
+  const sector = (half: number, r0: number, r1: number, mid = 90, n = 12): P.P2[] => { const a = ((mid - half) * Math.PI) / 180, b = ((mid + half) * Math.PI) / 180; return [...P.arc(0, 0, r1, a, b, n), ...P.arc(0, 0, r0, b, a, n)]; };
+  const cheek = (x: number) => P.push(sector(29, 0.098, 0.204), x, x + 0.032, 0.004), cone = (x: number, h: number) => P.turn(h > 0 ? [[x, 0.0125], [x + h, 0.034], [x + h + 0.0024, 0.034], [x + 0.0024, 0.0125]] : [[x - h, 0.0125], [x, 0.034], [x + 0.0024, 0.034], [x - h + 0.0024, 0.0125]], { seg: 40 });
+  return { len, out: [0, 0], ratio: 1, focus: [0.15, -0.03, 0], span: 0.7, dir: [1, 0.5, 0.95], pieces: [
+    { id: "shaft", name: "Shaft", mat: "steel", g: shaft(0, len), away: [0, 0, 0], spin: 1 },
+    { id: "disc", name: "Brake disc, ventilated", mat: "sheetGrey", g: P.join(...[m - t, m + t - 0.008].map((x) => ring(x, x + 0.008, 0.088, R, 0.0012, { seg: 72 })), ring(m - 0.005, m + 0.005, 0.05, 0.091, 0.001, { seg: 56 }), ...Array.from({ length: 36 }, (_, i) => at(new THREE.BoxGeometry(2 * t - 0.015, 0.066, 0.005).translate(m, 0.126, 0), 0, 0, 0, (i / 36) * TAU))), away: [0, 0, 0], spin: 1 },
+    { id: "hub", name: "Hub", mat: "graphite", g: P.join(P.turn([[m + 0.005, S], [m + 0.005, 0.078], [m + 0.007, 0.08], [m + 0.015, 0.08], [m + 0.017, 0.078], [m + 0.017, 0.054], [m + 0.022, 0.049], [m + 0.062, 0.049], [m + 0.066, 0.045], [m + 0.066, S]], { seg: 56 }), P.screws(0.066, 8, 0.0058, m + 0.017), ring(m - 0.026, m - 0.005, S, 0.046, 0.002, { seg: 48 })), away: [0.11, 0, 0], spin: 1 },
+    { id: "stand", name: "Stand", mat: "castIron", g: P.join(P.push([[-0.125, -AXIS], [0.125, -AXIS], [0.125, -AXIS + 0.016], [0.098, -0.2], ...P.arc(0, 0, 0.204, 1.07, Math.PI - 1.07, 12), [-0.098, -0.2], [-0.125, -AXIS + 0.016]], 0.042, 0.06, 0.0025, [P.circle(0.056, 40)]), at(box(0.1, 0.016, 0.25, 0.004), 0.05, -AXIS + 0.008, 0), ...[-0.08, 0.08].flatMap((z) => [at(P.push([[0, 0], [0.038, 0], [0.006, 0.12], [0, 0.12]], -0.004, 0.004, 0.0012), 0.0595, -AXIS + 0.015, z, 0, H), at(P.screws(0, 1, 0.007), 0.022, -AXIS + 0.016, z * 1.25, 0, 0, H), at(P.screws(0, 1, 0.007), 0.084, -AXIS + 0.016, z * 1.32, 0, 0, H)])), away: [-0.13, 0, 0] },
+    { id: "fixed", name: "Calliper, fixed half", mat: "paintBlue", g: P.join(cheek(0.06), ...[66, 114].map((a) => P.push(sector(6, R + 0.007, 0.204, a, 5), 0.088, 0.158, 0.003))), away: [-0.09, 0, 0], housing: true },
+    { id: "loose", name: "Calliper, moving half", mat: "paintBlue", g: P.join(cheek(0.158), ...[-24, 24, -16, 16].map((a) => P.screws(Math.abs(a) > 20 ? 0.188 : 0.111, 1, 0.0066, 0.19, a))), away: [0.16, 0, 0], housing: true },
+    { id: "padA", name: "Pad, fixed side", mat: "rubber", g: P.push(sector(20, 0.096, 0.16), 0, 0.0122, 0.001), pos: [m - t - 0.0127, 0, 0], away: [-0.05, 0.18, 0] },          // from their plate towards the disc: worn pads get thinner there
+    { id: "padB", name: "Pad, spring side", mat: "rubber", g: P.push(sector(20, 0.096, 0.16), -0.0122, 0, 0.001), pos: [m + t + 0.0127, 0, 0], away: [0.05, 0.18, 0] },
+    { id: "backA", name: "Backing plate, fixed side", mat: "sheetWhite", g: P.push(sector(22.5, 0.093, 0.169), -0.006, 0, 0.001), pos: [m - t - 0.0127, 0, 0], away: [-0.06, 0.18, 0] },
+    { id: "backB", name: "Backing plate, spring side", mat: "sheetWhite", g: P.push(sector(22.5, 0.093, 0.169), 0, 0.006, 0.001), pos: [m + t + 0.0127, 0, 0], away: [0.06, 0.18, 0] },
+    { id: "rod", name: "Pull rod with armature", mat: "steel", g: at(P.join(ring(m + t + 0.0187, x1 + 0.012, 0, 0.0095, 0.001, { seg: 24 }), ring(x1 - 0.054, x1 - 0.047, 0.0095, 0.038, 0.001, { seg: 40 }), P.screws(0, 1, 0.013, x1)), 0, q), away: [0.19, 0, 0] },
+    { id: "springs", name: "Six disc springs", mat: "robotOrange", g: at(P.join(...[0, 1, 2, 3, 4, 5].map((i) => cone(x0 + 0.002 + i * 0.0062, i % 2 ? -0.0036 : 0.0036))), 0, q), away: [0.34, 0, 0] },
+    { id: "coil", name: "Magnet coil", mat: "copper", g: at(ring(x1 - 0.044, x1 - 0.011, 0.012, 0.037, 0.004, { seg: 48 }), 0, q), away: [0.36, 0, 0] },
+    { id: "pot", name: "Magnet housing", mat: "graphite", g: at(P.join(P.turn([[x0, 0.041], [x0, 0.045], [x0 + 0.003, 0.048], [x1 - 0.003, 0.048], [x1, 0.045], [x1, 0.0125], [x1 - 0.008, 0.0125], [x1 - 0.008, 0.041]], open), ...[0.02, 0.034, 0.048, 0.062, 0.076].map((d) => ring(x0 + d, x0 + d + 0.004, 0.047, 0.0535, 0.001, open))), 0, q), away: [0.47, 0, 0], housing: true },
+  ] };
+}
+
+const MAKE: Record<PartType, (s: DriveSpec) => Model> = { bearing, motor, coupling, gearbox, belt, shaft: plainShaft, pump, seal, cylinder, valve, filter, screw, fan, brake };
 const known = new Map<string, Model>();
 /** The model of a component; the same specification is built once. */
 const keyOf = (s: DriveSpec) => JSON.stringify([s.type, s.kW, s.ratio, s.teeth, s.bearing, s.vanes, s.bore]);

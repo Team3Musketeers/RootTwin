@@ -208,7 +208,7 @@ function fan(spec: DriveSpec): Model {
   const rect = (z0: number, z1: number, h: number): P.P2[] => [[-z1, -h], [-z0, -h], [-z0, h], [-z1, h]], wall = (x: number, hole: number) => P.push(P.scroll(r, grow, top - 0.004, 0.013), x, x + 0.004, 0.0008, [P.circle(hole, 48)]);
   const foot = (x: number, s: number) => P.join(P.push([[-0.11, -AXIS], [0.11, -AXIS], [0.11, -AXIS + 0.012], [0.07, -0.165], [-0.07, -0.165], [-0.11, -AXIS + 0.012]], x, x + 0.006, 0.0012), at(box(0.034, 0.008, 0.22, 0.002), x + 0.003 + s * 0.017, -AXIS + 0.004, 0), ...[-0.085, 0.085].map((z) => at(P.screws(0, 1, 0.0055), x + 0.003 + s * 0.019, -AXIS + 0.008, z, 0, 0, H)));
   const bell = Array.from({ length: 10 }, (_, i): P.P2 => { const f = i / 9; return [0.246 + (x1 + 0.038 - 0.246) * f, re - 0.004 + 0.03 * (1 - Math.sqrt(1 - (f * 0.985) ** 2))]; }), rim = bell[9][1];
-  return { len, out: [0, 0], ratio: 1, focus: [0.19, -0.015, -0.02], span: 0.8, dir: [1, 0.42, 0.92], pieces: [
+  return { len, out: [0, 0], ratio: 1, focus: [0.19, 0, -0.02], span: 0.88, dir: [1, 0.42, 0.92], pieces: [
     { id: "shaft", name: "Fan shaft", mat: "steel", g: shaft(0, x0 + 0.05), away: [0, 0, 0], spin: 1 },
     { id: "bearing", name: "Bearing housing", mat: "castIron", g: P.join(P.turn([[0.014, S * 1.15], [0.014, 0.05], [0.017, 0.053], [0.034, 0.053], [0.038, 0.047], [0.092, 0.047], [0.096, 0.053], [0.113, 0.053], [0.116, 0.05], [0.116, S * 1.15]], { seg: 48 }), at(P.screws(0.042, 6, 0.0045).rotateY(Math.PI), 0.014), pedestal(0.065, 0.07, 0.095, 0.05)), away: [-0.13, 0, 0] },
     { id: "back", name: "Rear side wall", mat: "paintBlue", g: P.join(wall(x0 - 0.004, 0.04), foot(x0 - 0.01, -1)), away: [0, 0, 0], housing: true },
@@ -225,7 +225,7 @@ function brake(): Model {
   const len = 0.32, m = 0.125, t = 0.013, R = 0.165, q = 0.147, x0 = 0.19, x1 = 0.285, open = { from: 124, sweep: 246, seg: 52 };
   const sector = (half: number, r0: number, r1: number, mid = 90, n = 12): P.P2[] => { const a = ((mid - half) * Math.PI) / 180, b = ((mid + half) * Math.PI) / 180; return [...P.arc(0, 0, r1, a, b, n), ...P.arc(0, 0, r0, b, a, n)]; };
   const cheek = (x: number) => P.push(sector(29, 0.098, 0.204), x, x + 0.032, 0.004), cone = (x: number, h: number) => P.turn(h > 0 ? [[x, 0.0125], [x + h, 0.034], [x + h + 0.0024, 0.034], [x + 0.0024, 0.0125]] : [[x - h, 0.0125], [x, 0.034], [x + 0.0024, 0.034], [x - h + 0.0024, 0.0125]], { seg: 40 });
-  return { len, out: [0, 0], ratio: 1, focus: [0.15, -0.03, 0], span: 0.7, dir: [1, 0.5, 0.95], pieces: [
+  return { len, out: [0, 0], ratio: 1, focus: [0.15, -0.02, 0], span: 0.76, dir: [1, 0.5, 0.95], pieces: [
     { id: "shaft", name: "Shaft", mat: "steel", g: shaft(0, len), away: [0, 0, 0], spin: 1 },
     { id: "disc", name: "Brake disc, ventilated", mat: "sheetGrey", g: P.join(...[m - t, m + t - 0.008].map((x) => ring(x, x + 0.008, 0.088, R, 0.0012, { seg: 72 })), ring(m - 0.005, m + 0.005, 0.05, 0.091, 0.001, { seg: 56 }), ...Array.from({ length: 36 }, (_, i) => at(new THREE.BoxGeometry(2 * t - 0.015, 0.066, 0.005).translate(m, 0.126, 0), 0, 0, 0, (i / 36) * TAU))), away: [0, 0, 0], spin: 1 },
     { id: "hub", name: "Hub", mat: "graphite", g: P.join(P.turn([[m + 0.005, S], [m + 0.005, 0.078], [m + 0.007, 0.08], [m + 0.015, 0.08], [m + 0.017, 0.078], [m + 0.017, 0.054], [m + 0.022, 0.049], [m + 0.062, 0.049], [m + 0.066, 0.045], [m + 0.066, S]], { seg: 56 }), P.screws(0.066, 8, 0.0058, m + 0.017), ring(m - 0.026, m - 0.005, S, 0.046, 0.002, { seg: 48 })), away: [0.11, 0, 0], spin: 1 },

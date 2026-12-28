@@ -255,7 +255,10 @@ def test_a_second_start_and_a_person_who_is_out(tmp_path, monkeypatch):
         auth.people.add("lea", "lead", "a long secret 2")
         auth.people.add("tom", "lead", "a long secret 3")
         c.post("/auth/login", json={"name": "tom", "password": "a long secret 3"})
-        began = time.time()
-        threading.Timer(1.0, lambda: auth.People(tmp_path / "people.json").remove("tom")).start()
-        assert len(list(s.states(12, dict(c.cookies)))) and time.time() - began < 8         # the stream ends by itself
+        began = None
+        for _ in s.states(12, dict(c.cookies)):
+            if began is None:                                                               # tom sees the plant, and is removed by a second program
+                began = time.time()
+                auth.People(tmp_path / "people.json").remove("tom")
+        assert began and time.time() - began < 8                                            # the stream ends by itself
         assert c.post("/live/act", json={"a": {"do": "decline", "case": 1, "why": "x"}}).status_code == 401

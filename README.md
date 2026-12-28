@@ -24,11 +24,11 @@ leaves its own normal, name it, ask the technician for one measurement, try ever
 
 | Page | What it shows |
 |---|---|
-| `?ops` **Control room** | A shift to play as plant manager, maintenance lead and technician, alone or with others on their phones. Eight stories, your own trouble, or a surprise. A score, and beside it the same shift without agents |
+| `?ops` **Control room** | A shift to play as plant manager, maintenance lead and technician, alone or with others on their phones. Nine stories in four plants, your own trouble, or a surprise. A score, and beside it the same shift without agents |
 | `?ops=show` | The same story by itself, in under a minute |
 | `?ops=live` **Live plant** | Not a game: the same agents listen to a controller, over OPC UA or inside the page. Break a part, they are not told |
 | `?ops=listen` **Listen** | The microphone as a sensor: the watcher learns the sound of a real machine and says when it changes |
-| `?ops=lab` **Component lab** | 12 standard parts, 16 ways to fail: open them, look inside, let them wear, give them the size of yours |
+| `?ops=lab` **Component lab** | 20 standard parts, 29 ways to fail: open them, look inside, let them wear, give them the size of yours |
 | `?ops=connect` **Connect a plant** | A tag list (CSV, any of three languages) becomes a running plant with 3D and agents. Stock, orders and shifts come from Excel or CSV. Or the watcher reads your recordings |
 
 - **Start:** `Start-Control-Room.cmd`, or `npm run dev` in `frontend` and open `http://localhost:5173/?ops`. No server needed.
@@ -39,8 +39,8 @@ leaves its own normal, name it, ask the technician for one measurement, try ever
   [cool laptop and free hosting](docs/HOSTING_AND_PERFORMANCE.md)
 
 In our simulation (207 worn parts, invented prices, weeks squeezed into hours): 154 breakdowns with a good crew, 144 with alarm limits, **21 with agents**. In plants that do
-not keep to our library: 166, 164 and **78**. In real time spans it depends on how often somebody looks at every single part: every day 0 of 207, every four weeks 19 to 168,
-agents and a look every week **0**. On measured data of two other laboratories: the bearing formula is within 0.7 %, the watcher warned in time for one
+not keep to our library: 166, 164 and **65**. In a fourth plant that the agents had never met: 55, 56 and **6** of 70. In real time spans it depends on how often somebody looks at every single part: every day 0 of 207, every four weeks 19 to 168,
+agents and a look every week **0 to 3**. On measured data of two other laboratories: the bearing formula is within 0.7 %, the watcher warned in time for one
 milling tool and was no better than an ordinary limit for a second.
 
 How it is built: `config/plants/*.json` (one file per plant) → `frontend/src/ops` (`world.ts` engine, `sensors.ts`, `agents/` watcher, diagnostician,

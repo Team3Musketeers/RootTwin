@@ -9,7 +9,7 @@ customer.
 |---|---|---|
 | **Data for the agents** | In the game: readings of a simulated plant, with noise, sensors that lie, products that change. On the page `?ops=live`: messages of a controller over **OPC UA** or MQTT. The agents listen day and night, also when no browser is open. **Tried from end to end with our own simulated controller only** | A real controller: one block in [enterprise.yaml](../config/enterprise.yaml), and a week in which the agents learn what is normal |
 | **Measured data** | Three checks, see section 3 | Months of readings from the plant itself, with known failures |
-| **Component library** | 12 standard parts, 16 ways to fail. Shapes follow maintenance practice, **numbers are assumptions**. A failure that is not in it is learned when a person finds it and gives it a name | Values from the maker and from the maintenance history |
+| **Component library** | 20 standard parts, 29 ways to fail. Shapes follow maintenance practice, **numbers are assumptions**. A failure that is not in it is learned when a person finds it and gives it a name | Values from the maker and from the maintenance history |
 | **Time** | The game squeezes weeks into hours: a bearing lasts 30 to 46 hours. A plant file says how much longer parts really last (`life`). Without a word a real plant gets 24: an hour of the library is a day there. Section 4 has the numbers for both | The real speed of wear. The agents correct it with every part that comes out |
 | **Prices, people, orders** | Invented, marked `illustrative` in every plant pack. Stock, open orders and the shift plan can be read from Excel or CSV exports, with the column names of SAP and others in three languages. **Tried with sample files that we made ourselves** | The lists of the company, and two things that no list knows: who may lock out, and what a late order costs |
 | **Work orders** | In the game they exist only in the page. From the live page an approved order leaves once, and only once, for SAP, Maximo, MaintainX, Limble or Atlas ([mapping files](../config/outbox)). **None of these systems was ever asked: we tried it with our own stand-in** | Access, a test client, and somebody who checks every field |
@@ -52,19 +52,25 @@ A simulator that shares its library with the agents flatters them. So the same 2
 | The plant | Breakdowns: good crew | with alarm limits | with agents | Healthy parts swapped | Stop within the range given (80 % would be right) |
 |---|---|---|---|---|---|
 | As the library of the agents believes | 154 | 144 | 21 | 7 | 97 % |
-| Noise that remembers | 154 | 146 | 56 | 2 | 100 % |
-| Hall ±4 °C over the day | 154 | 149 | 17 | 8 | 98 % |
-| Four products | 154 | 145 | 20 | 9 | 94 % |
-| A fifth of the readings lost, outages | 154 | 149 | 21 | 9 | 97 % |
-| Effects off by up to a half, some with the other sign | 154 | 137 | 39 | 4 | 89 % |
-| Wear that runs away at the end | 167 | 171 | 20 | 5 | 97 % |
-| Wear that pauses and jumps | 167 | 157 | 41 | 10 | 72 % |
-| Parts last half as long | 181 | 180 | 47 | 5 | 72 % |
-| The load of one station changes for good | 154 | 147 | 14 | 22 | 97 % |
-| **A bit of everything** | 166 | 164 | **78** | 9 | 86 % |
+| Noise that remembers | 154 | 146 | 44 | 4 | 99 % |
+| Hall ±4 °C over the day | 154 | 149 | 17 | 4 | 98 % |
+| Four products | 154 | 145 | 22 | 10 | 94 % |
+| A fifth of the readings lost, outages | 154 | 149 | 21 | 8 | 97 % |
+| Effects off by up to a half, some with the other sign | 154 | 137 | 37 | 5 | 88 % |
+| Wear that runs away at the end | 167 | 171 | 18 | 7 | 97 % |
+| Wear that pauses and jumps | 167 | 157 | 40 | 10 | 71 % |
+| Parts last half as long | 181 | 180 | 48 | 7 | 72 % |
+| The load of one station changes for good | 154 | 147 | 15 | 21 | 96 % |
+| **A bit of everything** | 166 | 164 | **65** | 10 | 89 % |
 
-The agents hold up well when readings are lost, products change or a load changes. They suffer from **noise that remembers itself** and from **wear that
-rests and jumps**. "A bit of everything" is the line to quote.
+The agents hold up well when the hall gets warm, readings are lost, products change or a load changes. They suffer when parts **wear twice as fast** as usual,
+when the noise of a signal **remembers itself**, and when wear **rests and jumps**. "A bit of everything" is the line to quote.
+
+**A plant that they did not know.** All of the above are the three plants beside which the agents were built. The fourth example, medicine caps from an injection
+moulding machine ([moulding-plant.json](../config/plants/moulding-plant.json)), came when they were finished. It has eight kinds of parts that none of the others has, and
+nobody in the hall at night. Nothing in the agents was adjusted to it. Breakdowns with a good crew / alarm limits / agents, of 70 worn parts: 55 / 56 / **6**, with
+a bit of everything 54 / 55 / **25**. In real time spans (section 4.2), with a look at every part every week: 9 to 40 without agents,
+2 to 10 with alarm limits, **0** with agents.
 
 ### 4.2 Does a good crew need agents at all?
 
@@ -78,18 +84,20 @@ of a part, the second when nobody does.
 | Somebody looks at every single part every day | 0 | 9 to 14 |
 | Somebody looks at every single part every week | 11 to 91 | 53 to 147 |
 | Somebody looks at every single part every four weeks | 19 to 168 | 58 to 176 |
-| Alarm limits, and a look every week | 2 | 15 |
-| Agents alone, nobody makes rounds | 5 | 6 |
-| **Agents, and a look every week** | **0** | **4** |
+| Alarm limits, and a look every week | 2 to 26 | 15 to 31 |
+| Agents alone, nobody makes rounds | 5 | 5 |
+| **Agents, and a look every week** | **0 to 3** | **3 to 4** |
 
-**The jury is right: whoever really looks at every part every day misses next to nothing.** With agents one look a week was as good, and better in the plant with a bit of
-everything. Our lines have 16 to 22 parts, a plant has thousands, and nobody looks at all of them every day. The agents look every five minutes and called a person 2.3 times
-in 72 days per line. In the first column everything that broke with agents alone was a part without any sensor nearby: that is what the weekly look is for.
+**The jury is right: whoever really looks at every part every day misses next to nothing.** With agents one look a week is about as good: 0 to 3 breakdowns of 207, and in the plant
+with a bit of everything 3 to 4 against 9 to 14. Our lines have 16 to 22 parts, a plant has thousands, and nobody looks at all of them every day. The agents look
+every five minutes and called a person 2.3 times in 72 days per line. In the first column everything that broke with agents alone was a part without any sensor nearby: that is what the weekly look is for.
 
-## 5. What is not built, or was never tried
+## 5. What is not built, and what was never tried
 
 - A real controller, a real maintenance system, a real ERP. All three doors are built and were opened with our own stand-ins only.
-- The live page on a phone in a real Wi-Fi, the starter files on a computer that has never seen the project, a GitHub Codespace.
+- The live page on a phone in a real Wi-Fi, a GitHub Codespace, a microphone at a real machine.
+- The start files do work on a computer that has never seen the project: GitHub starts `Start-Live-Plant.cmd` on a fresh Windows computer after every change
+  ([fresh-computer.yml](../.github/workflows/fresh-computer.yml)), and after about a minute the page, the agents and the simulated controller were there.
 - A language model in the control room. All sentences there come from templates, all decisions from tested code. The maintenance copilot of the 3D factory
   can use one, see the README.
 - More than one line per server.
@@ -97,9 +105,11 @@ in 72 days per line. In the first column everything that broke with agents alone
 
 ## 6. Known weak spots
 
+- **The eight newest kinds of parts** (fan, chain, brake, gripper, heater, hose, guide, cooler) stand in one example plant only. Who notices their failures first was
+  measured on a test bench: each beside a motor, with the sensor that suits it best. That is kinder than a real line, so these 260 runs are not among the 261 below.
 - **Without a signal nearby the agents are as blind as everybody.** 15 of 261 simulated faults were not seen before the stop, and all of them were on such
   parts ([lead.json](../frontend/src/ops/lead.json)).
-- **They swap healthy parts too:** 7 in 120 stretches of three days, and 22 when the load of a machine changes for good and nobody says so. That is why the record is on
+- **They swap healthy parts too:** 7 in 120 stretches of three days, and 21 when the load of a machine changes for good and nobody says so. That is why the record is on
   the screen and a person decides.
 - **Two causes with the same pattern** cannot be told apart without a check by hand. The agents then ask instead of guessing.
 - **Very fast failures,** faster than a few readings, are a job for the protection relay, not for agents.

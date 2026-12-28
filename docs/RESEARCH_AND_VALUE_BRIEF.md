@@ -233,7 +233,7 @@ Every part of our three demo plants fails in every way of the library, nobody re
 | Person on rounds, twice a shift | 94 % | 59 of 261 |
 
 All 15 faults that the agents missed were on parts without any signal nearby. No agent replaces a missing sensor. In a plant with a bit of everything
-(noise that remembers, lost readings, products, a warm afternoon, wear that keeps to no law) the agents notice after 75 % of the way, a limit after 95 %.
+(noise that remembers, lost readings, products, a warm afternoon, wear that keeps to no law) the agents notice after 71 % of the way, a limit after 95 %.
 
 ### 6.2 What does it change, in squeezed time?
 
@@ -244,17 +244,22 @@ the damage allows it.
 | | Good crew | Good crew with alarm limits | Good crew with agents |
 |---|---|---|---|
 | Breakdowns, of 207 worn parts | 154 | 144 | **21** |
-| The same in a plant with a bit of everything | 166 | 164 | **78** |
-| Unplanned stop per three days | 306 min | 247 min | **62 min** |
+| The same in a plant with a bit of everything | 166 | 164 | **65** |
+| Unplanned stop per three days | 306 min | 247 min | **66 min** |
 | Orders late per three days | 251 min | 188 min | **65 min** |
 | Healthy parts swapped by mistake | 0 | 0 | 7 |
-| Checks by hand, all stretches together | rounds only | 346 | 531 |
+| Checks by hand, all stretches together | rounds only | 346 | 536 |
 
 | Cost of trouble per three days, invented prices | Good crew | With limits | With agents |
 |---|---|---|---|
-| Demo line (car parts) | €89,000 | €60,700 | **€13,900** |
-| Bottling plant | €31,000 | €25,200 | **€10,900** |
-| City pumping station | €15,100 | €14,100 | **€9,800** |
+| Demo line (car parts) | €89,000 | €60,700 | **€14,300** |
+| Bottling plant | €31,000 | €25,200 | **€10,800** |
+| City pumping station | €15,100 | €14,100 | **€10,200** |
+
+**A plant that the agents had never met.** The three plants above are the ones beside which the agents were built, so they could simply suit them. The fourth example,
+medicine caps from an injection moulding machine, came when the agents were finished: eight kinds of parts that none of the others has, and nobody in the hall at night.
+Nothing in the agents was changed for it. Of 70 worn parts 55 broke with a good crew, 56 with alarm limits and **6** with agents, with a bit of everything 54, 55 and **25**.
+A three-day stretch cost €14,200, €12,300 and **€4,100**.
 
 ### 6.3 The honest question: does a good crew need them, when nothing is squeezed?
 
@@ -265,8 +270,8 @@ Bearings last 30 to 46 days here, 207 worn parts in 120 stretches of 72 days. No
 | A look at every part every day | 0 / 0 | 9 / 14 |
 | Every week | 11 / 91 | 53 / 147 |
 | Every four weeks | 19 / 168 | 58 / 176 |
-| Alarm limits and a look every week | 2 | 15 |
-| **Agents and a look every week** | **0** | **4** |
+| Alarm limits and a look every week | 2 / 26 | 15 / 31 |
+| **Agents and a look every week** | **0 / 3** | **3 / 4** |
 
 | Cost of trouble per 72 days, invented prices | A look every day | Limits and a look every week | Agents and a look every week |
 |---|---|---|---|
@@ -280,7 +285,7 @@ Bearings last 30 to 46 days here, 207 worn parts in 120 stretches of 72 days. No
   a part is swapped in a break at the first damage, and not when it is loud enough to hear and has made scrap for days.
 - Our lines have 16 to 22 parts. A plant has thousands, and nobody looks at all of them every day. That gap is what the agents fill: a look every five minutes, and
   2.3 visits of a person per line in 72 days.
-- The agents need the crew, not less of it: 531 checks by hand in 6.2. They ask because one measurement is cheaper than one wrong stop.
+- The agents need the crew, not less of it: 536 checks by hand in 6.2. They ask because one measurement is cheaper than one wrong stop.
 - They help least in the pumping station: few sensors, two technicians, nobody at night, spares that take days.
 - 7 healthy parts were swapped. Agents make mistakes, so their track record is on the screen.
 

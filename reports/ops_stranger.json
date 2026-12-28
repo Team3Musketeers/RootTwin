@@ -1,0 +1,239 @@
+{
+ "note": "Simulation with invented prices. config/plants/moulding-plant.json: it came when the agents were finished, nothing in them was adjusted to it.",
+ "usual": {
+  "shifts": 40,
+  "hours": 72,
+  "faults": 70,
+  "rounds": {
+   "breakdowns": 55,
+   "stopMinPerShift": 445.3,
+   "costPerShift": 14182,
+   "wastedJobs": 0,
+   "lateMinPerShift": 236.6,
+   "checks": 0
+  },
+  "limits": {
+   "breakdowns": 56,
+   "stopMinPerShift": 393.4,
+   "costPerShift": 12292,
+   "wastedJobs": 0,
+   "lateMinPerShift": 185.8,
+   "checks": 58
+  },
+  "agents": {
+   "breakdowns": 6,
+   "stopMinPerShift": 95.3,
+   "costPerShift": 4085,
+   "wastedJobs": 3,
+   "lateMinPerShift": 38.2,
+   "checks": 162
+  }
+ },
+ "real": {
+  "shifts": 40,
+  "hours": 72,
+  "faults": 70,
+  "rounds": {
+   "breakdowns": 54,
+   "stopMinPerShift": 464.6,
+   "costPerShift": 14575,
+   "wastedJobs": 0,
+   "lateMinPerShift": 243.7,
+   "checks": 0
+  },
+  "limits": {
+   "breakdowns": 55,
+   "stopMinPerShift": 439.8,
+   "costPerShift": 13677,
+   "wastedJobs": 0,
+   "lateMinPerShift": 215.6,
+   "checks": 42
+  },
+  "agents": {
+   "breakdowns": 25,
+   "stopMinPerShift": 210.3,
+   "costPerShift": 8292,
+   "wastedJobs": 4,
+   "lateMinPerShift": 104.5,
+   "checks": 152
+  }
+ },
+ "weeks": {
+  "stretches": 40,
+  "days": 72,
+  "faults": 70,
+  "4h": {
+   "breakdowns": 0,
+   "stop": 59,
+   "cost": 3260,
+   "swapped": 0,
+   "checks": 0
+  },
+  "day": {
+   "breakdowns": 2,
+   "stop": 57,
+   "cost": 3420,
+   "swapped": 0,
+   "checks": 0
+  },
+  "week": {
+   "breakdowns": 9,
+   "stop": 147,
+   "cost": 5365,
+   "swapped": 0,
+   "checks": 0
+  },
+  "month": {
+   "breakdowns": 8,
+   "stop": 159,
+   "cost": 5564,
+   "swapped": 0,
+   "checks": 0
+  },
+  "day, not heard": {
+   "breakdowns": 3,
+   "stop": 65,
+   "cost": 3585,
+   "swapped": 0,
+   "checks": 0
+  },
+  "week, not heard": {
+   "breakdowns": 40,
+   "stop": 328,
+   "cost": 9117,
+   "swapped": 0,
+   "checks": 0
+  },
+  "month, not heard": {
+   "breakdowns": 58,
+   "stop": 410,
+   "cost": 10854,
+   "swapped": 0,
+   "checks": 0
+  },
+  "limits, week": {
+   "breakdowns": 2,
+   "stop": 84,
+   "cost": 3567,
+   "swapped": 0,
+   "checks": 122
+  },
+  "agents": {
+   "breakdowns": 1,
+   "stop": 27,
+   "cost": 1494,
+   "swapped": 4,
+   "checks": 120
+  },
+  "limits, week, not heard": {
+   "breakdowns": 10,
+   "stop": 102,
+   "cost": 3882,
+   "swapped": 0,
+   "checks": 124
+  },
+  "agents, week": {
+   "breakdowns": 0,
+   "stop": 13,
+   "cost": 1305,
+   "swapped": 5,
+   "checks": 122
+  },
+  "agents, week, not heard": {
+   "breakdowns": 0,
+   "stop": 13,
+   "cost": 1269,
+   "swapped": 4,
+   "checks": 120
+  }
+ },
+ "weeksReal": {
+  "stretches": 40,
+  "days": 72,
+  "faults": 70,
+  "4h": {
+   "breakdowns": 1,
+   "stop": 55,
+   "cost": 2755,
+   "swapped": 0,
+   "checks": 0
+  },
+  "day": {
+   "breakdowns": 4,
+   "stop": 88,
+   "cost": 3336,
+   "swapped": 0,
+   "checks": 0
+  },
+  "week": {
+   "breakdowns": 17,
+   "stop": 182,
+   "cost": 5275,
+   "swapped": 0,
+   "checks": 0
+  },
+  "month": {
+   "breakdowns": 19,
+   "stop": 198,
+   "cost": 5579,
+   "swapped": 0,
+   "checks": 0
+  },
+  "day, not heard": {
+   "breakdowns": 4,
+   "stop": 95,
+   "cost": 3460,
+   "swapped": 0,
+   "checks": 0
+  },
+  "week, not heard": {
+   "breakdowns": 51,
+   "stop": 390,
+   "cost": 9478,
+   "swapped": 0,
+   "checks": 0
+  },
+  "month, not heard": {
+   "breakdowns": 64,
+   "stop": 488,
+   "cost": 11098,
+   "swapped": 0,
+   "checks": 0
+  },
+  "limits, week": {
+   "breakdowns": 2,
+   "stop": 89,
+   "cost": 3246,
+   "swapped": 0,
+   "checks": 116
+  },
+  "agents": {
+   "breakdowns": 2,
+   "stop": 24,
+   "cost": 1513,
+   "swapped": 1,
+   "checks": 164
+  },
+  "limits, week, not heard": {
+   "breakdowns": 13,
+   "stop": 119,
+   "cost": 3710,
+   "swapped": 0,
+   "checks": 112
+  },
+  "agents, week": {
+   "breakdowns": 1,
+   "stop": 17,
+   "cost": 1405,
+   "swapped": 1,
+   "checks": 164
+  },
+  "agents, week, not heard": {
+   "breakdowns": 2,
+   "stop": 24,
+   "cost": 1513,
+   "swapped": 1,
+   "checks": 164
+  }
+ }
+}

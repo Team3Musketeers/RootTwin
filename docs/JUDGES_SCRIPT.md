@@ -35,12 +35,12 @@ Keep the words "in this simulation": the prices are invented, and the jury respe
 Agree first. It is true, and we calculated how true it is.
 
 **Français :** « Vous avez raison, et nous l'avons calculé. Celui qui regarde chaque pièce chaque jour ne rate rien : 0 panne sur 207. Une fois par semaine,
-c'est entre 11 et 91. Une fois par mois, entre 19 et 168. **Avec nos agents et un seul regard par semaine : 0.** Une usine a des milliers de
+c'est entre 11 et 91. Une fois par mois, entre 19 et 168. **Avec nos agents et un seul regard par semaine : entre 0 et 3.** Une usine a des milliers de
 pièces, personne ne les regarde toutes chaque jour. Les agents regardent toutes les cinq minutes, et ils ont dérangé un technicien deux ou trois fois en dix semaines. C'est une simulation, la méthode
 est écrite. »
 
 **English:** "You are right, and we calculated it. Whoever looks at every part every day misses nothing: 0 of 207. Once a week it is between 11 and 91. Once a
-month between 19 and 168. **With our agents and one look a week: 0.** A plant has thousands of parts, nobody looks at all of them every day. The agents look
+month between 19 and 168. **With our agents and one look a week: between 0 and 3.** A plant has thousands of parts, nobody looks at all of them every day. The agents look
 every five minutes, and they called a technician two or three times in ten weeks. It is a simulation, and the method is written down."
 
 Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when somebody always hears the last day of a part, the higher one when nobody does.
@@ -51,13 +51,14 @@ Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when so
 |---|---|---|
 | **Is it only talk?** | "Same shift, same faults, same crew. Without agents one breakdown and €48,900. With agents none and €420. Simulated, and you can play against it." | Report at the end of the shift, or the strip *The same shift without agents* |
 | **Why not just a dashboard?** | "58 % of maintenance teams already use AI, 79 % have as much downtime as before. A dashboard shows a value. Nobody orders the spare." | [Brief](RESEARCH_AND_VALUE_BRIEF.md), section 1 |
-| **Will it replace technicians?** | "It needs them: 531 checks by hand in 120 test runs. And only the person who does the work may lock a machine out." | Technician desk |
+| **Will it replace technicians?** | "It needs them: 536 checks by hand in 120 test runs. And only the person who does the work may lock a machine out." | Technician desk |
 | **What if the AI is wrong?** | "It was: seven healthy parts in 120 tests. So a separate Guard checks each plan, a human approves, and the track record is on the screen. Trust is earned." | Manager desk: *What the agents may do alone* |
 | **Is it real AI?** | "Statistics that notice, Bayes that names the cause, simulation that plans, an agent that says no. We chose methods we can test. A language model may explain, it does not decide." | Type a question into *Ask the agents* |
 | **What if it is something new?** | "Then they say: I do not know this pattern, please look. A person names it once, and from then on they look for it at every machine." | Scenario *The stranger* |
 | **Does it work on real data?** | "Three checks. On really damaged bearings our formula is within 0.7 %, and our ear heard the damage after four seconds. On a real milling tool the watcher noticed the wear in run 3, the edge was gone in run 11. On a second, faster tool it was no better than an ordinary limit. A plant is the next step." | Lab: *Checked on real damaged bearings*. Connect: *Real recordings* |
 | **Is it connected to anything?** | "To a controller over OPC UA, the language of real controllers. Ours is simulated, the connection is not. Break something, the agents are not told." | `Start-Live-Plant.cmd`, or `?ops=live` online |
-| **Our plant is different.** | "The machine is, its parts are not. Twelve parts, sixteen ways to fail. Your tag list is enough to start, your stock list and shift plan can come from Excel." | Connect: *Press shop*, in German |
+| **Our plant is different.** | "The machine is, its parts are not. Twenty parts, twenty-nine ways to fail. Your tag list is enough to start, your stock list and shift plan can come from Excel." | Connect: *Press shop*, in German |
+| **Did you train it on your own plants?** | "On three. Then we wrote a fourth one, injection moulding, with parts that the agents had never met, and changed nothing in them. Of 70 worn parts 55 broke with a good crew, 6 with the agents. Simulated, like all of it." | Scenario *Lights out* |
 | **We have no sensors.** | "Your controller already measures the cycle time. Ford gained 15 % technical availability with that alone, by its own account. And a phone can listen." | Connect: *Next sensor worth its price*. `?ops=listen` |
 | **What is missing for a product?** | "A pilot. The doors to controller, SAP and Excel are built, but only our own stand-ins have gone through them. We wrote it down." | [Limits](PROTOTYPE_LIMITS.md) |
 

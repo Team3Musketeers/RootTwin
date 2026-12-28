@@ -83,7 +83,8 @@ plant connection and 3D run in the browser. What needs Python was recorded befor
 Free for public repositories. The site is public too. Limits: 1 GB, about 100 GB of traffic a month. RootTwin needs about 60 MB.
 
 It is switched on, and [online-demo.yml](../.github/workflows/online-demo.yml) brings the page up to date by itself after every push to `feat/live-plant` or `main` that
-changes it. After about five minutes the new version is there. By hand: *Actions → Online demo → Run workflow*. To take it down: *Settings → Pages →
+changes it. Before that it opens every page in a real browser, plays its first minute and looks at four pages with the width of a phone
+([pages_check.mjs](../frontend/scripts/pages_check.mjs)): when one of them is not right, the old version stays online. By hand: *Actions → Online demo → Run workflow*. To take it down: *Settings → Pages →
 Unpublish site*.
 
 For another repository, once: *Settings → Pages → Source: GitHub Actions*, and under *Settings → Environments → github-pages* the branches that may publish.

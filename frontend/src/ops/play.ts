@@ -1,12 +1,12 @@
 // Two ways to play a shift, for the tests: a careful player and one who is not there. Not part of the app.
 import { passes } from "./agents";
 import { Game, LOCKOUT } from "./game";
-import { complete, PACKS } from "./pack";
+import { complete, EXAMPLES } from "./pack";
 import { rounds } from "./policies";
 import { SCENARIOS } from "./scenarios";
 import { Session, type Scenario } from "./session";
 
-const plants = Object.fromEntries(PACKS.map((p) => [p.id, complete(p)]));
+const plants = Object.fromEntries(EXAMPLES.map((p) => [p.id, complete(p)]));
 const start = (sc: Scenario) => new Game(plants[sc.plant], sc);
 const alone = (sc: Scenario) => { const s = new Session(plants[sc.plant], sc, false), p = rounds(sc.seed); s.run(1e6, () => p(s)); return s.world.spent(); };
 /** How often this player had to say yes to the same plan twice in a row. */

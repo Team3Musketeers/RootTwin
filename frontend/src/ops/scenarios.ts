@@ -37,6 +37,10 @@ export const SCENARIOS: Scenario[] = [
     story: "Three big pumps, two are enough. Nobody works at night. A seal starts to leak on one of them.",
     lesson: "A machine with a twin can stop in daylight. A single one cannot.",
     happenings: [{ at: 200, do: "wear", comp: "PMP.seal", mode: "SEA-LEAK", hours: 24 }, { at: 500, do: "wear", comp: "BST.bearing", mode: "BRG-SPALL", hours: 34 }] },
+  { id: "lights-out", title: "Lights out", plant: "moulding-plant", hours: 48, seed: 83,
+    story: "Medicine caps, one shot every twelve seconds. At ten in the evening the last person goes home and the machines go on. Dust settles in the oil cooler.",
+    lesson: "At night nobody can notice anything. What will break at night has to be found before the last person leaves.",
+    happenings: [{ at: 180, do: "wear", comp: "IMM.cooler", mode: "CLR-FOUL", hours: 20 }, { at: 960, do: "wear", comp: "ROB.gripper", mode: "GRP-PAD", hours: 22 }] },
 ];
 
 /** A random but repeatable stretch of bad luck for any plant. Where parts last longer it is as many times longer, with as many faults. */

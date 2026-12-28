@@ -6,12 +6,12 @@ import { review } from "./agents/guard";
 import { Ledger } from "./agents/ledger";
 import { blast, plan, waiting } from "./agents/planner";
 import { MODES } from "./library";
-import { complete, PACKS } from "./pack";
+import { complete, EXAMPLES } from "./pack";
 import { agents, rounds } from "./policies";
 import { anything, SCENARIOS } from "./scenarios";
 import { Session, type Scenario } from "./session";
 
-const plants = Object.fromEntries(PACKS.map((p) => [p.id, complete(p)])), line = plants["roottwin-line"];
+const plants = Object.fromEntries(EXAMPLES.map((p) => [p.id, complete(p)])), line = plants["roottwin-line"];
 const calm = (hours: number, seed: number, happenings: Scenario["happenings"] = []): Scenario => ({ id: "t", title: "", story: "", lesson: "", plant: "", hours, seed, happenings });
 const at = (key: string) => line.comps.findIndex((c) => c.key === key);
 const worn = (comp: string, mode: string, hours: number, minutes: number, seed = 3, withAgents = false) => new Session(line, calm(96, seed, [{ at: 60, do: "wear", comp, mode, hours }]), withAgents).run(minutes);
@@ -160,7 +160,7 @@ describe("questions", () => {
     const known = diagnose(s.observe(), 1, [{ comp: gear, tool: MODES["GBX-OIL"].tool, positive: true, t: s.t }]);
     expect(pair[0].kind).toBe("unknown"); expect(known[0]).toMatchObject({ kind: "part", comp: gear, mode: "GBX-OIL" }); expect(known[0].p).toBeGreaterThan(0.9);
   });
-  it.each(PACKS.map((p) => p.id))("nobody is asked the same thing for ever: ten random stretches in %s", (id) => {
+  it.each(EXAMPLES.map((p) => p.id))("nobody is asked the same thing for ever: ten random stretches in %s", (id) => {
     for (let seed = 7001; seed <= 7010; seed++) {
       const plant = plants[id], s = new Session(plant, anything(plant, seed)), p = agents(), count = new Map<string, number>(); let last = s.tasks;
       s.run(1e6, () => { p(s); if (s.tasks !== last) { for (const k of s.tasks) if (!last.includes(k)) count.set(`${k.caseId} ${k.comp} ${k.tool}`, (count.get(`${k.caseId} ${k.comp} ${k.tool}`) ?? 0) + 1); last = [...s.tasks]; } });

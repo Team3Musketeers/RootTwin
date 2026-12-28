@@ -45,7 +45,7 @@ export const GRADES: [string, number][] = [["S", 92], ["A", 80], ["B", 66], ["C"
 /** What a screen has to know besides the state itself: the past for the timeline, and news that call for a person. */
 export class Board {
   readonly alerts: Alert[] = []; readonly spans: Span[] = [];
-  private seen = new Map<number, string>(); private fails = 0; private lates = 0; private jobs = new Map<number, string>(); private open = new Map<number, Span>();
+  private seen = new Map<number, string>(); private fails = 0; private lates = 0; private jobs = new Map<number, string>(); private open = new Map<number, Span>(); private unheard = new Set<number>();       // cases whose question came while nobody was in the plant
   constructor(private readonly plant: Plant, private readonly s: Pick<Session, "world" | "agents" | "t">) {}
   /** Call it after every step. `begins`: a job starts with its lockout. */
   look(begins?: (j: Job) => void) { this.track(); this.notice(begins); }
@@ -61,13 +61,14 @@ export class Board {
   }
   alert(kind: AlertKind, text: string, role: Role, station: number, comp: number | null, caseId: number | null = null) { this.alerts.push({ t: this.s.t, kind, text, role, station, comp, caseId }); }
   private notice(begins?: (j: Job) => void) {
-    const w = this.s.world, { comps, stations } = this.plant;
+    const w = this.s.world, { comps, stations } = this.plant, here = this.plant.pack.crew.find((p) => w.cal.onDuty(p, w.t) && !w.isAway(p.id));
     for (const c of this.s.agents!.cases) {
       const top = c.suspects[0], comp = top?.comp ?? null, key = c.state === "closed" ? "closed" : c.ask ? `?${c.ask.comp}${c.ask.tool}` : c.state === "proposed" && c.options.length ? (c.worse ? (c.late ? "spare" : "faster") : "plan") : c.state, was = this.seen.get(c.id);
-      if (key === was) continue;
+      if (key === was) { if (key[0] === "?" && here && this.unheard.delete(c.id)) this.alert("ask", `${here.name} is here now: ${low(c.ask!.text)}`, "technician", c.station, c.ask!.comp, c.id); continue; }
       this.seen.set(c.id, key);
       if (was === undefined) this.alert("case", `The agents noticed something at the ${low(stations[c.station].name)}`, "lead", c.station, comp, c.id);
-      else if (c.ask && key[0] === "?") this.alert("ask", c.ask.text, "technician", c.station, c.ask.comp, c.id);
+      if (c.ask && key[0] === "?") { this.alert("ask", c.ask.text, "technician", c.station, c.ask.comp, c.id); if (here) this.unheard.delete(c.id); else this.unheard.add(c.id); }
+      else if (was === undefined) continue;
       else if (key === "plan") this.alert("plan", `A plan for the ${low(comps[top.comp].name)} waits for your yes`, "lead", c.station, comp, c.id);
       else if (key === "spare") this.alert("faster", `The spare for the ${low(comps[top.comp].name)} comes late: a new plan waits`, "lead", c.station, comp, c.id);
       else if (key === "faster") this.alert("faster", `The ${low(comps[top.comp].name)} wears faster than expected`, "lead", c.station, comp, c.id);

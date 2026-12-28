@@ -6,7 +6,7 @@ import { Game, PACE, type Role, ROLE } from "./game";
 import { Connect } from "./Connect";
 import Lab from "./Lab";
 import { LivePlant } from "./LivePlant";
-import { complete, PACKS, type Plant } from "./pack";
+import { complete, EXAMPLES, type Plant } from "./pack";
 import { Room, type Desk } from "./Room";
 import { SCENARIOS } from "./scenarios";
 import { Backstage } from "./scene/Stage";
@@ -46,7 +46,7 @@ const STATE: Record<NonNullable<Desk["state"]>, [string, string]> = { open: ["li
 // ?ops=show starts the one-minute show by itself (&scenario=two-at-once for another one, &loop to run it again and again on a stand)
 const show = query.get("ops") === "show", loop = query.has("loop");
 export default function Ops() {
-  const [tab, setTab] = useState<Tab>(first), [plants, setPlants] = useState<Plant[]>(() => PACKS.map(complete)), [added, setAdded] = useState(0), [run, setRun] = useState<Run | null>(() => { const s = show && (SCENARIOS.find((x) => x.id === query.get("scenario")) ?? SCENARIOS[0]); return s ? { g: new Game(plants.find((p) => p.pack.id === s.plant)!, s), demo: true, n: 1, shared: null } : null; }), [desk, setDesk] = useState<Desk | null>(null);
+  const [tab, setTab] = useState<Tab>(first), [plants, setPlants] = useState<Plant[]>(() => EXAMPLES.map(complete)), [added, setAdded] = useState(0), [run, setRun] = useState<Run | null>(() => { const s = show && (SCENARIOS.find((x) => x.id === query.get("scenario")) ?? SCENARIOS[0]); return s ? { g: new Game(plants.find((p) => p.pack.id === s.plant)!, s), demo: true, n: 1, shared: null } : null; }), [desk, setDesk] = useState<Desk | null>(null);
   const [code, setCode] = useState(query.get("room")), [invite, setInvite] = useState(false), [trouble, setTrouble] = useState(""), narrow = useNarrow(), shared = run?.shared ?? null, phone = narrow && ((tab === "room" && !!run) || (tab === "live" && !!desk));
   const start = useCallback((plant: Plant, s: Scenario, demo: boolean) => setRun((r) => { r?.shared?.leave(); return { g: new Game(plant, s), demo, n: (r?.n ?? 0) + 1, shared: null }; }), []), onDesk = useCallback((d: Desk | null) => setDesk(d), []);
   const enter = useCallback((s: Shared) => { setCode(null); setRun((r) => ({ g: s.game!, demo: false, n: (r?.n ?? 0) + 1, shared: s })); }, []);

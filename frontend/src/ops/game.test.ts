@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Game, rivals } from "./game";
 import { Meanwhile } from "./meanwhile";
-import { complete, PACKS } from "./pack";
+import { complete, EXAMPLES, PACKS } from "./pack";
 import { SCENARIOS } from "./scenarios";
 
-const plants = Object.fromEntries(PACKS.map((p) => [p.id, complete(p)])), scenario = (id: string) => SCENARIOS.find((s) => s.id === id)!;
+const plants = Object.fromEntries(EXAMPLES.map((p) => [p.id, complete(p)])), scenario = (id: string) => SCENARIOS.find((s) => s.id === id)!;
 const start = (id: string, o = {}) => new Game(plants[scenario(id).plant], scenario(id), o);
 describe("a shift can be played", () => {
   it("the quiet bearing, step by step", () => {
@@ -41,6 +41,12 @@ describe("a shift can be played", () => {
     expect(g.pace).toBe(0); expect(g.paused).toBe(false);
   });
   it("the autopilot needs no player", () => { const g = start("lying-sensor", { autopilot: true }); while (!g.over) g.jump(); expect(g.work).toBeNull(); expect(g.session.world.failures).toBe(0); });
+  it("a question that comes at night is asked again when somebody comes in", () => {
+    const sc = scenario("lights-out"), g = new Game(plants[sc.plant], { ...sc, happenings: sc.happenings.slice(1) }), asked = () => g.alerts.filter((a) => a.kind === "ask");
+    while (!g.over && asked().length < 2) g.jump();
+    expect(asked()[0].t).toBeGreaterThan(16 * 60); expect(asked()[0].t).toBeLessThan(24 * 60);              // between ten in the evening and six in the morning nobody is there
+    expect(asked()[1]).toMatchObject({ t: 1440, caseId: asked()[0].caseId }); expect(asked()[1].text).toMatch(/^Noa is here now: /); expect(g.hands().map((p) => p.name)).toContain("Noa");
+  });
   it("a false report costs points and teaches the agents something wrong", () => {
     const g = start("quiet-bearing"); const c = () => g.agents.cases[0];
     g.jump(); g.jump(); g.check("amal", c().ask!.comp, c().ask!.tool, c().id); g.jump(); g.approve(c(), c().options[0]);

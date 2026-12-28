@@ -38,6 +38,7 @@ jobs:
           for p in roottwin-line bottling-plant water-station; do OUT=../out/benchmark-${{ matrix.kind }}-$p.json npx vite-node scripts/ops_benchmark.ts 40 2001 $p ${{ matrix.kind }} & done
           OUT=../out/lead-${{ matrix.kind }}.json npx vite-node scripts/ops_leadtimes.ts 2001 3 ${{ matrix.kind }} &
           wait
+          if [ ${{ matrix.kind }} = usual ]; then OUT=../out/lead-usual.json npx vite-node scripts/ops_leadtimes.ts 2001 20 bench; fi      # adds the parts that none of the three plants has
           ls -la ../out
       - uses: actions/upload-artifact@v7
         with:
@@ -71,8 +72,35 @@ jobs:
         with:
           name: part-weeks-${{ matrix.kind }}
           path: out
+  stranger:                                              # the plant that came when the agents were finished: nothing in them was adjusted to it, so it stands by itself
+    name: a plant they did not know
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: |
+          mkdir -p ../out
+          for k in usual real; do
+            OUT=../out/stranger-$k.json npx vite-node scripts/ops_benchmark.ts 40 2001 moulding-plant $k &
+            OUT=../out/stranger-weeks-$k.json npx vite-node scripts/ops_weeks.ts 40 2001 moulding-plant $k &
+          done
+          wait
+          ls -la ../out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-stranger
+          path: out
   together:
-    needs: [run, weeks]
+    needs: [run, weeks, stranger]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

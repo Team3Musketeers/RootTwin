@@ -95,7 +95,11 @@ export function shelve(plant: Plant, list: Spare[]) {
 }
 
 import bottling from "../../../config/plants/bottling-plant.json";
+import moulding from "../../../config/plants/moulding-plant.json";
 import roottwin from "../../../config/plants/roottwin-line.json";
 import water from "../../../config/plants/water-station.json";
+/** The three plants behind the published numbers. */
 export const PACKS = [roottwin, bottling, water] as unknown as PlantPack[];
+/** All that a visitor can choose. The last one came when the agents were finished, nothing in them was adjusted to it: its numbers stand by themselves. */
+export const EXAMPLES = [...PACKS, moulding as unknown as PlantPack];
 export const SCHEMA = schema;

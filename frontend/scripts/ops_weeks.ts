@@ -3,7 +3,7 @@
 // every single part. `heard`: a person near the machine always hears the last stage (above 90 % damage, about a day before the stop).
 //   npx vite-node scripts/ops_weeks.ts [stretches per plant] [first seed] [plant id | all] [usual | real]      -> reports/ops_weeks.json, or the file in OUT
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { complete, PACKS } from "../src/ops/pack";
+import { complete, EXAMPLES, PACKS } from "../src/ops/pack";
 import { agents, limits, rounds, type Policy } from "../src/ops/policies";
 import { anything } from "../src/ops/scenarios";
 import { Session } from "../src/ops/session";
@@ -19,7 +19,7 @@ const CREWS: Record<string, (seed: number) => Policy> = {
   // the same crew goes on looking once a week, above all at what has no sensor
   "agents, week": (s) => both(rounds(s, 7), agents()), "agents, week, not heard": (s) => both(rounds(s, 7, false), agents()),
 };
-for (const pack of PACKS.filter((p) => !only || p.id === only)) {
+for (const pack of EXAMPLES.filter((p) => (only ? p.id === only : PACKS.includes(p)))) {
   const plant = complete({ ...pack, life: LIFE }), sum: Record<string, { breakdowns: number; stop: number; cost: number; swapped: number; checks: number }> = {};
   let faults = 0;
   for (let i = 0; i < n; i++) {

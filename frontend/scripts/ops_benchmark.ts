@@ -4,7 +4,7 @@
 // own way (ROUGH in src/ops/truth.ts) -> reports/ops_rough.json. Rows are added to the file, so several runs can go side by side
 // (each with its own file: set OUT). GitHub does all of it after every change of the agents, see .github/workflows/numbers.yml.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { complete, PACKS } from "../src/ops/pack";
+import { complete, EXAMPLES, PACKS } from "../src/ops/pack";
 import { agents, limits, rounds, type Policy } from "../src/ops/policies";
 import { anything } from "../src/ops/scenarios";
 import { Session } from "../src/ops/session";
@@ -12,7 +12,7 @@ import { ROUGH } from "../src/ops/truth";
 
 const n = Number(process.argv[2] ?? 40), first = Number(process.argv[3] ?? 1), only = process.argv[4] === "all" ? undefined : process.argv[4], kind = process.argv[5] ?? "usual", rough = ROUGH[kind]?.how, out: Record<string, unknown> = {};
 const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length), t0 = Date.now();
-for (const pack of PACKS.filter((p) => !only || p.id === only)) {
+for (const pack of EXAMPLES.filter((p) => (only ? p.id === only : PACKS.includes(p)))) {
   const plant = complete(pack), rows: Record<string, { cost: number; failures: number; stop: number; wasted: number; late: number; checks: number }[]> = { rounds: [], limits: [], agents: [] };
   let faults = 0;
   for (let i = 0; i < n; i++) {

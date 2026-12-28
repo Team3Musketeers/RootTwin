@@ -76,7 +76,7 @@ jobs:
           for i in $(seq 60); do curl -fs localhost:8000/health && break; sleep 1; done
           curl -fs localhost:8000/ | grep -q '<div id="root">'
           curl -fs localhost:8000/docs > /dev/null
-          docker exec app python -m roottwin.plant check config/plants/bottling-plant.json config/plants/water-station.json config/plants/roottwin-line.json
+          docker exec app python -m roottwin.plant check config/plants/bottling-plant.json config/plants/water-station.json config/plants/roottwin-line.json config/plants/moulding-plant.json
           docker logs app 2>&1 | tail -20
       - name: Start the live plant with a simulated controller, and let the agents learn
         run: |

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { bearingTones, LIBRARY } from "./library";
-import { complete, PACKS, validate, type PlantPack } from "./pack";
+import { complete, EXAMPLES, PACKS, validate, type PlantPack } from "./pack";
 import { World } from "./world";
 
-const plants = PACKS.map(complete), H = 60;
+const plants = EXAMPLES.map(complete), H = 60;
 const edit = (f: (p: PlantPack) => void) => { const p = structuredClone(PACKS[0]); f(p); return validate(p); };
 
 describe("plant packs", () => {
-  it("the three example companies are valid", () => { for (const p of PACKS) expect(validate(p)).toEqual([]); });
+  it("the example companies are valid", () => { for (const p of EXAMPLES) expect(validate(p)).toEqual([]); });
   it("tells where a mistake is, in words", () => {
     expect(edit((p) => { p.stations[1].drive[0].type = "engine" as never; })[0]).toMatchObject({ at: "stations[1].drive[0].type" });
     expect(edit((p) => { p.signals[0].on = "CNC.wing"; })[0].text).toContain("CNC.wing");

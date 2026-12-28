@@ -1,4 +1,4 @@
-// A test bench for parts that none of the example plants has: each one beside a motor, timed by the controller, with the motor
+// A test bench for parts that none of the three plants behind the numbers has: each one beside a motor, timed by the controller, with the motor
 // current and the one sensor that shows its failures best. Here one finds out who notices them first (scripts/ops_leadtimes.ts).
 import { shows } from "./adapters";
 import { LIBRARY, type Measure, type PartType } from "./library";

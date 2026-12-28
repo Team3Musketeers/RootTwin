@@ -113,7 +113,7 @@ const at = (text: string, w: string) => (w.endsWith("$") || (w.length < 5 && !w.
  *  pompe". So the first run of part words decides, in it the last word (German, English) or the first one (French). */
 export function partOf(text: string): PartType | null {
   const t = split(text), all = PARTS.flatMap(([is, words]) => words.map((word) => ({ is, word, at: at(t, word) }))).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.word.length - a.word.length);
-  if (!all.length || /\b(roulement|palier|joint|garniture|courroie|moteur|pompe|verin|vanne|filtre|reducteur|accouplement|arbre|electrovanne|distributeur|ventilateur|soufflante|frein|chaine|prehenseur|pince de|thermoplongeur|resistance|flexible hydraul|flexible pneumat|tuyau|guidage|rail de|patin|echangeur|refroidisseur|aerorefrigerant)/.test(t)) return all[0]?.is ?? null;
+  if (!all.length || /\b(roulement|palier|joint|garniture|courroie|moteur|pompe|verin|vanne|filtre|reducteur|accouplement|arbre|electrovanne|distributeur|ventilateur|soufflante|frein|chaine|prehenseur|pince de|thermoplongeur|resistance chauff|flexible hydraul|flexible pneumat|tuyau|guidage|rail de guidage|patin a billes|echangeur|refroidisseur|aerorefrigerant)/.test(t)) return all[0]?.is ?? null;
   let last = all[0];
   for (const x of all) if (x.at <= last.at + last.word.length + 1 && x.at >= last.at) last = x.at > last.at ? x : last;           // the next word, or the next part of the same German word
   return last.is;

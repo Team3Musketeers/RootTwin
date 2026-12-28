@@ -32,7 +32,7 @@ export const SPOT: Record<string, Spot> = {
   "GRP-PAD": { at: [0.2, 0.1, 0], span: 0.42, look: "apart", dir: [0.7, 0.42, 1], close: { at: [0.13, 0.18, 0], span: 0.2, dir: [1, 0.32, 0.85] } }, "GRP-DUST": { at: [0.22, 0.0, 0], span: 0.42, look: "whole", dir: [0.25, 0.42, 1], close: { at: [0.22, 0.01, 0], span: 0.34, dir: [0.2, 0.5, 1] } },
   "HTR-OPEN": { at: [0.35, -0.03, 0], span: 0.5, look: "whole", dir: [0.25, 0.55, 1], close: { at: [0.36, -0.02, 0.03], span: 0.27, dir: [0.15, 0.6, 1] } }, "HTR-LOOSE": { at: [0.1, -0.04, 0], span: 0.42, look: "xray", dir: [-1, 0.4, 0.8], close: { at: [0.075, -0.03, 0.02], span: 0.24, dir: [-1, 0.35, 0.6] } },
   "GDE-DRY": { at: [0.33, -0.09, 0], span: 0.56, look: "whole", dir: [0.25, 0.5, 1], close: { at: [0.36, -0.09, 0.02], span: 0.34, dir: [0.3, 0.55, 1] } }, "CLR-FOUL": { at: [0.25, -0.05, 0], span: 0.5, look: "whole", dir: [0.22, 0.25, 1] },
-  "BRK-WEAR": { at: [0.12, 0.16, 0], span: 0.5, look: "apart", dir: [0.7, 0.4, 1], close: { at: [0.13, 0.19, 0.01], span: 0.4, dir: [0.75, 0.42, 1] } }, "BRK-DRAG": { at: [0.14, 0.01, 0], span: 0.5, look: "whole", dir: [1, 0.4, 0.95] },
+  "BRK-WEAR": { at: [0.12, 0.16, 0], span: 0.5, look: "apart", dir: [0.7, 0.4, 1], close: { at: [0.13, 0.215, 0.01], span: 0.46, dir: [0.75, 0.42, 1] } }, "BRK-DRAG": { at: [0.14, 0.01, 0], span: 0.5, look: "whole", dir: [1, 0.4, 0.95] },
 };
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1);
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -184,7 +184,7 @@ export function damageFor(mode: string, rig: PartRig): Damage {
       const [z1, z2] = chainTeeth(rig.spec), R = pitchRadius(z1), e = new THREE.Euler(); rig.bend.set("big", e);
       const marks = keep(new Pits(rig.get("small"), Array.from({ length: Math.min(SPOTS, z1 * 2) }, (_, i) => { const a = ((Math.floor(i / 2) + 0.5) / z1) * Math.PI * 2 + (i % 2 ? 0.0034 : 0.0046) / R, q = R + (i % 2 ? 0.0036 : 0.0004); return { p: [0.0928, q * Math.sin(a), -q * Math.cos(a)], size: 0.0036 + r.next() * 0.0014, at: 0.05 + r.next() * 0.55 }; }), 620));       // the side of each tooth that pulls
       let last = -1;
-      return done((d) => { marks.set(d); if (Math.abs(d - last) > 0.002) { last = d; rig.longer = 0.05 * d; e.x = (-chainWay(z1, z2, rig.longer).lag * Math.PI * 2) / z2; } });       // 5 %, twice what a chain may have: to be seen from the last row
+      return done((d) => { marks.set(d); if (Math.abs(d - last) > 0.002) { last = d; rig.longer = 0.05 * d; e.x = (-chainWay(z1, z2, rig.longer).lag * Math.PI * 2) / z2; } });       // 5 %, more than any chain may have: to be seen from the last row
     }
     case "CHN-DRY": {
       const oilLeft = rig.get("oil"); keep(back(oilLeft));

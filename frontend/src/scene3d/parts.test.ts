@@ -47,6 +47,17 @@ describe("standard parts", () => {
       const middle = Math.min(...Array.from({ length: n / 2 }, (_, i) => at(i)).filter(([, z]) => Math.abs(z - dist / 2) < 0.03).map(([y]) => y)); if (longer) expect(middle).toBeLessThan(P.pitchRadius(17)); else expect(middle).toBeGreaterThan(P.pitchRadius(17));
     }
   });
+  it("the rollers lie in the seats of both wheels, however far they have turned, new and worn", () => {
+    let seen = 0; const [z1, z2] = [17, 25], TAU = Math.PI * 2;
+    for (const longer of [0, 0.03]) for (const turn of [0, 0.7, 3.1]) {
+      const { way, links, dist, lag } = P.chainWay(z1, z2, longer), n = links * 8, at = (u: number) => { const k = Math.floor(u), f = u - k; return [0, 1].map((c) => way[(k % n) * 2 + c] * (1 - f) + way[((k + 1) % n) * 2 + c] * f); };
+      for (let i = 0; i < links; i++) for (const [cz, teeth, first, angle] of [[0, z1, -Math.PI / 2, turn], [dist, z2, Math.PI / 2, (turn * z1 - lag * TAU) / z2]]) {
+        const [y, z] = at((i + (turn * z1) / TAU) * 8), r = Math.hypot(y, z - cz); if (r > P.pitchRadius(teeth) * (1 + longer) * 1.0005) continue;                      // between the wheels
+        const seat = (Math.atan2(z - cz, y) - first - angle) / (TAU / teeth); seen++; expect(Math.abs(seat - Math.round(seat)) * (TAU / teeth) * r).toBeLessThan(0.001);
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
+  });
   it("the belt has the length of the textbook formula", () => {
     const p = P.beltPath(0.07, 0.12, 0.4), l = p.reduce((a, x, i) => a + Math.hypot(x.y - p[(i + 1) % p.length].y, x.z - p[(i + 1) % p.length].z), 0);
     expect(l).toBeCloseTo(2 * 0.4 + Math.PI * (0.07 + 0.12) + (0.05 ** 2) / 0.4, 2);

@@ -16,7 +16,7 @@ import { AGENTS, ALARM, PERSON, STOP, Strip, type Moment } from "./ui/TimeMachin
 import { D0 } from "./world";
 
 const TYPES = Object.keys(LIBRARY) as PartType[];
-type Lead = { runs: number; saw: number; named: number; limit: number; could: number; person: number };
+type Lead = { runs: number; saw: number; named: number; limit: number; could: number; person: number; bench?: boolean };
 const LEAD = lead.modes as Record<string, Lead | undefined>;
 export const SAMPLE_SPEC: Record<PartType, DriveSpec> = Object.fromEntries(TYPES.map((type) => [type, { id: type, type, ...(type === "bearing" ? { bearing: "6310" } : type === "gearbox" ? { teeth: [14, 36] } : type === "motor" ? { kW: 30 } : type === "cylinder" ? { bore: 100 } : type === "pump" ? { vanes: 7 } : type === "belt" ? { ratio: 1.55 } : type === "fan" ? { vanes: 11 } : type === "chain" ? { teeth: [17, 25] } : type === "hose" ? { bore: 25 } : type === "gripper" ? { bore: 50 } : type === "heater" ? { kW: 18 } : {}) }])) as Record<PartType, DriveSpec>;
 /** Damage at a share of the way from the first mark (0) to the stop (1): it grows by the same factor in the same time. */
@@ -62,7 +62,7 @@ export default function Lab() {
           <div role="radiogroup" aria-label="How it fails" className="mt-3 flex gap-1.5">{c.modes.map((x, i) => <button key={x.code} role="radio" aria-checked={x === m} onClick={() => { setK(i); setAt(0); setLook("whole"); }} className={`cond flex-1 rounded-[4px] border px-2.5 py-1.5 text-left text-body font-medium ${x === m ? "border-sel bg-sel/20 text-hmi-text" : "border-hmi-line text-hmi-muted hover:text-hmi-text"}`}>{x.name}</button>)}</div>
           <p className="mt-2 text-body text-hmi-muted">{m.cause}</p></section>
         <Section title="Time left when they notice" right={who ? `${who.runs} simulated faults` : "not simulated yet"}>
-          {who ? <Bars format={pct} rows={[{ name: "Agents", value: 1 - who.saw, strong: true }, { name: "Usual alarm limit", value: 1 - who.limit, note: who.limit >= 1 ? "often not before the stop" : undefined }, { name: "Person on rounds", value: 1 - who.person }]} /> : <p className="text-body text-hmi-muted">None of the three example plants has this part, so nobody has simulated yet who sees it first.</p>}
+          {who ? <><Bars format={pct} rows={[{ name: "Agents", value: 1 - who.saw, strong: true }, { name: "Usual alarm limit", value: 1 - who.limit, note: who.limit >= 1 ? "often not before the stop" : undefined }, { name: "Person on rounds", value: 1 - who.person }]} />{who.bench && <p className="mt-1.5 text-meta text-hmi-dim">None of the example plants has this part. Simulated on a test bench: beside a motor, with one sensor of its own.</p>}</> : <p className="text-body text-hmi-muted">Nobody has simulated yet who sees it first.</p>}
         </Section>
         <Section title="What the sensors show" right={`at ${pct(d)} worn`}><Signature gain={m.gain} d={d} /></Section>
         <Size type={type} spec={{ ...SAMPLE_SPEC[type], ...size }} set={(x) => setSize({ ...size, ...x })} rpm={rpm} setRpm={setRpm} />
@@ -106,7 +106,7 @@ function Size({ type, spec, set, rpm, setRpm }: { type: PartType; spec: DriveSpe
   const fields = type === "bearing" ? [<label key="b" className="grid grid-cols-[112px_1fr] items-center gap-2 text-body text-hmi-muted">Designation<select className="rounded-[4px] border border-hmi-line bg-hmi-bg px-2 py-1 text-hmi-text" value={spec.bearing} onChange={(e) => set({ bearing: e.target.value })}>{Object.entries(BEARINGS).map(([n, b]) => <option key={n} value={n}>{n}: {b.d} × {b.D} × {b.B} mm, {b.balls} balls</option>)}</select></label>]
     : type === "gearbox" ? [slider("Pinion teeth", spec.teeth![0], 11, 30, 1, (v) => set({ teeth: [v, spec.teeth![1]] })), slider("Wheel teeth", spec.teeth![1], 24, 80, 1, (v) => set({ teeth: [spec.teeth![0], v] }))]
     : type === "pump" ? [slider("Vanes", spec.vanes!, 4, 9, 1, (v) => set({ vanes: v }))] : type === "fan" ? [slider("Blades", spec.vanes!, 6, 12, 1, (v) => set({ vanes: v }))] : type === "hose" ? [slider("Bore", spec.bore!, 16, 32, 1, (v) => set({ bore: v }), " mm")] : type === "gripper" ? [slider("Bore", spec.bore!, 32, 60, 1, (v) => set({ bore: v }), " mm")]
-    : type === "chain" ? [slider("Drive teeth", spec.teeth![0], 13, 21, 1, (v) => set({ teeth: [v, spec.teeth![1]] })), slider("Driven teeth", spec.teeth![1], 21, 31, 1, (v) => set({ teeth: [spec.teeth![0], v] }))] : type === "cylinder" ? [slider("Bore", spec.bore!, 63, 125, 1, (v) => set({ bore: v }), " mm")] : type === "belt" ? [slider("Ratio", spec.ratio!, 1, 1.85, 0.05, (v) => set({ ratio: v }))] : [];
+    : type === "chain" ? [slider("Drive teeth", spec.teeth![0], 15, 23, 1, (v) => set({ teeth: [v, spec.teeth![1]] })), slider("Driven teeth", spec.teeth![1], 21, 33, 1, (v) => set({ teeth: [spec.teeth![0], v] }))] : type === "cylinder" ? [slider("Bore", spec.bore!, 63, 125, 1, (v) => set({ bore: v }), " mm")] : type === "belt" ? [slider("Ratio", spec.ratio!, 1, 1.85, 0.05, (v) => set({ ratio: v }))] : [];
   if (!fields.length && !list.length) return null;
   return (
     <Section title="The size of yours">

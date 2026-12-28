@@ -9,7 +9,7 @@ customer.
 |---|---|---|
 | **Data for the agents** | Readings of a simulated plant, with noise, neighbours that disturb each other, and sensors that lie | Live readings. The connector (OPC UA, MQTT) already converts them to the names of the plant pack, **but the agents of the control room do not listen to it yet** |
 | **Measured data** | Two checks, see section 3 | Months of readings from the plant itself, with known failures |
-| **Component library** | 12 parts, 16 failure modes. Shapes follow maintenance practice, **numbers are assumptions** | Values from the maker, from the maintenance history, corrected by the learner |
+| **Component library** | 20 parts, 29 failure modes. Shapes follow maintenance practice, **numbers are assumptions** | Values from the maker, from the maintenance history, corrected by the learner |
 | **Time** | Hours stand for weeks: a bearing wears out in about 30 to 46 hours | Real wear takes weeks or months. The method does not depend on the scale, the thresholds would be tuned again |
 | **Prices, people, orders** | Invented, marked `illustrative` in every plant pack | From ERP, MES and maintenance system. No such interface is built |
 | **Work orders** | Exist only in the page | Written back into SAP PM, Maximo or another system |
@@ -62,6 +62,9 @@ Two checks are an indication, not a proof. The diagnosis, the forecast and the p
 - **Few sensors, no night crew:** in the city pumping station the agents help least. Without a signal nearby they are as blind as everybody.
 - **6 % of the simulated faults** were not seen by the agents before the stop (27 of 435, see [lead.json](../frontend/src/ops/lead.json)).
   25 of them were on parts without any signal nearby.
+- **Eight parts stand in none of the example plants** (fan, chain, brake, gripper, heater, hose, guide, cooler). Who notices their failures
+  first was simulated on a test bench: beside a motor, each with the sensor that suits it best. That is kinder to the agents than a real
+  line, so these 260 runs are not in the 435.
 - **The simulator and the agents share one component library** (with ±20 % difference per machine). This flatters the agents. Only data
   from a plant can show by how much.
 - **Two causes with the same pattern** cannot be told apart without a check by hand. The agents then ask instead of guessing.

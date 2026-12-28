@@ -46,6 +46,13 @@ describe.each(TYPES)("%s", (type) => {
     }
   });
 });
+// the numbers of a type plate at their ends, and beyond what is drawn: a plant pack may bring any of them
+const PLATES: DriveSpec[] = [{ id: "a", type: "fan", vanes: 3 }, { id: "a", type: "fan", vanes: 12 }, ...[[15, 21], [23, 33], [8, 200], [25, 17]].map((teeth): DriveSpec => ({ id: "a", type: "chain", teeth })), ...[8, 200].flatMap((bore): DriveSpec[] => [{ id: "a", type: "gripper", bore }, { id: "a", type: "hose", bore }]), { id: "a", type: "heater", kW: 400 }];
+it.each(PLATES.map((s) => [`${s.type} ${s.vanes ?? s.teeth ?? s.bore ?? s.kW}`, s] as const))("the model holds at %s", (_, s) => {
+  const { pieces, len } = modelOf(s), all = new THREE.Box3(); for (const p of pieces) { all.union(boxOf(p.g, p.pos)); expect([...(p.g.attributes.position.array as Float32Array)].every(Number.isFinite), p.id).toBe(true); }
+  expect(pieces.reduce((a, p) => a + p.g.index!.count / 3, 0)).toBeLessThan(30_000); expect(all.min.y).toBeGreaterThan(-AXIS - 0.012); expect(all.min.x).toBeGreaterThan(-0.03); expect(all.max.x).toBeLessThan(len + 0.14);
+  for (const mode of LIBRARY[s.type].modes) { const rig = new PartRig(s); rig.setMode(mode.code); rig.update({ time: 1, dt: 0.03, speed: 1, explode: 0, xray: false, wear: 1 }); rig.dispose(); }
+});
 describe("library", () => {
   it("shares add up, steps and numbers make sense", () => {
     for (const c of Object.values(LIBRARY)) {

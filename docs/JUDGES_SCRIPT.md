@@ -40,7 +40,7 @@ Keep the words "in this simulation": the prices are invented, and the jury respe
 | **What if the AI is wrong?** | "It was: six healthy parts in 120 tests. So a separate Guard checks each plan, a human approves, and the track record is on the screen. Trust is earned." | Manager desk: *What the agents may do alone* |
 | **Is it real AI?** | "Statistics that notice, Bayes that names the cause, simulation that plans, an agent that says no. We chose methods we can test. A language model may explain, it does not decide." | *Everything the agents said* |
 | **Does it work on real data?** | "Two checks. On really damaged bearings our formula is within 0.7 %. On a real milling tool the watcher warned six runs before the end. On a second, faster one it came too late. A plant is the next step." | Lab: *Checked on real damaged bearings*. Connect: *Real recordings* |
-| **Our plant is different.** | "The machine is, its parts are not. Twelve parts, sixteen ways to fail. Your tag list is enough to start." | Connect: *Press shop*, in German |
+| **Our plant is different.** | "The machine is, its parts are not. Twenty parts, twenty-nine ways to fail. Your tag list is enough to start." | Connect: *Press shop*, in German |
 | **We have no sensors.** | "Your controller already measures the cycle time. Ford gained 15 % technical availability with that alone, by its own account." | Connect: *Next sensor worth its price* |
 | **What is missing for a product?** | "Live data into the agents, an interface to your ERP, security, and a pilot. We wrote it down." | [Limits](PROTOTYPE_LIMITS.md) |
 

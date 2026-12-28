@@ -24,7 +24,7 @@ leaves its own normal, name it, ask the technician for one measurement, try ever
 |---|---|
 | `?ops` **Control room** | A shift to play as plant manager, maintenance lead and technician. Seven stories, your own trouble, or a surprise. A score, compared with a good crew without agents |
 | `?ops=show` | The same story by itself, in under a minute |
-| `?ops=lab` **Component lab** | 12 standard parts, 16 ways to fail: open them, look inside, let them wear, give them the size of yours |
+| `?ops=lab` **Component lab** | 20 standard parts, 29 ways to fail: open them, look inside, let them wear, give them the size of yours |
 | `?ops=connect` **Connect a plant** | A tag list (CSV, any of three languages) becomes a running plant with 3D and agents. Or the watcher reads your recordings |
 
 - **Start:** `Start-Control-Room.cmd`, or `npm run dev` in `frontend` and open `http://localhost:5173/?ops`. No server needed.

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { beltPath, BLOWER, chainWay, pitchOf, pitchRadius, vBelt, BELT, type Rings } from "../../scene3d/parts";
 import { BEARINGS } from "../library";
 import { Rng } from "../world";
-import { AXIS } from "./models";
+import { AXIS, chainTeeth } from "./models";
 import type { PartRig, RigPiece } from "./rig";
 import { SPOTS, WornMaterial } from "./worn";
 
@@ -181,7 +181,7 @@ export function damageFor(mode: string, rig: PartRig): Damage {
       return done((d, t, speed) => { lumps.set(d); e.set(0, 0.045 * d * Math.cos(t * 6 * speed), 0.045 * d * Math.sin(t * 6 * speed)); rig.tint("wheel", DUST, d * 0.8); });
     }
     case "CHN-WEAR": {
-      const [z1, z2] = rig.spec.teeth ?? [17, 25], R = pitchRadius(z1), e = new THREE.Euler(); rig.bend.set("big", e);
+      const [z1, z2] = chainTeeth(rig.spec), R = pitchRadius(z1), e = new THREE.Euler(); rig.bend.set("big", e);
       const marks = keep(new Pits(rig.get("small"), Array.from({ length: Math.min(SPOTS, z1 * 2) }, (_, i) => { const a = ((Math.floor(i / 2) + 0.5) / z1) * Math.PI * 2 + (i % 2 ? 0.0034 : 0.0046) / R, q = R + (i % 2 ? 0.0036 : 0.0004); return { p: [0.0928, q * Math.sin(a), -q * Math.cos(a)], size: 0.0036 + r.next() * 0.0014, at: 0.05 + r.next() * 0.55 }; }), 620));       // the side of each tooth that pulls
       let last = -1;
       return done((d) => { marks.set(d); if (Math.abs(d - last) > 0.002) { last = d; rig.longer = 0.05 * d; e.x = (-chainWay(z1, z2, rig.longer).lag * Math.PI * 2) / z2; } });       // 5 %, twice what a chain may have: to be seen from the last row

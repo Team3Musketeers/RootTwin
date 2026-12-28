@@ -105,7 +105,8 @@ const ISA: Record<string, Measure> = { P: "pressure", T: "temperature", F: "flow
 const isa = (tag: string) => /^(?:[A-Z0-9]+[-_.])?([PTFVI])D?[TIEYR][A-Z]?[-_ ]?(\d{2,5})[A-Z]?$/.exec(tag);
 
 /** A press brake bends sheet metal: a machine, no brake. */
-const split = (s: string) => plainWord(s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")).replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").replace(/press ?brake/g, "press").trim();
+const bends = (s: string) => s.replace(/(press)[ _-]?brake/gi, "$1");
+const split = (s: string) => plainWord(bends(s).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")).replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").trim();
 const at = (text: string, w: string) => (w.endsWith("$") || (w.length < 5 && !w.includes(" ")) ? ` ${text} `.indexOf(` ${w.replace("$", "")} `) : ` ${text}`.indexOf(w)), has = (text: string, words: Words) => words.find((w) => at(text, w) >= 0);
 /** The part a phrase is about. English and German put it last (pump seal, Motorlager), French puts it first (palier de pompe). */
 /** In a list of materials the thing comes first, its size and its place after it: "Rillenkugellager 6310", "Pump seal 40 mm", "Joint de
@@ -166,7 +167,7 @@ export function propose(tags: Tag[]): Draft {
     stations.push({ id: safe(numeric ? `A${key}` : key), name: word ? title(word) : numeric ? `Area ${key}` : title(key), machine: kind?.is ?? (pumps * 2 > mine.length ? "pumpset" : "conveyor"), parts: [], guessed: !kind });
   }
   tags.forEach((t, i) => {
-    const s = stations[order.indexOf(keys[i])] ?? stations[0], key = keys[i], name = split(t.tag.replace(key, " ")), text = split(t.text), both = `${name} ${text}`, u = unitOf(t.unit), code = isa(t.tag);
+    const s = stations[order.indexOf(keys[i])] ?? stations[0], key = keys[i], name = split(bends(t.tag).replace(key, " ")), text = split(t.text), both = `${name} ${text}`, u = unitOf(t.unit), code = isa(t.tag);
     const m = find(name, MEASURES) ?? find(text, MEASURES), measure = u?.m ?? m?.is ?? (code ? ISA[code[1]] : null), p = partIn(name, false) ?? partIn(text.replace(split(s.name), " "), french), rate = /\/(min|h|hour|std)$/i.test(t.unit) && !u;
     const other = NOT_WEAR.find(([w], k) => has(!u && !m && !code ? both : name, w) && (k !== 1 || (!u && !m)));
     if (!measure || other || rate) { matches.push({ tag: t, use: false, station: s.id, part: null, measure: null, unit: t.unit, sure: "no", why: other?.[1] ?? (rate ? "A rate. The controller can time each cycle instead" : null) ?? "No measure recognised. Choose one if it follows wear" }); return; }
@@ -223,16 +224,17 @@ export function toPack(d: Draft, f: Facts, source: string): PlantPack {
 }
 
 // ------------------------------------------------------------------ what is worth measuring next
+/** How far a measure moves above its own noise when such a part fails, each failure as often as it comes. */
+export const shows = (type: PartType, m: Measure) => LIBRARY[type].modes.reduce((a, x) => a + x.share * Math.min(20, Math.abs(x.gain[m] ?? 0) / MEASURE[m].noise), 0);
 /** The one extra sensor that would help the agents most: how often such a part fails, times what a breakdown costs there,
  *  times how well this measure shows it, for parts that nobody can see well today. */
 export function nextSensor(plant: Plant): { comp: number; measure: Measure } | null {
   let best: { comp: number; measure: Measure; worth: number } | null = null;
   for (const c of plant.comps) {
     if (c.coverage === "direct") continue;
-    const modes = LIBRARY[c.type].modes;
     for (const m of ["vibration", "temperature", "current", "pressure", "flow"] as Measure[]) {
-      const shows = modes.reduce((a, x) => a + x.share * Math.min(20, Math.abs(x.gain[m] ?? 0) / MEASURE[m].noise), 0), worth = LIBRARY[c.type].rate * modes.reduce((a, x) => a + x.share * x.minutes, 0) * shows * (c.coverage === "rounds" ? 1 : 0.5);
-      if (shows > 4 && (!best || worth > best.worth)) best = { comp: c.index, measure: m, worth };
+      const clear = shows(c.type, m), worth = LIBRARY[c.type].rate * LIBRARY[c.type].modes.reduce((a, x) => a + x.share * x.minutes, 0) * clear * (c.coverage === "rounds" ? 1 : 0.5);
+      if (clear > 4 && (!best || worth > best.worth)) best = { comp: c.index, measure: m, worth };
     }
   }
   return best;

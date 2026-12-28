@@ -1,5 +1,5 @@
 {
- "note": "Simulation (scripts/ops_leadtimes.ts). Share of the way from the first damage to the stop at which each one notices, median. 1 = not before the stop.",
+ "note": "Simulation (scripts/ops_leadtimes.ts). Share of the way from the first damage to the stop at which each one notices, median. 1 = not before the stop. bench: a part that none of the three plants has, on a test bench.",
  "first": 101,
  "seeds": 5,
  "all": {
@@ -143,6 +143,123 @@
    "limit": 0.94,
    "could": 0.86,
    "person": 0.92
+  },
+  "FAN-DUST": {
+   "runs": 20,
+   "saw": 0.01,
+   "named": 0.04,
+   "limit": 0.73,
+   "could": 0.81,
+   "person": 0.95,
+   "bench": true
+  },
+  "FAN-BLADE": {
+   "runs": 20,
+   "saw": 0.01,
+   "named": 0.33,
+   "limit": 0.62,
+   "could": 0.89,
+   "person": 1,
+   "bench": true
+  },
+  "CHN-WEAR": {
+   "runs": 20,
+   "saw": 0.04,
+   "named": 0.04,
+   "limit": 0.9,
+   "could": 0.84,
+   "person": 0.93,
+   "bench": true
+  },
+  "CHN-DRY": {
+   "runs": 20,
+   "saw": 0.26,
+   "named": 0.29,
+   "limit": 1,
+   "could": 0.81,
+   "person": 0.93,
+   "bench": true
+  },
+  "BRK-WEAR": {
+   "runs": 20,
+   "saw": 0.03,
+   "named": 0.03,
+   "limit": 0.84,
+   "could": 0.84,
+   "person": 0.94,
+   "bench": true
+  },
+  "BRK-DRAG": {
+   "runs": 20,
+   "saw": 0.01,
+   "named": 0.07,
+   "limit": 0.71,
+   "could": 0.8,
+   "person": 0.93,
+   "bench": true
+  },
+  "GRP-PAD": {
+   "runs": 20,
+   "saw": 0.07,
+   "named": 0.09,
+   "limit": 0.83,
+   "could": 0.84,
+   "person": 0.95,
+   "bench": true
+  },
+  "GRP-DUST": {
+   "runs": 20,
+   "saw": 0.13,
+   "named": 0.21,
+   "limit": 0.88,
+   "could": 0.87,
+   "person": 1,
+   "bench": true
+  },
+  "HTR-OPEN": {
+   "runs": 20,
+   "saw": 0.18,
+   "named": 0.18,
+   "limit": 0.99,
+   "could": 0.89,
+   "person": 1,
+   "bench": true
+  },
+  "HTR-LOOSE": {
+   "runs": 20,
+   "saw": 0.02,
+   "named": 0.04,
+   "limit": 0.79,
+   "could": 0.83,
+   "person": 0.96,
+   "bench": true
+  },
+  "HSE-CHAFE": {
+   "runs": 20,
+   "saw": 0.09,
+   "named": 0.09,
+   "limit": 0.95,
+   "could": 0.77,
+   "person": 0.9,
+   "bench": true
+  },
+  "GDE-DRY": {
+   "runs": 20,
+   "saw": 0.04,
+   "named": 0.06,
+   "limit": 0.9,
+   "could": 0.87,
+   "person": 0.96,
+   "bench": true
+  },
+  "CLR-FOUL": {
+   "runs": 20,
+   "saw": 0.02,
+   "named": 0.02,
+   "limit": 0.91,
+   "could": 0.8,
+   "person": 0.95,
+   "bench": true
   }
  }
 }

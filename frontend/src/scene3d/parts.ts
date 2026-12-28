@@ -209,11 +209,11 @@ export function sprocket(z: number, bore: number, gap = 0) {
   const flank: P2[] = [[R + 0.0005, 0.00435 - e], [R + 0.0032, 0.0033 - e], [R + 0.0058 - e, 0.0017 - e]], on = (q: number, a: number) => pts.push([q * Math.cos(a), q * Math.sin(a)]);       // radius, half the width of the tooth there
   for (let k = 0; k < z; k++) {
     const g = gap + k * 2 * half, c = Math.cos(g), s = Math.sin(g);
-    for (let i = 0; i <= 8; i++) { const b = (15.5 * i - 62) * D, u = R - rs * Math.cos(b), v = rs * Math.sin(b); pts.push([u * c - v * s, u * s + v * c]); }
+    for (let i = 0; i <= 6; i++) { const b = (62 / 3) * (i - 3) * D, u = R - rs * Math.cos(b), v = rs * Math.sin(b); pts.push([u * c - v * s, u * s + v * c]); }
     for (const [q, t] of flank) on(q, g + half - t / q);
     for (const [q, t] of [...flank].reverse()) on(q, g + half + t / q);
   }
-  const mid = (hub + foot) / 2, r = (foot - hub) * 0.34, light = r > 0.009 ? Array.from({ length: 5 }, (_, i) => circle(r, 22, mid * Math.cos((i / 5) * TAU + 0.3), mid * Math.sin((i / 5) * TAU + 0.3))) : [];       // big wheels are made lighter
+  const mid = (hub + foot) / 2, r = (foot - hub) * 0.34, light = r > 0.009 ? Array.from({ length: 5 }, (_, i) => circle(r, 16, mid * Math.cos((i / 5) * TAU + 0.3), mid * Math.sin((i / 5) * TAU + 0.3))) : [];       // big wheels are made lighter
   return join(push(pts, -w, w, e, [circle(bore, 40), ...light]), ring(-0.023, 0.023, bore, hub, 0.002, { seg: 44 }));
 }
 /** How many links it takes for wheels about `near` metres apart, and how far apart they then stand exactly. */
@@ -249,8 +249,8 @@ export function chainWay(z1: number, z2: number, longer = 0) {
 /** A roller chain on two wheels. `lay` puts every link where it is when the small wheel has turned by `turn` (radians). */
 export function rollerChain(z1: number, z2: number) {
   const p = STEP, h = CHAIN.plate / 2 - 0.0005, half = CHAIN.wide / 2, tube = (r: number, w: number, seg: number, open: boolean) => new THREE.CylinderGeometry(r, r, w, seg, 1, open).rotateZ(-Math.PI / 2);
-  const plate = (x: number, t: number) => push([...arc(p / 2, 0, h, -58 * D, 58 * D, 6), [0, h * 0.72], ...arc(-p / 2, 0, h, 122 * D, 238 * D, 6), [0, -h * 0.72]], x, x + t, 0.0005), plates = (x: number, t: number) => [plate(x, t), plate(-x - t, t)];
-  const roll = [-1, 1].map((s) => tube(CHAIN.roller / 2, CHAIN.wide, 14, true).translate(0, 0, (s * p) / 2)), pins = [-1, 1].map((s) => tube(CHAIN.pin / 2, 0.0355, 10, false).translate(0, 0, (s * p) / 2));
+  const plate = (x: number, t: number) => push([...arc(p / 2, 0, h, -58 * D, 58 * D, 5), [0, h * 0.72], ...arc(-p / 2, 0, h, 122 * D, 238 * D, 5), [0, -h * 0.72]], x, x + t, 0.0005), plates = (x: number, t: number) => [plate(x, t), plate(-x - t, t)];
+  const roll = [-1, 1].map((s) => tube(CHAIN.roller / 2, CHAIN.wide, 14, true).translate(0, 0, (s * p) / 2)), pins = [-1, 1].map((s) => tube(CHAIN.pin / 2, 0.0355, 8, false).translate(0, 0, (s * p) / 2));
   const kinds = [join(...plates(half, 0.0038), ...roll), join(...plates(half + 0.0041, 0.0031), ...pins)].map((g) => { g.translate(0, 0, p / 2); return { p: g.attributes.position.array as Float32Array, n: g.attributes.normal.array as Float32Array, i: g.index!.array, count: g.attributes.position.count }; });       // inner link with its rollers, outer link with its pins
   const { links } = chainDrive(z1, z2), pair = kinds[0].count + kinds[1].count, pos = new Float32Array((links / 2) * pair * 3), nor = new Float32Array(pos.length), idx: number[] = [];
   for (let l = 0, v = 0; l < links; l++) { const k = kinds[l % 2]; for (let i = 0; i < k.i.length; i++) idx.push(v + k.i[i]); v += k.count; }

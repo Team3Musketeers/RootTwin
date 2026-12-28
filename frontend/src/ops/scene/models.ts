@@ -243,13 +243,15 @@ function brake(): Model {
   ] };
 }
 
+/** Teeth of a chain drive as they are drawn: a wheel with fewer than 15 has no room for the shaft, one with more than 33 none on the table. */
+export const chainTeeth = (s: DriveSpec) => (s.teeth ?? [17, 25]).slice(0, 2).map((z, i) => Math.max(15, Math.min(i ? 33 : 23, z)));
 /** Chain drive after ISO 606, chain 16B. The small wheel pulls the lower strand, the upper one hangs loose and gets the oil. */
 function chain(spec: DriveSpec): Model {
-  const [z1, z2] = spec.teeth ?? [17, 25], c = P.rollerChain(z1, z2), { dist } = P.chainDrive(z1, z2), R1 = P.pitchRadius(z1), R2 = P.pitchRadius(z2), len = 0.17, x = len / 2, deg = Math.PI / 180;
+  const [z1, z2] = chainTeeth(spec), [real1, real2] = spec.teeth ?? [z1, z2], c = P.rollerChain(z1, z2), { dist } = P.chainDrive(z1, z2), R1 = P.pitchRadius(z1), R2 = P.pitchRadius(z2), len = 0.17, x = len / 2, deg = Math.PI / 180;
   const hull = (o: number): P.P2[] => P.beltPath(R1 + o, R2 + o, dist, 0, 20).map((p) => [-p.z, p.y]), zo = dist * 0.36, yo = R1 + (R2 - R1) * 0.36 + 0.052, leg = (z: number, y: number) => at(P.push([[-0.016, 0], [0.016, 0], [0.016, AXIS + y], [-0.016, AXIS + y]], -0.002, 0.002, 0.0006), x - 0.034, -AXIS, z);
   return { len, out: [0, dist], ratio: z1 / z2, focus: [x, 0.01, dist / 2], span: 0.7, dir: [1, 0.36, 0.42], pieces: [
-    { id: "small", name: `Drive sprocket, ${z1} teeth`, mat: "castIron", g: P.join(at(P.sprocket(z1, S), x), shaft(0, x + 0.045)), away: [0.05, 0, 0], spin: 1 },
-    { id: "big", name: `Driven sprocket, ${z2} teeth`, mat: "castIron", g: P.join(P.sprocket(z2, S, Math.PI), shaft(-0.075, len - x)), pos: [x, 0, dist], away: [0.05, 0, 0], spin: z1 / z2 },
+    { id: "small", name: `Drive sprocket, ${real1} teeth`, mat: "castIron", g: P.join(at(P.sprocket(z1, S), x), shaft(0, x + 0.045)), away: [0.05, 0, 0], spin: 1 },
+    { id: "big", name: `Driven sprocket, ${real2} teeth`, mat: "castIron", g: P.join(P.sprocket(z2, S, Math.PI), shaft(-0.075, len - x)), pos: [x, 0, dist], away: [0.05, 0, 0], spin: z1 / z2 },
     { id: "chain", name: "Roller chain 16B", mat: "brushedAlu", g: c.g, pos: [x, 0, 0], away: [0.2, 0, 0], run: c.lay },
     { id: "stand", name: "Tension slide", mat: "paintBlue", g: P.join(at(pedestal(x - 0.068, 0.03, 0.07, 0.045), 0, 0, dist), at(ring(-0.016, 0.016, S, 0.05, 0.002, { seg: 32 }), x - 0.068, 0, dist), at(box(0.09, 0.02, 0.22), x - 0.05, -AXIS + 0.01, dist)), away: [-0.22, 0, 0] },
     { id: "guard", name: "Chain guard", mat: "safetyYellow", g: P.join(P.push(hull(0.0385), x - 0.036, x + 0.014, 0, [hull(0.036).reverse()]), ...[-0.036, 0.0125].map((d) => P.push(hull(0.0405), x + d, x + d + 0.0015, 0, [hull(0.0355).reverse()])), leg(-0.02, -R1 - 0.036), leg(dist + 0.03, -R2 - 0.034), ...[-0.02, dist + 0.03].map((z) => at(box(0.05, 0.008, 0.05, 0.002), x - 0.03, -AXIS + 0.004, z))), away: [-0.1, 0, 0], housing: true },
@@ -268,7 +270,7 @@ function gripper(spec: DriveSpec): Model {
   const piston = (s: number) => P.join(P.turn([[-0.02, 0], [-0.02, rb - 0.003], [-0.018, rb - 0.0008], [-0.006, rb - 0.0008], [-0.0055, rb - 0.005], [0.0055, rb - 0.005], [0.006, rb - 0.0008], [0.018, rb - 0.0008], [0.02, rb - 0.003], [0.02, 0]], { seg: 40 }), at(new THREE.CylinderGeometry(0.0085, 0.0085, half + 0.014, 18), -s * 0.004, half / 2 + 0.007, 0));
   const fit = (s: number) => at(P.join(P.push(P.circle(0.0095, 6), 0, 0.009, 0.001), ring(0.009, 0.02, 0.005, 0.0078, 0.001, { seg: 20 })), c + s * 0.148, y0, half, 0, -H), air = (s: number) => P.pipe(P.bent([[c + s * 0.148, y0, half + 0.012], [c + s * 0.148, y0, half + 0.052], [c + s * 0.148, -AXIS + 0.004, half + 0.052]], 0.03), 0, 0.0052, { around: 12, up: [1, 0, 0] });
   const pieces: ModelPiece[] = [
-    { id: "body", name: `Cylinder body, ${Math.round(rb * 2000)} mm bore`, mat: "brushedAlu", g: P.push([[half, -half + k], [half, half - k], [half - k, half], [-half + k, half], [-half, half - k], [-half, rb * 0.66], ...P.arc(0, 0, rb, a, -a, 32), [-half, -rb * 0.66], [-half, -half + k], [-half + k, -half], [half - k, -half]], c - 0.136, c + 0.136, 0.0015), pos: [0, y0, 0], away: [0, 0, 0], housing: true },
+    { id: "body", name: `Cylinder body, ${spec.bore ?? 50} mm bore`, mat: "brushedAlu", g: P.push([[half, -half + k], [half, half - k], [half - k, half], [-half + k, half], [-half, half - k], [-half, rb * 0.66], ...P.arc(0, 0, rb, a, -a, 32), [-half, -rb * 0.66], [-half, -half + k], [-half + k, -half], [half - k, -half]], c - 0.136, c + 0.136, 0.0015), pos: [0, y0, 0], away: [0, 0, 0], housing: true },
     { id: "coverA", name: "Left cover", mat: "graphite", g: cover(-1), pos: [0, y0, 0], away: [-0.09, 0, 0] }, { id: "coverB", name: "Right cover", mat: "graphite", g: cover(1), pos: [0, y0, 0], away: [0.09, 0, 0] },
     { id: "pistonA", name: "Left piston", mat: "sheetGrey", g: piston(-1), pos: [c - reach, y0, 0], away: [0, 0, 0.15], slide: stroke }, { id: "pistonB", name: "Right piston", mat: "sheetGrey", g: piston(1), pos: [c + reach, y0, 0], away: [0, 0, 0.15], slide: -stroke },
     { id: "sealA", name: "Piston seal, left", mat: "robotOrange", g: ring(-0.0053, 0.0053, rb - 0.0052, rb - 0.0003, 0.001, { seg: 40 }), pos: [c - reach, y0, 0], away: [0.04, 0, 0.15], slide: stroke }, { id: "sealB", name: "Piston seal, right", mat: "robotOrange", g: ring(-0.0053, 0.0053, rb - 0.0052, rb - 0.0003, 0.001, { seg: 40 }), pos: [c + reach, y0, 0], away: [-0.04, 0, 0.15], slide: -stroke },
@@ -325,7 +327,7 @@ function hose(spec: DriveSpec): Model {
   return { len, out: [0, 0], ratio: 1, focus: [cx + 0.02, -0.055, 0], span: 0.7, pieces: [
     { id: "cover", name: "Rubber cover", mat: "rubber", g: layer(rw + 0.0022, ro, 42, 28), away: [0, 0.21, 0] },
     { id: "wire", name: "Wire in two layers", mat: "chrome", g: P.join(layer(rt, rw - 0.0008, 24, 20), ...wires), away: [0, 0.135, 0] },
-    { id: "tube", name: `Inner tube, ${Math.round(ri * 2000)} mm bore`, mat: "sheetGrey", g: layer(ri, rt, 11, 20), away: [0, 0.065, 0] },
+    { id: "tube", name: `Inner tube, ${spec.bore ?? 25} mm bore`, mat: "sheetGrey", g: layer(ri, rt, 11, 20), away: [0, 0.065, 0] },
     { id: "oil", name: "Oil", mat: "robotYellow", g: P.pipe(part(104, 76), 0, ri * 0.97, { around: 20 }), away: [0, 0.065, 0], liquid: true },
     { id: "ends", name: "Crimped ends", mat: "brushedAlu", g: P.join(...[left[0], right[0]].map((x) => up(x, ring(-0.121, -0.114, 0, ro + 0.0045, 0.0015, { seg: 40 }), P.push(crimp, -0.114, -0.066, 0.0012), ring(-0.066, -0.0595, ro - 0.001, ro + 0.0045, 0.0018, { seg: 40 })))), away: [0, 0.03, 0] },
     { id: "nuts", name: "Union nuts", mat: "steel", g: P.join(...[left[0], right[0]].map((x) => up(x, hex(ro + 0.0065, -0.149, -0.1235), ring(-0.1235, -0.121, 0, ro + 0.001, 0.001, { seg: 32 }), ring(-0.156, -0.149, 0, ro * 0.8, 0.001, { seg: 32 }), hex(ro + 0.002, -0.166, -0.156)))), away: [0, 0, 0] },

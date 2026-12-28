@@ -81,6 +81,10 @@ describe("people", () => {
 });
 
 describe("a plant that does not behave", () => {
+  it("before the first word there is no clock: the desks open, and nobody is on duty", () => {
+    const live = new LiveSession(line), play = new LivePlay({ live, rev: 1, state: "open" } as unknown as Source); expect(live.world.t).toBeNaN();
+    expect(play.advance()).toBe(true); expect(play.hands()).toEqual([]); expect(play.alerts).toEqual([]);
+  });
   it("a machine that stops talking: people are told, and an approved repair stays approved", async () => {
     const { truth, live, c } = await approved(), j = live.jobOf(c)!, start = truth.t; live.out.length = 0;
     while (truth.t < start + 180) hear(truth, live, (s, m) => (s === "PRS" ? null : m));

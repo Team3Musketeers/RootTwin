@@ -77,7 +77,7 @@ function Decision({ g, c, points }: { g: Shift; c: Case; points: Wait[] | null }
       </Section>
       {c.ask && (
         <Section title="The agents have one question">
-          <p className="text-body text-hmi-text">{c.ask.text}, while the machine runs.</p>
+          <p className="text-body text-hmi-text">{c.ask.text.endsWith("?") ? c.ask.text : `${c.ask.text}, while the machine runs.`}</p>
           <p className="mt-1 text-meta text-hmi-muted">It decides between {low(c.ask.between[0])} and {low(c.ask.between[1])}.{c.ask.worth > 100 ? ` The answer is worth about ${cash(g, c.ask.worth)}, it takes ${c.ask.minutes} minutes.` : ` It takes ${c.ask.minutes} minutes.`}</p>
           <button className={`${primary} mt-2`} disabled={!hand || g.session.tasks.some((k) => k.caseId === c.id)} onClick={() => hand && g.act({ do: "check", who: hand.id, comp: c.ask!.comp, tool: c.ask!.tool, case: c.id })}>{g.session.tasks.some((k) => k.caseId === c.id) ? "On the way" : hand ? `Send ${hand.name}` : nobody(g)}</button>
         </Section>)}

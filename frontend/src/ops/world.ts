@@ -60,7 +60,8 @@ export class Calendar {
   /** How a day is called: counted in a game, by its name on a live plant (live/live.ts). */
   day = (d: number) => (d ? `Day ${d + 1}` : "");
   label(t: number) { const m = this.minute(t), d = this.day(Math.floor((t + this.plant.start) / DAY)); return `${d ? `${d} ` : ""}${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
-  onDuty(p: Person, t: number) { return p.duty ? p.duty.some(([a, b]) => t >= a * 60 && t < b * 60) : p.shift === this.shiftName(t); }
+  /** Nobody, as long as a live plant has not said what time it is. */
+  onDuty(p: Person, t: number) { return Number.isNaN(t) ? false : p.duty ? p.duty.some(([a, b]) => t >= a * 60 && t < b * 60) : p.shift === this.shiftName(t); }
 }
 
 export class World {

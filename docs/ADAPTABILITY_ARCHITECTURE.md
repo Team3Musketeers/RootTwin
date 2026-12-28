@@ -3,8 +3,8 @@
 ## 1. The idea
 
 **Machines differ. Their components repeat.** A bottle filler, a car press and a city pump have nothing in common, except
-that all of them are built from motors, couplings, gearboxes, bearings, seals, pumps, cylinders, valves, filters, belts,
-shafts and screws. These parts wear out in the same ways everywhere.
+that all of them are built from motors, couplings, gearboxes, bearings, seals, pumps, cylinders, valves, filters, belts, chains,
+hoses, fans, brakes and so on. These parts wear out in the same ways everywhere.
 
 So the knowledge sits in a **component library** that every company shares, and everything that belongs to one company sits in
 one file, the **plant pack**.
@@ -120,7 +120,7 @@ sources:
 6. **What the list does not say** is filled with what is usual for such a machine and drawn with a dashed border.
 7. **Every guess shows its reason and can be changed** by a person. A correction always wins.
 
-## 4. Three companies and three exports in this repository
+## 4. Four companies and three exports in this repository
 
 All values are invented and marked so.
 
@@ -129,11 +129,13 @@ All values are invented and marked so.
 | RootTwin demo line (car parts) | 5 | 22 | 23 | 12 | 9 | 1 |
 | Spring water bottling, French tag names | 5 | 19 | 14 | 8 | 10 | 1 |
 | City pumping station, nobody at night | 4 | 16 | 12 | 9 | 6 | 1 |
+| Medicine caps, injection moulded, Spanish tag names, nobody at night | 5 | 22 | 15 | 10 | 12 | 0 |
 | *Bakery* (CSV, English, °F and psi) | 5 | 15 | 16, of which 13 used | 8 | 5 | 2 |
 | *Press shop* (CSV, German) | 4 | 13 | 17, of which 14 used | 11 | 2 | 0 |
 | *Dairy* (CSV, French, ISA letters) | 5 | 16 | 16, of which 14 used | 13 | 3 | 0 |
 
-The same agents, untouched, run on all six. Nothing was tuned per plant.
+The same agents, untouched, run on all seven. Nothing was tuned per plant. The medicine caps came last, when the agents were finished, with eight kinds of
+parts that none of the others has: how they do there is the fairest test we have, see the [limits](PROTOTYPE_LIMITS.md), section 4.1.
 
 ## 5. When a sensor is missing
 

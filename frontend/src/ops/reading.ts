@@ -18,8 +18,9 @@ export const visible = (d: number) => Math.max(0, Math.min(1, (d - 0.03) / 0.05)
 const SHOWS: Record<string, { places: string[]; unit: string; good: number[]; bad: number[]; digits: number }> = {
   "BRG-LUBE": { places: ["Ring at the shaft", "Housing", "Next machine part"], unit: "°C", good: [53, 50, 45], bad: [118, 74, 47], digits: 1 },
   "GBX-OIL": { places: ["Housing at the gears", "Oil sump", "Next machine part"], unit: "°C", good: [58, 55, 46], bad: [112, 41, 48], digits: 1 },
-  "MOT-WIND": { places: ["Phase 1", "Phase 2", "Phase 3"], unit: "MΩ", good: [182, 178, 185], bad: [176, 4, 180], digits: 0 },
-  "MOT-ROTOR": { places: ["Lowest swing", "Mean", "Highest swing"], unit: "% of normal", good: [99, 100, 101], bad: [78, 104, 131], digits: 0 },
+  // both failures of a motor share the meter, so it always shows the same lines. With a clamp while it runs: insulation resistance needs a dead motor
+  "MOT-WIND": { places: ["Leakage to earth, mA", "Lowest current, % of normal", "Highest current, % of normal"], unit: "at the motor cable", good: [0.4, 99, 101], bad: [38, 100, 103], digits: 1 },
+  "MOT-ROTOR": { places: ["Leakage to earth, mA", "Lowest current, % of normal", "Highest current, % of normal"], unit: "at the motor cable", good: [0.4, 99, 101], bad: [0.6, 74, 136], digits: 1 },
   "SCR-WEAR": { places: ["Left end", "Middle", "Right end"], unit: "% of normal", good: [100, 99, 101], bad: [104, 118, 152], digits: 0 },
   "GBX-PIT": { places: ["Steel flakes in the sample", "Longest flake"], unit: "count, 0.1 mm", good: [3, 1], bad: [140, 14], digits: 0 },
   "CPL-SPIDER": { places: ["Rubber dust under the guard"], unit: "g", good: [0.1], bad: [24], digits: 1 },
@@ -44,7 +45,8 @@ const SHOWS: Record<string, { places: string[]; unit: string; good: number[]; ba
 const HZ = 260, STEP = 1;
 /** `rpm`: speed of the shaft at this part. `seed`: the same check at the same minute shows the same thing on every device. */
 export function read(plant: Plant, w: Pick<World, "wear" | "speed">, comp: number, tool: Tool, seed: number): Reading {
-  const c = plant.comps[comp], wear = w.wear[comp], rng = new Rng((seed * 2654435761) >>> 0), modes = LIBRARY[c.type].modes, mode = modes.find((m) => m.tool === tool), real = wear && MODES[wear.mode].tool === tool ? visible(wear.d) : 0;
+  const c = plant.comps[comp], wear = w.wear[comp], rng = new Rng((seed * 2654435761) >>> 0), modes = LIBRARY[c.type].modes, real = wear && MODES[wear.mode].tool === tool ? visible(wear.d) : 0;
+  const mode = (real ? modes.find((m) => m.code === wear!.mode) : undefined) ?? modes.find((m) => m.tool === tool);
   const none: Reading = { comp, tool, kind: "none", title: `${TOOL[tool].name} at the ${low(c.name)}`, unit: "", from: 0, step: 1, values: [], marks: [], normal: [] };
   if (tool === "pen") {
     const rpm = (plant.comps[plant.stations[c.station].comps.find((i) => plant.comps[i].spec.rpm) ?? comp].spec.rpm ?? 1480) * w.speed[c.station], list = tones(c.spec, rpm);

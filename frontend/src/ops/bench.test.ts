@@ -1,4 +1,4 @@
-// Every part of the library, also those that stand in none of the example plants: it can be watched, checked, named and bought.
+// Every part of the library, also those that stand in none of the three plants behind the numbers: it can be watched, checked, named and bought.
 import { describe, expect, it } from "vitest";
 import { partOf, propose } from "./adapters";
 import { benchOf, ELSEWHERE } from "./bench";
@@ -10,14 +10,14 @@ import { anything } from "./scenarios";
 import { Session } from "./session";
 import { World } from "./world";
 
-const own = Object.values(LIBRARY).flatMap((c) => c.modes), shown = own.filter((m) => LIBRARY[MODES[m.code].type].modes.find((x) => x.tool === m.tool) === m);       // two failures of the motor share the meter, and the meter only knows the first
-describe("parts that no example plant has", () => {
+const own = Object.values(LIBRARY).flatMap((c) => c.modes);
+describe("parts that none of the three plants has", () => {
   it("make a valid plant that runs with agents, and each of them is seen by a signal", () => {
     const pack = benchOf(ELSEWHERE), plant = complete(pack); expect(ELSEWHERE.length).toBeGreaterThan(0); expect(validate(pack)).toEqual([]);
     expect(plant.comps.filter((c) => c.id === "part").every((c) => c.coverage === "direct")).toBe(true);
     const s = new Session(plant, anything(plant, 3, 24)).run(1e6); expect(s.world.good).toBeGreaterThan(s.world.plan * 0.5);
   }, 60_000);
-  it.each(shown.map((m) => [m.code, m] as const))("%s: the quick check shows the fault, and nothing when all is well", (code, m) => {
+  it.each(own.map((m) => [m.code, m] as const))("%s: the quick check shows the fault, and nothing when all is well", (code, m) => {
     const { type } = MODES[code], plant = complete(benchOf([type])), comp = plant.comps.findIndex((c) => c.id === "part"), at = (d: number) => { const w = new World(plant, 1); if (d) w.damage(comp, code, 30, d); return read(plant, w, comp, m.tool, 7); };
     const good = at(0), bad = at(0.9), far = (r: typeof good) => Math.max(...r.values.map((v, i) => Math.abs(v - good.values[i])));
     expect(bad.kind, `${code} with the ${TOOL[m.tool].name}`).not.toBe("none"); expect(bad.values.length).toBe(good.values.length); expect(far(bad)).toBeGreaterThan(0.25 * Math.max(...good.values.map(Math.abs), 1)); expect(at(0).values).toEqual(good.values);

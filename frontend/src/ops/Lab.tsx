@@ -38,31 +38,33 @@ export default function Lab() {
   }, [near, spot, f, model, explode, type]);
   const scene = useMemo(() => <><Table /><Part spec={spec} mode={m.code} wear={() => d} explode={explode} xray={look === "xray"} select={piece} onPick={setPiece} /></>, [spec, m.code, d, explode, look, piece]);
 
+  const list = useRef<HTMLElement>(null);                    // on a phone the list is a strip: the chosen part comes into view
+  useEffect(() => { const n = list.current, b = n?.querySelector<HTMLElement>("[aria-pressed=true]"); if (n && b && n.scrollWidth > n.clientWidth) n.scrollTo({ left: b.offsetLeft - (n.clientWidth - b.offsetWidth) / 2 }); }, [type]);
   const marks: Moment[] = [...(who ? [{ t: who.saw, text: "agents see it", color: AGENTS }] : []), ...(who && who.limit < 1 ? [{ t: who.limit, text: "usual alarm", color: ALARM }] : []), { t: could, text: "a person could notice", color: PERSON }, { t: 1, text: "it stops", color: STOP, solid: true }];
   const words = at >= 0.999 ? "It has stopped." : at >= could ? `Now a person beside it could notice ${m.sense}.` : !who ? "Too early for a person beside it." : at >= who.limit ? "A usual alarm limit is reached." : at >= who.saw ? "Only the agents know it." : "Nobody can know it yet.";
   if (import.meta.env.DEV) (window as unknown as { __lab: unknown }).__lab = { choose, go, setLook, setSize };
   return (
-    <div className="flex min-h-0 flex-1">
-      <nav aria-label="Components" className="relative z-10 w-[188px] shrink-0 overflow-y-auto border-r border-hmi-line bg-hmi-panel py-2">
-        {TYPES.map((t) => <button key={t} aria-pressed={t === type} onClick={() => choose(t)} className={`cond block w-full border-l-2 px-3.5 py-[7px] text-left text-title font-medium ${t === type ? "border-brand bg-white/[.06] text-hmi-text" : "border-transparent text-hmi-muted hover:bg-white/[.04] hover:text-hmi-text"}`}>{LIBRARY[t].name}</button>)}
+    <div className="flex min-h-0 flex-1 max-[820px]:flex-col">
+      <nav ref={list} aria-label="Components" className="relative z-10 w-[188px] shrink-0 overflow-y-auto border-r border-hmi-line bg-hmi-panel py-2 max-[820px]:flex max-[820px]:w-full max-[820px]:overflow-x-auto max-[820px]:border-b max-[820px]:border-r-0 max-[820px]:py-0">
+        {TYPES.map((t) => <button key={t} aria-pressed={t === type} onClick={() => choose(t)} className={`cond block w-full border-l-2 px-3.5 py-[7px] text-left text-title font-medium max-[820px]:w-auto max-[820px]:shrink-0 max-[820px]:whitespace-nowrap max-[820px]:border-b-2 max-[820px]:border-l-0 max-[820px]:py-2.5 ${t === type ? "border-brand bg-white/[.06] text-hmi-text" : "border-transparent text-hmi-muted hover:bg-white/[.04] hover:text-hmi-text"}`}>{LIBRARY[t].name}</button>)}
       </nav>
-      <Window className="min-w-0 flex-1">
+      <Window className="min-w-0 flex-1 max-[820px]:h-[46dvh] max-[820px]:flex-none">
         <Scene>{scene}</Scene>
         <section aria-label="Wear" className="absolute inset-x-3 top-3 z-10 rounded-[6px] border border-hmi-line bg-hmi-bg/90 px-4 pb-2 pt-2.5">
-          <div className="flex items-baseline justify-between gap-4"><h2 className="cond text-title font-semibold">{pct(d)} worn<span className="ml-2 font-normal text-hmi-muted">{at < 0.005 ? "first damage" : at >= 0.999 ? "at the end of the way" : `${pct(at)} of the way to the stop`}</span></h2><p className="text-body text-hmi-muted" aria-live="polite">{words}</p></div>
+          <div className="flex items-baseline justify-between gap-4"><h2 className="cond whitespace-nowrap text-title font-semibold">{pct(d)} worn<span className="ml-2 font-normal text-hmi-muted max-[820px]:hidden">{at < 0.005 ? "first damage" : at >= 0.999 ? "at the end of the way" : `${pct(at)} of the way to the stop`}</span></h2><p className="text-body text-hmi-muted max-[820px]:text-right max-[820px]:text-meta" aria-live="polite">{words}</p></div>
           <Strip pts={CURVE} start={0} end={1} value={at} onChange={go} marks={marks} label="Way from the first damage to the stop" text={`${pct(at)} of the way, ${pct(d)} worn. ${words}`} />
         </section>
         <div className="absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
-          <p className="rounded-[4px] bg-hmi-bg/85 px-2.5 py-1 text-body text-hmi-muted">{piece ? <span className="text-hmi-text">{model.pieces.find((p) => p.id === piece)?.name}</span> : "Click a piece to name it, drag to turn"}</p>
-          <div role="group" aria-label="How open" className="flex h-8 overflow-hidden rounded-[4px] border border-hmi-line bg-hmi-bg/90">{([["whole", "Closed"], ["xray", "See through"], ["apart", "Taken apart"]] as [Look, string][]).map(([v, l]) => <button key={v} aria-pressed={look === v} onClick={() => setLook(v)} className={`cond px-3 text-body ${look === v ? "bg-white/10 text-hmi-text" : "text-hmi-muted hover:text-hmi-text"}`}>{l}</button>)}</div>
+          <p className={`rounded-[4px] bg-hmi-bg/85 px-2.5 py-1 text-body text-hmi-muted ${piece ? "" : "max-[820px]:hidden"}`}>{piece ? <span className="text-hmi-text">{model.pieces.find((p) => p.id === piece)?.name}</span> : "Click a piece to name it, drag to turn"}</p>
+          <div role="group" aria-label="How open" className="ml-auto flex h-8 shrink-0 overflow-hidden rounded-[4px] border border-hmi-line bg-hmi-bg/90">{([["whole", "Closed"], ["xray", "See through"], ["apart", "Taken apart"]] as [Look, string][]).map(([v, l]) => <button key={v} aria-pressed={look === v} onClick={() => setLook(v)} className={`cond whitespace-nowrap px-3 text-body ${look === v ? "bg-white/10 text-hmi-text" : "text-hmi-muted hover:text-hmi-text"}`}>{l}</button>)}</div>
         </div>
       </Window>
-      <aside aria-label={c.name} className="relative z-10 flex w-[396px] shrink-0 flex-col overflow-y-auto border-l border-hmi-line bg-hmi-panel">
+      <aside aria-label={c.name} className="relative z-10 flex w-[396px] shrink-0 flex-col overflow-y-auto border-l border-hmi-line bg-hmi-panel max-[820px]:w-full max-[820px]:min-h-0 max-[820px]:flex-1 max-[820px]:border-l-0 max-[820px]:border-t">
         <section className="border-b border-hmi-line px-4 pb-3 pt-4"><h1 className="cond text-[23px] font-semibold leading-7">{c.name}</h1><p className="text-body text-hmi-muted">{c.does}</p>
           <div role="radiogroup" aria-label="How it fails" className="mt-3 flex gap-1.5">{c.modes.map((x, i) => <button key={x.code} role="radio" aria-checked={x === m} onClick={() => { setK(i); setAt(0); setLook("whole"); }} className={`cond flex-1 rounded-[4px] border px-2.5 py-1.5 text-left text-body font-medium ${x === m ? "border-sel bg-sel/20 text-hmi-text" : "border-hmi-line text-hmi-muted hover:text-hmi-text"}`}>{x.name}</button>)}</div>
           <p className="mt-2 text-body text-hmi-muted">{m.cause}</p></section>
         <Section title="Time left when they notice" right={who ? `${who.runs} simulated faults` : "not simulated yet"}>
-          {who ? <><Bars format={pct} rows={[{ name: "Agents", value: 1 - who.saw, strong: true }, { name: "Usual alarm limit", value: 1 - who.limit, note: who.limit >= 1 ? "often not before the stop" : undefined }, { name: "Person on rounds", value: 1 - who.person }]} />{who.bench && <p className="mt-1.5 text-meta text-hmi-dim">None of the example plants has this part. Simulated on a test bench: beside a motor, with one sensor of its own.</p>}</> : <p className="text-body text-hmi-muted">Nobody has simulated yet who sees it first.</p>}
+          {who ? <><Bars format={pct} rows={[{ name: "Agents", value: 1 - who.saw, strong: true }, { name: "Usual alarm limit", value: 1 - who.limit, note: who.limit >= 1 ? "often not before the stop" : undefined }, { name: "Person on rounds", value: 1 - who.person }]} />{who.bench && <p className="mt-1.5 text-meta text-hmi-dim">Simulated on a test bench, beside a motor and with one sensor of its own: this part came later than the three plants behind the other numbers.</p>}</> : <p className="text-body text-hmi-muted">Nobody has simulated yet who sees it first.</p>}
         </Section>
         <Section title="What the sensors show" right={`at ${pct(d)} worn`}><Signature gain={m.gain} d={d} /></Section>
         <Size type={type} spec={{ ...SAMPLE_SPEC[type], ...size }} set={(x) => setSize({ ...size, ...x })} rpm={rpm} setRpm={setRpm} />

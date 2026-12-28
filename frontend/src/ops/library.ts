@@ -61,7 +61,7 @@ export const LIBRARY: Record<PartType, Component> = {
       steps: ["Open the guard and pull the cover", "Draw the overheated bearing off the shaft", "Clean out the old grease", "Fit and grease the new bearing", "Refit the cover and spin by hand"] }] },
   motor: { type: "motor", name: "Electric motor", does: "Turns electricity into rotation.", rate: 2, modes: [
     { code: "MOT-WIND", name: "Winding insulation ageing", cause: "Heat makes the varnish brittle. Every 10 °C more halves its life.", share: 0.6, hours: [22, 34], stress: 4,
-      gain: { temperature: 0.7, current: 0.5, vibration: 0.2 }, notice: 0.6, sense: "a smell of hot varnish", minutes: 75, skill: "electrical", tool: "meter", finding: "low insulation resistance on one phase",
+      gain: { temperature: 0.7, current: 0.5, vibration: 0.2 }, notice: 0.6, sense: "a smell of hot varnish", minutes: 75, skill: "electrical", tool: "meter", finding: "a leakage current to earth",
       steps: ["Prove that the terminals are dead", "Mark and disconnect the cables", "Unbolt the motor and lift it out", "Set the new motor on its marks", "Reconnect and check the direction of rotation"] },
     { code: "MOT-ROTOR", name: "Broken rotor bar", cause: "Many heavy starts crack a bar of the rotor cage.", share: 0.4, hours: [30, 44], stress: 3,
       gain: { vibration: 1.5, current: 0.32, temperature: 0.2 }, notice: 0.6, sense: "a slow beat in the hum", minutes: 75, skill: "electrical", tool: "meter", finding: "a current that swings with the slip",

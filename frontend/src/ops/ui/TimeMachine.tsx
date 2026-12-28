@@ -15,8 +15,9 @@ export function Strip({ pts, start, end, now, value, onChange, marks, label, tex
   const key = (e: KeyboardEvent) => { const s = (end - start) / 40, to = e.key === "ArrowRight" ? value + s : e.key === "ArrowLeft" ? value - s : null; if (to !== null) { e.preventDefault(); onChange(Math.max(start, Math.min(end, to))); } };
   const box = useRef<HTMLDivElement>(null), [px, setPx] = useState(800);
   useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setPx(Math.max(120, e.contentRect.width))); o.observe(box.current!); return () => o.disconnect(); }, []);
-  const rows: number[] = [], place = [...marks].sort((a, b) => a.t - b.t).map((m) => {                    // a label that would touch the last one goes a line down
-    const x = X(m.t) / 10, w = (m.text.length * 640) / px, from = x > 82 ? x - w : x < 8 ? x : x - w / 2, row = from < (rows[0] ?? -1) + 1 ? 1 : 0;
+  const rows: number[] = [], place = [...marks].sort((a, b) => a.t - b.t).map((m) => {                    // a label that would touch another one goes a line down
+    const x = X(m.t) / 10, w = (m.text.length * 640) / px, from = x > 82 ? x - w : x < 8 ? x : x - w / 2; let row = 0;
+    while (row < 2 && from < (rows[row] ?? -1) + 1) row++;
     rows[row] = from + w;
     return { ...m, x, row };
   });
@@ -28,7 +29,7 @@ export function Strip({ pts, start, end, now, value, onChange, marks, label, tex
           <line x1={X(value)} x2={X(value)} y1="0" y2={H} stroke="var(--color-brand)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg>
         <input type="range" aria-label={label} aria-valuetext={text} min={start} max={end} step={(end - start) / 1000} value={value} onKeyDown={key} onChange={(e) => onChange(+e.target.value)} className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0" />
       </div>
-      <div className={`relative text-meta ${place.some((m) => m.row) ? "h-8" : "h-4"}`}>{place.map((m) => <button key={m.text} onClick={() => onChange(m.t)} className="absolute whitespace-nowrap hover:underline" style={{ top: m.row * 16, color: m.color, ...(m.x > 82 ? { right: `${100 - m.x}%` } : m.x < 8 ? { left: `${m.x}%` } : { left: `${m.x}%`, transform: "translateX(-50%)" }) }}>{m.text}</button>)}</div>
+      <div className="relative text-meta" style={{ height: 16 + 16 * Math.max(...place.map((m) => m.row)) }}>{place.map((m) => <button key={m.text} onClick={() => onChange(m.t)} className="absolute whitespace-nowrap hover:underline" style={{ top: m.row * 16, color: m.color, ...(m.x > 82 ? { right: `${100 - m.x}%` } : m.x < 8 ? { left: `${m.x}%` } : { left: `${m.x}%`, transform: "translateX(-50%)" }) }}>{m.text}</button>)}</div>
     </>
   );
 }

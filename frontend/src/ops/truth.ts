@@ -3,7 +3,7 @@
 // lost readings, parts that answer half as much or twice as much as expected, wear that rests, jumps, runs away or creeps in
 // from nothing. The agents are the same and are told none of it. scripts/ops_rough.ts measures how they do; in the game it is
 // a choice under "Your own trouble". All sizes are assumptions, chosen before the agents were tested on them.
-import { MEASURE, MODES, type Measure, type Tool } from "./library";
+import { MEASURE, MODES, type Measure, type PartType, type Tool } from "./library";
 import { door, expected, holds, normalOf, reach, SAMPLE, type Readings, LEARN, WEEK } from "./sensors";
 import { D0, Rng, World } from "./world";
 import type { Plant } from "./pack";
@@ -39,6 +39,9 @@ export const ROUGH: Record<string, { name: string; how: Rough }> = {
 };
 const PRODUCT: Record<Measure, number> = { current: 0.04, temperature: 0.015, vibration: 0.06, cycle: 0.015, pressure: 0.03, flow: 0.03, particles: 0 };
 const LOAD: Partial<Record<Measure, number>> = { current: 0.08, temperature: 0.03, vibration: 0.05 };
+/** Parts that joined the library after the numbers in reports/ were measured. They throw dice of their own: a longer library must
+ *  not change the luck of the plants in those reports. */
+const LATER = new Set<PartType>(["fan", "chain", "brake", "gripper", "heater", "hose", "guide", "cooler"]);
 
 export class RoughWorld extends World {
   private way = new Map<number, { u: number; minutes: number; rate: number; until: number }>(); private luck: Rng;       // u: share of the way to the stop
@@ -86,9 +89,10 @@ export class RoughSensors implements Readings {
     this.loads = [0, 1, 2, 3].map((q) => { const at: Record<string, number> = {}; return plant.signals.map((s) => (q && how.products ? (at[`${s.station}${s.measure}`] ??= how.products * PRODUCT[s.measure] * env.normal()) * env.between(0.8, 1.2) : 0)); });
     this.step = { at: how.load ? env.between(360, 1440) * plant.life : Infinity, station: Math.floor(env.next() * plant.stations.length) };
     if (how.gaps) for (const s of plant.stations) for (let day = 0; day < 12 * plant.life; day++) if (env.next() < how.gaps) { const from = (day + env.next()) * 1440; this.outages.push({ from, to: from + env.between(60, 240), station: s.index }); }
+    const later = new Rng(seed * 13 + 78);
     this.gain = Object.fromEntries(Object.values(MODES).map((m) => {
-      const main = Math.max(...Object.values(m.gain).map(Math.abs));
-      return [m.code, Object.fromEntries(Object.entries(m.gain).map(([k, v]) => { const x = v * (1 + (how.gain ?? 0) * (2 * env.next() - 1)); return [k, how.sign && Math.abs(v) < main && env.next() < how.sign ? Math.max(-0.6, -x) : x]; }))];
+      const main = Math.max(...Object.values(m.gain).map(Math.abs)), dice = LATER.has(m.type) ? later : env;
+      return [m.code, Object.fromEntries(Object.entries(m.gain).map(([k, v]) => { const x = v * (1 + (how.gain ?? 0) * (2 * dice.next() - 1)); return [k, how.sign && Math.abs(v) < main && dice.next() < how.sign ? Math.max(-0.6, -x) : x]; }))];
     }));
     if (plant.life >= 12) this.known = plant.signals.map(() => WEEK);
     for (let i = this.known ? -WEEK : -LEARN; i < 0; i++) this.take(i * SAMPLE, true);

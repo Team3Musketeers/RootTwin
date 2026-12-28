@@ -29,8 +29,8 @@ export class PartRig {
   private glass = seeThrough();
   private damage: Damage | null = null; private mode = "";
   private angle = 0; private phase = 0;
-  /** Changes that a kind of damage asks for: an oblique hub, a slower stroke. */
-  readonly bend = new Map<string, THREE.Euler>(); hesitate = 0;
+  /** Changes that a kind of damage asks for: an oblique hub, a slower stroke, a chain that got longer. */
+  readonly bend = new Map<string, THREE.Euler>(); hesitate = 0; longer = 0;
 
   constructor(readonly spec: DriveSpec) {
     this.model = modelOf(spec);
@@ -51,7 +51,7 @@ export class PartRig {
 
   setMode(mode: string | null) {
     if ((mode ?? "") === this.mode) return;
-    this.damage?.dispose(); this.damage = null; this.mode = mode ?? ""; this.bend.clear(); this.hesitate = 0;
+    this.damage?.dispose(); this.damage = null; this.mode = mode ?? ""; this.bend.clear(); this.hesitate = this.longer = 0;
     for (const p of this.pieces) p.amount = p.glow = 0;
     if (mode) this.damage = damageFor(mode, this);
   }
@@ -64,6 +64,7 @@ export class PartRig {
       const { def, mesh } = p, a = def.away, bend = this.bend.get(def.id), glass = !!def.housing && s.xray && e < 0.5, sel = s.select === def.id;
       mesh.position.set(p.home.x + a[0] * e + (def.slide ?? 0) * stroke * (1 - e), p.home.y + a[1] * e, p.home.z + a[2] * e);
       mesh.rotation.set((def.spin ? turn(this.angle * def.spin) * (1 - e) : 0) + (bend?.x ?? 0), bend?.y ?? 0, bend?.z ?? 0, "YZX");
+      if (def.run) def.run((this.angle % (Math.PI * 4)) * (1 - e), this.longer);                  // after two turns the same kind of link is in the same place again
       if (glass) mesh.material = this.glass;
       else if (def.liquid) mesh.material = LIQUID;
       else if (p.amount > 0.004 || p.glow > 0.004 || p.worn || sel) {

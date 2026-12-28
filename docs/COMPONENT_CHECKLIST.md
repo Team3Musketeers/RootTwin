@@ -1,10 +1,10 @@
 # Component authoring checklist
 
-How to add a component to the library so that it looks and behaves like the twelve that are there. Work through it from top
+How to add a component to the library so that it looks and behaves like the twenty that are there. Work through it from top
 to bottom. The points marked **(test)** are checked by [models.test.ts](../frontend/src/ops/scene/models.test.ts):
 
 ```powershell
-cd frontend; npx vitest run src/ops/scene/models.test.ts src/scene3d/parts.test.ts
+cd frontend; npx vitest run src/ops/scene/models.test.ts src/scene3d/parts.test.ts src/ops/bench.test.ts
 ```
 
 | Where | What |
@@ -35,7 +35,9 @@ cd frontend; npx vitest run src/ops/scene/models.test.ts src/scene3d/parts.test.
 - [ ] The part stands on the plate at `y = −AXIS` (0.27 m below the shaft). Nothing goes through the plate. **(test)**
 - [ ] Turning pieces are modelled around the axis they turn on, so their pivot is right without a helper. **(test)**
 - [ ] `spin` is the ratio to the input shaft, with its sign. Check that gears mesh and belts run the right way.
-- [ ] `slide` is the travel along X for what moves back and forth.
+- [ ] `slide` is the travel along X for what moves back and forth. `run` lays the points of a piece anew with every turn: the chain.
+- [ ] `push()` turns an outline over: a point (z, y) ends up at −z. It does not matter for a round part. It does for a casing or a jaw.
+- [ ] What stands beside the shaft and not on it is in the list `BESIDE` in `models.ts`.
 - [ ] All components share the scale: a shaft of 60 mm. A pump and a motor must look right side by side.
 
 ## 4. Geometry
@@ -51,7 +53,8 @@ cd frontend; npx vitest run src/ops/scene/models.test.ts src/scene3d/parts.test.
 
 ## 5. Level of detail and budget
 
-- [ ] At most **30,000 triangles** for the whole component. **(test)** The twelve in the library have between 3,500 and 28,000.
+- [ ] At most **30,000 triangles** for the whole component, also at the ends of its type plate. **(test)** The twenty in the library have
+      between 3,500 and 28,000. A plant pack may bring any number: draw what fits on the table, write the real one into the name.
 - [ ] Pieces that nobody sees while it is closed have `inside: true`. The overview of the line skips them, and merges the rest
       into one mesh per movement (`lite` in `line.ts`): the line of five stations needs 70 draw calls and 270,000 triangles.
 - [ ] No textures of its own. Finishes come from the presets in `scene3d/paint.ts` and are stored in the vertices, so all parts share
@@ -67,7 +70,7 @@ cd frontend; npx vitest run src/ops/scene/models.test.ts src/scene3d/parts.test.
 
 - [ ] `away` is the way out in the **real order of disassembly**: covers up, rings along the shaft, small parts to the side.
 - [ ] Neighbours do not touch any more, nothing ends under the table. **(test)**
-- [ ] The camera frame (`focus`, `span`) shows everything, closed and apart.
+- [ ] The camera frame (`focus`, `span`) shows everything, closed and apart. `dir` is for a part whose face looks along the shaft (fan, brake).
 
 ## 8. Failure states
 
@@ -93,8 +96,11 @@ For every failure mode:
 
 ## 10. Make it known
 
-- [ ] Words for it in the adapter (`PARTS` in `adapters.ts`), in English, French and German.
+- [ ] Words for it in the adapter (`PARTS` in `adapters.ts`), in English, French and German, and its place along the drive (`ORDER`).
+      Only words that leave no doubt: "flexible" is also a coupling, "cooler" also a machine. **(test: a list of names per language)**
+- [ ] What its quick check shows, healthy and worn, in `reading.ts`. **(test)** Two failures of one part need two different tools.
 - [ ] The type in `config/schema/plant.schema.json` (stations and spares), a price in `adapters.ts`.
 - [ ] A sample size in `Lab.tsx`.
-- [ ] Lead times measured again: `npx vite-node scripts/ops_leadtimes.ts 101 5` writes `lead.json`, which the lab shows.
+- [ ] Lead times measured again: `npx vite-node scripts/ops_leadtimes.ts 101 5` writes `lead.json`, which the lab shows. A part that none
+      of the example plants has is measured on a test bench: `... ops_leadtimes.ts 101 20 bench` (16 seconds). **(test: every failure)**
 - [ ] All tests green: `npm test` and `python -m pytest`.

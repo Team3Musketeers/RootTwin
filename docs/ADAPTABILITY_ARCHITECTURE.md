@@ -16,8 +16,8 @@ one file, the **plant pack**.
 │ OPC UA, MQTT         │            │ stations, parts,   │            │ agents: watch, diagnose, forecast, │
 │ recorded readings    │            │ tags, people,      │  library   │   plan, guard, learn               │
 │ ERP / CMMS export    │            │ spares, orders     │ ◄────────► │ 3D line and parts, control room,   │
-│ nothing yet: synthetic│           └────────────────────┘ 12 parts,  │   game                             │
-└──────────────────────┘              checked by a schema  16 failures└───────────────────────────────────┘
+│ nothing yet: synthetic│           └────────────────────┘ 20 parts,  │   game                             │
+└──────────────────────┘              checked by a schema  29 failures└───────────────────────────────────┘
 ```
 
 Nothing to the right of the plant pack knows the name of a machine or a company. A new plant is a new file, not new code.
@@ -177,8 +177,8 @@ system have gone through them, see the [limits](PROTOTYPE_LIMITS.md).
 
 ## 8. Limits of this design
 
-- The dictionary of the adapter knows about 250 words. Free-form names (`X17_B`) end up as "not recognised" and need a person.
-- The library has 12 parts and 16 failure modes. A robot gripper, an oven burner or a laser source is not in it.
+- The dictionary of the adapter knows about 330 words. Free-form names (`X17_B`) end up as "not recognised" and need a person.
+- The library has 20 parts and 29 failure modes. A vacuum gripper, an oven burner or a laser source is not in it.
 - The numbers of the library follow maintenance practice, but they are **assumptions**. On a real plant the normal is learned from
   its own data, and every part that comes out corrects how fast parts wear there.
 - A line is a chain: one station after the other. Branches, rework loops and shared machines are not modelled.

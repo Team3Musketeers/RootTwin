@@ -9,7 +9,8 @@
 export type Measure = "vibration" | "temperature" | "current" | "cycle" | "pressure" | "flow" | "particles";
 export type Skill = "mechanical" | "electrical";
 export type Tool = "pen" | "camera" | "meter" | "watch" | "oil" | "look";
-export type PartType = "motor" | "coupling" | "gearbox" | "belt" | "shaft" | "bearing" | "pump" | "seal" | "cylinder" | "valve" | "filter" | "screw";
+export type PartType = "motor" | "coupling" | "gearbox" | "belt" | "shaft" | "bearing" | "pump" | "seal" | "cylinder" | "valve" | "filter" | "screw"
+  | "fan" | "chain" | "brake" | "gripper" | "heater" | "hose" | "guide" | "cooler";
 
 export interface Mode {
   code: string;
@@ -111,6 +112,53 @@ export const LIBRARY: Record<PartType, Component> = {
     { code: "SCR-WEAR", name: "Worn ball nut", cause: "The balls and the thread wear, play appears.", share: 1, hours: [34, 50], stress: 2,
       gain: { current: 0.4, vibration: 0.9, cycle: 0.08 }, notice: 0.65, sense: "marks on the finished parts", scrap: 0.1, minutes: 95, skill: "mechanical", tool: "meter", finding: "a motor current that rises at one end of the travel",
       steps: ["Support the axis", "Undo the nut housing", "Swap the screw with its nut", "Set the preload", "Measure the backlash and set the zero point"] }] },
+  fan: { type: "fan", name: "Radial fan", does: "Moves air to cool, dry or extract.", rate: 2.5, modes: [
+    { code: "FAN-DUST", name: "Dust on the blades", cause: "Dust sticks to the wheel. Then a lump breaks off and the wheel is out of balance.", share: 0.75, hours: [26, 40], stress: 2,
+      gain: { vibration: 2.2, flow: -0.3, temperature: 0.18 }, notice: 0.55, sense: "a hum that shakes the duct", minutes: 40, skill: "mechanical", tool: "pen", finding: "one strong peak at once per turn",
+      steps: ["Open the inspection door", "Block the wheel: a draught can turn it", "Scrape and brush every blade", "Look for cracks at the blade roots", "Turn by hand: it must stop anywhere", "Close the door"] },
+    { code: "FAN-BLADE", name: "Cracked blade", cause: "Rust and vibration start a crack at the root of a blade.", share: 0.25, hours: [14, 24], stress: 3,
+      gain: { vibration: 3, flow: -0.08 }, notice: 0.65, sense: "a tick with every turn", minutes: 90, skill: "mechanical", tool: "look", finding: "a dark line at the root of one blade",
+      steps: ["Open the inspection door", "Block the wheel", "Draw the wheel off the shaft", "Fit the new wheel and its key", "Check the gap to the inlet all around", "Balance it and close the door"] }] },
+  chain: { type: "chain", name: "Chain drive", does: "Carries force without slip, also when it is hot or dirty.", rate: 2, modes: [
+    { code: "CHN-WEAR", name: "Worn chain", cause: "Pins and bushes wear, the chain gets longer and climbs up the teeth.", share: 0.75, hours: [30, 46], stress: 1.5,
+      gain: { vibration: 1.2, cycle: 0.14, current: 0.1 }, notice: 0.6, sense: "a rattle and a slack side that whips", scrap: 0.03, minutes: 50, skill: "mechanical", tool: "look", finding: "links that lift off the sprocket",
+      steps: ["Slack the tensioner", "Open the connecting link", "Swap the chain, and the sprockets if their teeth are hooked", "Close the link, its clip against the running direction", "Set the slack", "Oil it between the plates"] },
+    { code: "CHN-DRY", name: "Dry chain", cause: "The drip oiler is empty and the joints seize.", share: 0.25, hours: [16, 28], stress: 2,
+      gain: { vibration: 0.5, temperature: 0.45, current: 0.28, cycle: 0.04 }, notice: 0.5, sense: "a squeak and red dust", minutes: 40, skill: "mechanical", tool: "camera", finding: "a chain that is warmer than its sprockets",
+      steps: ["Slack the tensioner", "Brush off the red dust", "Swap the stiff links or the chain", "Set the slack", "Fill the oiler and count the drops"] }] },
+  brake: { type: "brake", name: "Disc brake", does: "Stops the shaft and holds the load, also without current.", rate: 1.5, modes: [
+    { code: "BRK-WEAR", name: "Worn pads", cause: "Every stop takes some lining off the pads. The gap grows until the magnet can hardly pull them open.", share: 0.7, hours: [28, 42], stress: 1,
+      gain: { temperature: 0.4, current: 0.22, cycle: 0.2 }, notice: 0.6, sense: "a late start and a burnt smell", minutes: 60, skill: "mechanical", tool: "watch", finding: "starts and stops that come late",
+      steps: ["Support the load: the brake no longer holds it", "Pull the calliper open and pin it", "Swap both pads", "Set the gap on both sides with a feeler gauge", "Open and close it ten times by hand", "Time one stop"] },
+    { code: "BRK-DRAG", name: "Dragging brake", cause: "The rectifier gives the magnet too little voltage, the calliper stays half closed and the pads rub all the time.", share: 0.3, hours: [12, 20], stress: 2,
+      gain: { temperature: 0.8, current: 0.35, cycle: 0.05 }, notice: 0.5, sense: "a hot disc", minutes: 35, skill: "electrical", tool: "meter", finding: "a coil voltage that is too low",
+      steps: ["Prove that the terminals are dead", "Support the load", "Swap the rectifier", "Measure the coil", "Test release and stop"] }] },
+  gripper: { type: "gripper", name: "Parallel gripper", does: "Takes parts between two jaws, holds them and sets them down.", rate: 3, modes: [
+    { code: "GRP-PAD", name: "Worn jaw pads", cause: "The pads wear smooth and tear. Parts slip and have to be gripped twice.", share: 0.7, hours: [16, 28], stress: 1,
+      gain: { cycle: 0.24, flow: 0.2 }, notice: 0.55, sense: "parts that sit askew", scrap: 0.07, minutes: 15, skill: "mechanical", tool: "look", finding: "torn pads without their ribs",
+      steps: ["Switch off the air and let the rest out", "Open the jaws by hand and take the part out", "Undo the pads and clean their seats", "Fit the new pair", "Grip one part over a mat"] },
+    { code: "GRP-DUST", name: "Dust in the jaw guide", cause: "Chips and dust get under the jaws and grind the guide. They tilt, jam and close late.", share: 0.3, hours: [14, 24], stress: 1,
+      gain: { vibration: 0.35, cycle: 0.2 }, notice: 0.6, sense: "a scraping and jaws that jerk", scrap: 0.05, minutes: 40, skill: "mechanical", tool: "watch", finding: "jaws that close late and in jerks",
+      steps: ["Switch off the air and let the rest out", "Pull both jaws off the guide", "Clean the guide and swap its worn strips", "Grease it and move the jaws by hand", "Check the play and time one grip"] }] },
+  heater: { type: "heater", name: "Flow heater", does: "Turns electricity into heat for water, oil or air.", rate: 2.5, modes: [
+    { code: "HTR-OPEN", name: "Burnt-out element", cause: "Scale makes one spot too hot, and one element after the other burns through.", share: 0.6, hours: [12, 22], stress: 0,
+      gain: { current: -0.36, cycle: 0.14, temperature: -0.1 }, notice: 0.65, sense: "goods that stay cold", scrap: 0.12, minutes: 65, skill: "electrical", tool: "meter", finding: "one phase with less current",
+      steps: ["Prove that the terminals are dead", "Wait until it is below 40 °C, close the valves and drain it", "Mark and disconnect the element", "Swap it with a new seal", "Measure resistance and insulation", "Fill, vent and heat up slowly"] },
+    { code: "HTR-LOOSE", name: "Loose terminal", cause: "Heat and cold work the screw loose, the joint gets hot and burns.", share: 0.4, hours: [10, 18], stress: 0,
+      gain: { temperature: 0.6, current: -0.12 }, notice: 0.6, sense: "a smell from the terminal box", minutes: 25, skill: "electrical", tool: "camera", finding: "one terminal hotter than its neighbours",
+      steps: ["Prove that the terminals are dead", "Cut off the burnt end", "Fit a new terminal", "Tighten it with the torque screwdriver", "Look again with the camera under load"] }] },
+  hose: { type: "hose", name: "Hose", does: "Carries oil, air or water to a part that moves.", rate: 3, modes: [
+    { code: "HSE-CHAFE", name: "Chafed hose", cause: "It rubs on an edge until the cover and the wire below are through.", share: 1, hours: [22, 36], stress: 1,
+      gain: { pressure: -0.32, cycle: 0.12, flow: 0.18 }, notice: 0.45, sense: "a wet film under the machine", minutes: 35, skill: "mechanical", tool: "look", finding: "bare wire or a blister on the hose",
+      steps: ["Lower the load, empty the accumulator, check for zero pressure", "Undo both ends and plug the ports", "Fit the new hose without a twist", "Clamp it clear of the edge", "Fill, vent, and look for leaks with a card, never with the hand"] }] },
+  guide: { type: "guide", name: "Linear guide", does: "Carries a slide on an exact straight line.", rate: 1.5, modes: [
+    { code: "GDE-DRY", name: "Dry carriage", cause: "The grease line is blocked, dirt gets in and the balls wear the rail.", share: 1, hours: [30, 46], stress: 2,
+      gain: { vibration: 1.1, current: 0.35, temperature: 0.15, cycle: 0.05 }, notice: 0.65, sense: "a scraping along the travel", scrap: 0.08, minutes: 80, skill: "mechanical", tool: "look", finding: "dull stripes and rust on the rail",
+      steps: ["Support the slide", "Take the wiper and the end cap off", "Swap the carriage, and the rail if it is marked", "Tighten along the reference edge", "Open the grease line and pump until it shows", "Measure play and travel"] }] },
+  cooler: { type: "cooler", name: "Oil cooler", does: "Takes the heat out of oil or water.", rate: 2, modes: [
+    { code: "CLR-FOUL", name: "Fouled cooler", cause: "Dust between the fins or sludge in the tubes keeps the heat in.", share: 1, hours: [20, 34], stress: 1,
+      gain: { temperature: 0.45, pressure: 0.35, flow: -0.25 }, notice: 0.55, sense: "oil too hot to touch", minutes: 45, skill: "mechanical", tool: "camera", finding: "inlet and outlet with nearly the same colour",
+      steps: ["Close the valves and let it cool", "Blow the fins out against the air flow", "Swap or flush the core", "Check the seals", "Fill, vent, compare inlet and outlet"] }] },
 };
 export const MODES: Record<string, Mode & { type: PartType }> = Object.fromEntries(Object.values(LIBRARY).flatMap((c) => c.modes.map((m) => [m.code, { ...m, type: c.type }])));
 
@@ -138,6 +186,8 @@ export function tones(s: { type: PartType; bearing?: string; teeth?: number[]; v
     case "bearing": { const b = bearingTones(s.bearing ?? "6310", rpm); return [["Shaft", b.shaft], ["Damaged outer race", b.outer], ["Damaged inner race", b.inner], ["Damaged ball", b.ball], ["Cage", b.cage]]; }
     case "gearbox": { const [z1, z2] = s.teeth ?? [14, 36]; return [["Input shaft", fr], ["Output shaft", (fr * z1) / z2], ["Tooth mesh", meshTone(z1, rpm)]]; }
     case "pump": return [["Shaft", fr], ["Vanes", fr * (s.vanes ?? 7)]];
+    case "fan": return [["Once per turn", fr], ["Blades", fr * (s.vanes ?? 11)]];
+    case "chain": return [["Input shaft", fr], ["Chain links", meshTone(s.teeth?.[0] ?? 17, rpm)]];
     case "coupling": case "shaft": return [["Once per turn", fr], ["Twice per turn", 2 * fr]];
     default: return [];
   }

@@ -66,6 +66,13 @@ const PARTS: [PartType, Words][] = [
   ["bearing", ["bearing", "brg", "palier", "roulement", "lager"]], ["coupling", ["coupling", "accouplement", "kupplung", "cpl"]], ["belt", ["belt", "courroie", "riemen"]],
   ["seal", ["seal", "garniture", "dichtung", "joint"]], ["cylinder", ["cylinder", "verin", "zylinder", "cyl"]], ["valve", ["valve", "vanne", "ventil", "distributeur", "electrovanne", "vlv"]],
   ["filter", ["filter", "filtre", "flt"]], ["pump", ["pump", "pumpe", "pompe", "pmp"]], ["shaft", ["shaft", "arbre", "welle"]], ["motor", ["motor", "moteur", "antrieb", "mtr", "mot"]],
+  ["fan", ["fan", "ventilator", "ventilateur", "lufter", "geblase", "blower", "soufflante"]], ["brake", ["brake", "brems", "frein"]],
+  // a French "chaine" is also a whole production line, "flexible" also a kind of coupling, "Schlauchbeutel" a bag: only the words that leave no doubt
+  ["chain", ["chain$", "chains$", "chaine a rouleaux", "chaine de transmission", "chaine d entrainement", "kette$", "kettentrieb", "rollenkette", "antriebskette", "transportkette", "forderkette", "hubkette"]],
+  ["gripper", ["gripper", "greifer", "prehenseur", "pince de prehension"]], ["heater", ["heater", "heating element", "heizung", "heizelement", "heizregister", "heizstab", "heizpatrone", "heizkorper", "thermoplongeur", "resistance chauff", "element chauff"]],
+  ["hose", ["hose", "hoses$", "schlauch$", "schlauchleitung", "hydraulikschlauch", "pneumatikschlauch", "druckschlauch", "luftschlauch", "olschlauch", "flexible hydraul", "flexible pneumat", "tuyau flexible", "tuyau souple"]],
+  // "cooler" alone is a machine here (a cooling tunnel), "guide rail" is what leads bottles along a conveyor
+  ["guide", ["linear guide", "linear rail", "profile rail guide", "linearfuhrung", "schienenfuhrung", "profilschiene", "fuhrungswagen", "laufwagen", "guidage lineaire", "rail de guidage", "patin a billes"]], ["cooler", ["oil cooler", "aftercooler", "intercooler", "heat exchanger", "olkuhler", "wasserkuhler", "ruckkuhler", "plattenkuhler", "warmetauscher", "warmeubertrager", "echangeur", "refroidisseur d huile", "aerorefrigerant"]],
 ];
 const MACHINES: [MachineKind, Words][] = [
   ["pumpset", ["homogen", "compressor", "compresseur", "kompressor", "ventilat", "geblase", "blower", "pump station", "pumpwerk", "booster", "surpress"]],
@@ -97,14 +104,16 @@ const unitOf = (u: string) => UNITS[plainWord(u).replace(/[°\s]|deg(ree)?s?|gra
 const ISA: Record<string, Measure> = { P: "pressure", T: "temperature", F: "flow", V: "vibration", I: "current" };       // first letter of PT-201, TT-202, PDT-203...
 const isa = (tag: string) => /^(?:[A-Z0-9]+[-_.])?([PTFVI])D?[TIEYR][A-Z]?[-_ ]?(\d{2,5})[A-Z]?$/.exec(tag);
 
-const split = (s: string) => plainWord(s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")).replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").trim();
+/** A press brake bends sheet metal: a machine, no brake. */
+const bends = (s: string) => s.replace(/(press)[ _-]?brake/gi, "$1");
+const split = (s: string) => plainWord(bends(s).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")).replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").trim();
 const at = (text: string, w: string) => (w.endsWith("$") || (w.length < 5 && !w.includes(" ")) ? ` ${text} `.indexOf(` ${w.replace("$", "")} `) : ` ${text}`.indexOf(w)), has = (text: string, words: Words) => words.find((w) => at(text, w) >= 0);
 /** The part a phrase is about. English and German put it last (pump seal, Motorlager), French puts it first (palier de pompe). */
 /** In a list of materials the thing comes first, its size and its place after it: "Rillenkugellager 6310", "Pump seal 40 mm", "Joint de
  *  pompe". So the first run of part words decides, in it the last word (German, English) or the first one (French). */
 export function partOf(text: string): PartType | null {
   const t = split(text), all = PARTS.flatMap(([is, words]) => words.map((word) => ({ is, word, at: at(t, word) }))).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || b.word.length - a.word.length);
-  if (!all.length || /\b(roulement|palier|joint|garniture|courroie|moteur|pompe|verin|vanne|filtre|reducteur|accouplement|arbre|electrovanne|distributeur)/.test(t)) return all[0]?.is ?? null;
+  if (!all.length || /\b(roulement|palier|joint|garniture|courroie|moteur|pompe|verin|vanne|filtre|reducteur|accouplement|arbre|electrovanne|distributeur|ventilateur|soufflante|frein|chaine|prehenseur|pince de|thermoplongeur|resistance|flexible hydraul|flexible pneumat|tuyau|guidage|rail de|patin|echangeur|refroidisseur|aerorefrigerant)/.test(t)) return all[0]?.is ?? null;
   let last = all[0];
   for (const x of all) if (x.at <= last.at + last.word.length + 1 && x.at >= last.at) last = x.at > last.at ? x : last;           // the next word, or the next part of the same German word
   return last.is;
@@ -129,7 +138,7 @@ const USUAL: Record<MachineKind, PartType[]> = {
   press: ["motor", "coupling", "gearbox", "bearing", "cylinder"], mill: ["motor", "belt", "bearing", "screw", "filter"], carousel: ["motor", "gearbox", "bearing", "seal"], conveyor: ["motor", "gearbox", "belt", "bearing"],
   tank: ["pump", "valve", "filter"], pumpset: ["motor", "coupling", "bearing", "seal", "pump"], robot: ["motor", "gearbox", "cylinder", "valve"], packer: ["motor", "belt", "cylinder", "valve"],
 };
-const ORDER: PartType[] = ["motor", "coupling", "belt", "gearbox", "shaft", "bearing", "seal", "pump", "cylinder", "valve", "filter", "screw"];      // along the drive, then what stands beside it
+const ORDER: PartType[] = ["motor", "brake", "coupling", "belt", "chain", "gearbox", "shaft", "bearing", "seal", "pump", "fan", "cylinder", "hose", "valve", "filter", "cooler", "screw", "guide", "gripper", "heater"];      // along the drive, then what stands beside it
 export const KINDS = Object.keys(USUAL) as MachineKind[];
 const title = (s: string) => { const t = s.replace(/[_-]+/g, " ").replace(/([a-zà-ÿ])(\d)/gi, "$1 $2").trim(); return t.charAt(0).toUpperCase() + (t === t.toUpperCase() && t.length > 3 ? t.slice(1).toLowerCase() : t.slice(1)); };
 const safe = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 24) || "X";
@@ -158,7 +167,7 @@ export function propose(tags: Tag[]): Draft {
     stations.push({ id: safe(numeric ? `A${key}` : key), name: word ? title(word) : numeric ? `Area ${key}` : title(key), machine: kind?.is ?? (pumps * 2 > mine.length ? "pumpset" : "conveyor"), parts: [], guessed: !kind });
   }
   tags.forEach((t, i) => {
-    const s = stations[order.indexOf(keys[i])] ?? stations[0], key = keys[i], name = split(t.tag.replace(key, " ")), text = split(t.text), both = `${name} ${text}`, u = unitOf(t.unit), code = isa(t.tag);
+    const s = stations[order.indexOf(keys[i])] ?? stations[0], key = keys[i], name = split(bends(t.tag).replace(key, " ")), text = split(t.text), both = `${name} ${text}`, u = unitOf(t.unit), code = isa(t.tag);
     const m = find(name, MEASURES) ?? find(text, MEASURES), measure = u?.m ?? m?.is ?? (code ? ISA[code[1]] : null), p = partIn(name, false) ?? partIn(text.replace(split(s.name), " "), french), rate = /\/(min|h|hour|std)$/i.test(t.unit) && !u;
     const other = NOT_WEAR.find(([w], k) => has(!u && !m && !code ? both : name, w) && (k !== 1 || (!u && !m)));
     if (!measure || other || rate) { matches.push({ tag: t, use: false, station: s.id, part: null, measure: null, unit: t.unit, sure: "no", why: other?.[1] ?? (rate ? "A rate. The controller can time each cycle instead" : null) ?? "No measure recognised. Choose one if it follows wear" }); return; }
@@ -190,7 +199,7 @@ export function retool(s: DraftStation, machine: MachineKind): DraftStation {
 /** What no tag list can say. Defaults are assumptions and are marked as such in the pack (`illustrative`). */
 export interface Facts { name: string; sector: string; product: string; currency: string; marginPerUnit: number; labourPerHour: number; cycleSec: number; shifts: 1 | 2 | 3; people: number; leadHours: number }
 export const FACTS: Facts = { name: "My plant", sector: "Manufacturing", product: "unit", currency: "EUR", marginPerUnit: 40, labourPerHour: 50, cycleSec: 30, shifts: 3, people: 1, leadHours: 20 };
-const PRICE: Record<PartType, number> = { motor: 1400, coupling: 160, gearbox: 3200, belt: 45, shaft: 900, bearing: 220, pump: 1100, seal: 150, cylinder: 380, valve: 210, filter: 40, screw: 2600 }, CHEAP: PartType[] = ["belt", "filter", "seal", "valve"];
+const PRICE: Record<PartType, number> = { motor: 1400, coupling: 160, gearbox: 3200, belt: 45, shaft: 900, bearing: 220, pump: 1100, seal: 150, cylinder: 380, valve: 210, filter: 40, screw: 2600, fan: 680, chain: 240, brake: 420, gripper: 640, heater: 260, hose: 70, guide: 540, cooler: 610 }, CHEAP: PartType[] = ["belt", "filter", "seal", "valve", "hose"];
 const SHIFTS = [["Morning", "06:00", "14:00"], ["Afternoon", "14:00", "22:00"], ["Night", "22:00", "06:00"]];
 
 export function toPack(d: Draft, f: Facts, source: string): PlantPack {
@@ -215,16 +224,17 @@ export function toPack(d: Draft, f: Facts, source: string): PlantPack {
 }
 
 // ------------------------------------------------------------------ what is worth measuring next
+/** How far a measure moves above its own noise when such a part fails, each failure as often as it comes. */
+export const shows = (type: PartType, m: Measure) => LIBRARY[type].modes.reduce((a, x) => a + x.share * Math.min(20, Math.abs(x.gain[m] ?? 0) / MEASURE[m].noise), 0);
 /** The one extra sensor that would help the agents most: how often such a part fails, times what a breakdown costs there,
  *  times how well this measure shows it, for parts that nobody can see well today. */
 export function nextSensor(plant: Plant): { comp: number; measure: Measure } | null {
   let best: { comp: number; measure: Measure; worth: number } | null = null;
   for (const c of plant.comps) {
     if (c.coverage === "direct") continue;
-    const modes = LIBRARY[c.type].modes;
     for (const m of ["vibration", "temperature", "current", "pressure", "flow"] as Measure[]) {
-      const shows = modes.reduce((a, x) => a + x.share * Math.min(20, Math.abs(x.gain[m] ?? 0) / MEASURE[m].noise), 0), worth = LIBRARY[c.type].rate * modes.reduce((a, x) => a + x.share * x.minutes, 0) * shows * (c.coverage === "rounds" ? 1 : 0.5);
-      if (shows > 4 && (!best || worth > best.worth)) best = { comp: c.index, measure: m, worth };
+      const clear = shows(c.type, m), worth = LIBRARY[c.type].rate * LIBRARY[c.type].modes.reduce((a, x) => a + x.share * x.minutes, 0) * clear * (c.coverage === "rounds" ? 1 : 0.5);
+      if (clear > 4 && (!best || worth > best.worth)) best = { comp: c.index, measure: m, worth };
     }
   }
   return best;

@@ -28,6 +28,18 @@ const SHOWS: Record<string, { places: string[]; unit: string; good: number[]; ba
   "FLT-CLOG": { places: ["Clogging gauge"], unit: "% of the scale", good: [22], bad: [112], digits: 0 },
   "CYL-LEAK": { places: ["Stroke 1", "Stroke 2", "Stroke 3"], unit: "s", good: [1.8, 1.8, 1.8], bad: [2.7, 2.8, 2.9], digits: 2 },
   "VLV-STICK": { places: ["Stroke 1", "Stroke 2", "Stroke 3"], unit: "s", good: [1.8, 1.8, 1.8], bad: [2.2, 3.1, 1.9], digits: 2 },
+  "FAN-BLADE": { places: ["Longest crack at a blade"], unit: "mm", good: [0], bad: [70], digits: 0 },
+  "CHN-WEAR": { places: ["Longer than a new chain"], unit: "%", good: [0.2], bad: [3.4], digits: 1 },
+  "CHN-DRY": { places: ["Chain", "Sprocket", "Next machine part"], unit: "°C", good: [41, 40, 38], bad: [88, 61, 40], digits: 1 },
+  "GRP-PAD": { places: ["Ribs left on the pads"], unit: "mm", good: [2.2], bad: [0], digits: 1 },
+  "GRP-DUST": { places: ["Grip 1", "Grip 2", "Grip 3"], unit: "s", good: [0.4, 0.4, 0.4], bad: [0.7, 1.1, 0.6], digits: 2 },
+  "HTR-OPEN": { places: ["Phase 1", "Phase 2", "Phase 3"], unit: "% of normal", good: [100, 99, 101], bad: [4, 97, 98], digits: 0 },
+  "HTR-LOOSE": { places: ["Terminal 1", "Terminal 2", "Terminal 3"], unit: "°C", good: [47, 46, 47], bad: [134, 58, 49], digits: 1 },
+  "HSE-CHAFE": { places: ["Bare wire on the hose"], unit: "mm", good: [0], bad: [55], digits: 0 },
+  "GDE-DRY": { places: ["Marked length of the rail"], unit: "mm", good: [0], bad: [260], digits: 0 },
+  "CLR-FOUL": { places: ["Oil inlet", "Oil outlet", "Air behind the fins"], unit: "°C", good: [62, 48, 41], bad: [79, 75, 31], digits: 1 },
+  "BRK-WEAR": { places: ["Stop 1", "Stop 2", "Stop 3"], unit: "s", good: [0.6, 0.6, 0.6], bad: [1.4, 1.5, 1.5], digits: 2 },
+  "BRK-DRAG": { places: ["Voltage at the magnet"], unit: "% of normal", good: [100], bad: [54], digits: 0 },
 };
 const HZ = 260, STEP = 1;
 /** `rpm`: speed of the shaft at this part. `seed`: the same check at the same minute shows the same thing on every device. */
@@ -42,9 +54,10 @@ export function read(plant: Plant, w: Pick<World, "wear" | "speed">, comp: numbe
     const code = wear && real ? wear.mode : "", hit = (name: string) => list.find(([n]) => n === name)?.[1] ?? 0, full = wear ? (MODES[wear.mode].gain.vibration ?? 0) * level * real : 0;
     if (code === "BRG-SPALL") [1, 0.55, 0.3].forEach((k, i) => add(hit("Damaged outer race") * (i + 1), full * k * 0.8));
     if (code === "CPL-ALIGN") add(2 * fr, full);
+    if (code === "FAN-DUST") add(fr, full);
     if (code === "SHF-CRACK") { add(fr, full * 0.6); add(2 * fr, full * 0.8); }
     if (code === "PMP-CAV") for (let k = 60; k < HZ; k++) h[k] += full * 0.22 * Math.abs(rng.normal());
-    const look: Record<string, string[]> = { bearing: ["Damaged outer race", "Damaged inner race"], coupling: ["Twice per turn"], shaft: ["Once per turn", "Twice per turn"], pump: ["Vanes"], gearbox: ["Tooth mesh"] };
+    const look: Record<string, string[]> = { bearing: ["Damaged outer race", "Damaged inner race"], coupling: ["Twice per turn"], shaft: ["Once per turn", "Twice per turn"], pump: ["Vanes"], gearbox: ["Tooth mesh"], fan: ["Once per turn"], chain: ["Chain links"] };
     return { ...none, kind: "spectrum", unit: "mm/s", from: 0, step: STEP, values: h.map((x) => Math.round(x * 100) / 100), marks: list.filter(([n, hz]) => look[c.type]?.includes(n) && hz < HZ).map(([text, at]) => ({ at: Math.round(at * 10) / 10, text })) };
   }
   const s = mode && SHOWS[mode.code];

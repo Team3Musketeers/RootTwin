@@ -1,606 +1,617 @@
-"""Build RootTwin_presentation.pptx with PowerPoint itself (COM automation, Windows + Office).
+"""Write the slides twice from one description: RootTwin_presentation.pptx (native text, shapes, charts with editable data, speaker
+notes, alternative texts, sections) and RootTwin_presentation.html (the same slides for a browser, no PowerPoint needed).
 
-Native PowerPoint objects throughout: theme colours and fonts, the "Title Only" layout's title
-placeholder on every slide, sections, native charts (editable data), speaker notes, alt text.
-Run:  python presentation/build_pptx.py        (writes the .pptx and slide PNGs in presentation/render/)
+Run:  python presentation/build_pptx.py        needs only python-pptx and Pillow, no Office
+Look: node presentation/render.mjs             pictures of all slides in presentation/render/, made from the .html with Chrome
 """
+import html
+import json
 import os
+import re
 import sys
 
-import pythoncom
-import win32com.client
+from lxml import etree
+from PIL import ImageFont
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.dml.color import RGBColor
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Pt
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.join(BASE, "img")
 OUT = os.path.join(BASE, "RootTwin_presentation.pptx")
-RENDER = os.path.join(BASE, "render")
 
 # Same tokens as the app (frontend/src/index.css)
 C = dict(bg="15181D", panel="1D2128", raised="262B33", line="3A4049", hair="2A2F37",
          ink="E9ECEF", muted="A0A8B5", dim="808999",
-         brand="F5C400", alarm="F0565B", warn="F0A020", ok="30A46C", sel="4C8FF5",
-         sa="C29200", sb="5B84CC")
+         brand="F5C400", alarm="F0565B", warn="F0A020", ok="30A46C", sel="4C8FF5", sb="5B84CC")
 HEAD = "Bahnschrift SemiBold SemiConden"
 BODY = "Bahnschrift"
-TRUE, FALSE = -1, 0
-STEPS = ["Problème", "Solution", "IA", "Technique", "Impact"]
+ALIGN = {1: PP_ALIGN.LEFT, 2: PP_ALIGN.CENTER, 3: PP_ALIGN.RIGHT}
+STEPS = ["La question", "Les agents", "La preuve", "Votre usine", "Le modèle"]
+rgb = lambda c: RGBColor.from_string(C.get(c, c))
+css = lambda c, a=1.0: "rgb({} {} {} / {:g})".format(*(int(C.get(c, c)[i:i + 2], 16) for i in (0, 2, 4)), a)
 
 
-def rgb(h):
-    h = C.get(h, h)
-    return int(h[0:2], 16) + (int(h[2:4], 16) << 8) + (int(h[4:6], 16) << 16)
+class Slide:
+    """One slide in both forms. All measures are points on a page of 960 x 540."""
+    def __init__(self, pres, layout):
+        self.p, self.h, self.title, self.notes = pres.slides.add_slide(layout), [], "", ""
+
+    def put(self, x, y, w, h, style="", inner="", attrs="", back=False):
+        s = f'<div style="left:{x:.2f}px;top:{y:.2f}px;width:{w:.2f}px;height:{h:.2f}px;{style}" {attrs}>{inner}</div>'
+        self.h.insert(0, s) if back else self.h.append(s)
 
 
-# ---------------------------------------------------------------- helpers
-def set_adj(shape, value):
-    """Adjustments.Item(1) = value (a parameterised property put, which dynamic dispatch cannot do)."""
-    adj = shape.Adjustments
-    adj._oleobj_.Invoke(adj._oleobj_.GetIDsOfNames("Item"), 0, pythoncom.DISPATCH_PROPERTYPUT, False, 1, value)
+def back(sl, shape):
+    """Behind everything else on the slide."""
+    tree = sl.p.shapes._spTree
+    tree.remove(shape._element)
+    tree.insert(2, shape._element)
 
 
-def text(sl, x, y, w, h, paras, size=12, color="muted", font=BODY, bold=False, align=1, anchor=1,
-         after=0, line=1.0, name=None, autosize=False, wrap=True, numbered=False, indent=24):
-    """paras: list of paragraphs; a paragraph is a str or a list of runs (str or (str, style))."""
-    shp = sl.Shapes.AddTextbox(1, x, y, w, h)
-    tf = shp.TextFrame2
-    tf.MarginLeft = tf.MarginRight = tf.MarginTop = tf.MarginBottom = 0
-    tf.WordWrap = TRUE if wrap else FALSE
-    tf.AutoSize = 1 if autosize else 0
-    tf.VerticalAnchor = anchor
-    full, spans = "", []
+def describe(shape, alt="", name=None):
+    e = shape._element.xpath(".//p:cNvPr")[0]
+    e.set("descr", alt)
+    if name:
+        shape.name = name
+
+
+def fr(s):
+    """French spacing: nothing breaks before : ; ? ! % € » or after «."""
+    s = re.sub(r" (?=[:;?!%€»])", "\u00a0", s).replace("« ", "«\u00a0")
+    return re.sub(r"(?<=\d) (?=\d{3}\b)", "\u202f", s)
+
+
+def face(font):
+    return f"font-family:{BODY},'Segoe UI',Arial,sans-serif;" + ("font-weight:600;font-stretch:87.5%;" if font == HEAD else "font-weight:400;font-stretch:100%;")
+
+
+def write(tf, paras, size, color, font, align, after, line):
+    """Text into a frame; gives the same text as HTML. A paragraph is a str or a list of runs, a run a str or (str, style)."""
+    out = []
     for i, p in enumerate(paras):
+        par = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        par.alignment, par.space_after, par.line_spacing = ALIGN[align], Pt(after), line
+        spans, big = [], 0
         for r in ([p] if isinstance(p, (str, tuple)) else p):
             t, st = (r, {}) if isinstance(r, str) else r
-            spans.append((len(full) + 1, len(t), st))
-            full += t
-        if i < len(paras) - 1:
-            full += "\r"
-    tr = tf.TextRange
-    tr.Text = full
-    tr.Font.Name, tr.Font.Size, tr.Font.Bold = font, size, TRUE if bold else FALSE
-    tr.Font.Fill.ForeColor.RGB = rgb(color)
-    pf = tr.ParagraphFormat
-    pf.Alignment, pf.SpaceAfter = align, after
-    pf.LineRuleWithin, pf.SpaceWithin = TRUE, line
-    if numbered:
-        pf.Bullet.Visible = TRUE
-        pf.Bullet.Type = 2                      # msoBulletNumbered
-        pf.Bullet.Style = 13                    # msoBulletArabicPlain
-        pf.Bullet.UseTextColor = FALSE
-        pf.Bullet.UseTextFont = FALSE
-        pf.Bullet.Font.Fill.ForeColor.RGB = rgb("brand")
-        pf.Bullet.Font.Name = HEAD
-        pf.LeftIndent, pf.FirstLineIndent = indent, -indent
-    for start, ln, st in spans:
-        if not st or not ln:
-            continue
-        c = shp.TextFrame.TextRange.Characters(start, ln)     # TextRange2.Characters fails over COM
-        if "font" in st:
-            c.Font.Name = st["font"]
-        if "size" in st:
-            c.Font.Size = st["size"]
-        if "color" in st:
-            c.Font.Color.RGB = rgb(st["color"])
-        if "bold" in st:
-            c.Font.Bold = TRUE if st["bold"] else FALSE
+            t = fr(t)
+            run, f, s, c = par.add_run(), st.get("font", font), st.get("size", size), st.get("color", color)
+            run.text, run.font.name, run.font.size, run.font.bold = t, f, Pt(s), False
+            run.font.color.rgb = rgb(c)
+            run._r.get_or_add_rPr().set("lang", "fr-FR")
+            big = max(big, s)
+            spans.append(f'<span style="{face(f)}font-size:{s}px;color:{css(c)}">{html.escape(t)}</span>')
+        out.append(f'<p style="margin:0 0 {after}px;line-height:{line * 1.2:.3f};font-size:{big}px;text-align:{["", "left", "center", "right"][align]}">{"".join(spans)}</p>')
+    return "".join(out)
+
+
+def text(sl, x, y, w, h, paras, size=12, color="muted", font=BODY, align=1, after=0, line=1.0, name=None):
+    shp = sl.p.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
+    tf = shp.text_frame
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.word_wrap, tf.vertical_anchor = True, MSO_ANCHOR.TOP
+    sl.put(x, y, w, h, "", write(tf, paras, size, color, font, align, after, line), 'class="t"')
     if name:
-        shp.Name = name
+        shp.name = name
     return shp
 
 
-def box(sl, x, y, w, h, fill=None, line=None, lw=0.75, kind=1, radius=None, transp=0.0, dash=False, name=None):
-    s = sl.Shapes.AddShape(kind, x, y, w, h)
+def alpha(fill, a):
+    c = fill._xPr.find(qn("a:solidFill"))[0]
+    etree.SubElement(c, qn("a:alpha")).set("val", str(round(a * 100000)))
+
+
+def box(sl, x, y, w, h, fill=None, line=None, radius=0, opacity=1.0, name=None, alt=""):
+    s = sl.p.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE if radius else MSO_SHAPE.RECTANGLE, Pt(x), Pt(y), Pt(w), Pt(h))
+    if radius:
+        s.adjustments[0] = min(0.5, radius / min(w, h))
+    s.shadow.inherit = False
     if fill:
-        s.Fill.Visible = TRUE
-        s.Fill.Solid()
-        s.Fill.ForeColor.RGB = rgb(fill)
-        s.Fill.Transparency = transp
+        s.fill.solid()
+        s.fill.fore_color.rgb = rgb(fill)
+        if opacity < 1:
+            alpha(s.fill, opacity)
     else:
-        s.Fill.Visible = FALSE
+        s.fill.background()
     if line:
-        s.Line.Visible = TRUE
-        s.Line.ForeColor.RGB = rgb(line)
-        s.Line.Weight = lw
-        if dash:
-            s.Line.DashStyle = 4
+        s.line.color.rgb, s.line.width = rgb(line), Pt(0.75)
     else:
-        s.Line.Visible = FALSE
-    if radius is not None and kind == 5:
-        set_adj(s, min(0.5, radius / min(w, h)))
-    s.Shadow.Visible = FALSE
-    if name:
-        s.Name = name
+        s.line.fill.background()
+    describe(s, alt, name)
+    sl.put(x, y, w, h, (f"background:{css(fill, opacity)};" if fill else "") + (f"box-shadow:inset 0 0 0 .75px {css(line)};" if line else "") + f"border-radius:{radius}px", "", f'role="img" aria-label="{html.escape(alt)}"' if alt else "")
     return s
 
 
-def arrow(sl, x1, y1, x2, y2, color="dim", w=1.5):
-    ln = sl.Shapes.AddLine(x1, y1, x2, y2)
-    ln.Line.ForeColor.RGB = rgb(color)
-    ln.Line.Weight = w
-    ln.Line.EndArrowheadStyle = 2
-    ln.Line.EndArrowheadLength = 2
-    ln.Line.EndArrowheadWidth = 2
-    return ln
+def fade(sl, x, y, w, h, stops, angle, name="Dégradé"):
+    """The background colour from one opacity to the next, over a photo. stops: (place 0..1, opacity)."""
+    s = sl.p.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(x), Pt(y), Pt(w), Pt(h))
+    s.shadow.inherit = False
+    s.line.fill.background()
+    pr = s._element.spPr
+    grad = etree.fromstring(f'<a:gradFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" rotWithShape="1"><a:gsLst>' + "".join(f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{C["bg"]}"><a:alpha val="{round(a * 100000)}"/></a:srgbClr></a:gs>' for p, a in stops) + f'</a:gsLst><a:lin ang="{angle * 60000}" scaled="0"/></a:gradFill>')
+    pr.insert(list(pr).index(pr.find(qn("a:prstGeom"))) + 1, grad)
+    describe(s, "", name)
+    sl.put(x, y, w, h, f"background:linear-gradient({90 if angle == 0 else 180}deg," + ",".join(f"{css('bg', a)} {p * 100:g}%" for p, a in stops) + ")")
 
 
-def pic(sl, f, x, y, w, alt, rounded=True, border=True, h=None):
-    s = sl.Shapes.AddPicture(os.path.join(IMG, f), FALSE, TRUE, x, y)
-    s.LockAspectRatio = TRUE
-    s.Width = w
-    if h:
-        s.LockAspectRatio = FALSE
-        s.Height = h
-    s.Left, s.Top = x, y
-    if rounded:
-        try:
-            s.AutoShapeType = 5
-            set_adj(s, 3 / min(s.Width, s.Height))
-        except Exception:
-            pass
-    if border:
-        s.Line.Visible = TRUE
-        s.Line.ForeColor.RGB = rgb("line")
-        s.Line.Weight = 0.75
-    s.AlternativeText = alt
+def area(sl, pts, color, opacity, alt, name):
+    b = sl.p.shapes.build_freeform(Pt(pts[0][0]), Pt(pts[0][1]))
+    b.add_line_segments([(Pt(x), Pt(y)) for x, y in pts[1:]], close=True)
+    s = b.convert_to_shape()
+    s.shadow.inherit = False
+    s.fill.solid()
+    s.fill.fore_color.rgb = rgb(color)
+    alpha(s.fill, opacity)
+    s.line.fill.background()
+    describe(s, alt, name)
+    sl.put(0, 0, 960, 540, "", f'<svg viewBox="0 0 960 540" role="img" aria-label="{html.escape(alt)}"><polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="{css(color, opacity)}"/></svg>')
+
+
+def arrow(sl, x1, y1, x2, y2, color="dim"):
+    ln = sl.p.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Pt(x1), Pt(y1), Pt(x2), Pt(y2))
+    ln.line.color.rgb, ln.line.width = rgb(color), Pt(1.5)
+    etree.SubElement(ln.line._get_or_add_ln(), qn("a:tailEnd")).set("type", "triangle")
+    sl.put(0, 0, 960, 540, "", f'<svg viewBox="0 0 960 540" aria-hidden="true"><path d="M{x1} {y1}H{x2 - 4}" stroke="{css(color)}" stroke-width="1.5"/><path d="M{x2} {y2}l-6 -3.5v7z" fill="{css(color)}"/></svg>')
+
+
+def pic(sl, f, x, y, w, alt, h=None, plain=False, behind=False):
+    s = sl.p.shapes.add_picture(os.path.join(IMG, f), Pt(x), Pt(y), Pt(w), Pt(h) if h else None)
+    h = s.height / 12700
+    if not plain:
+        s.auto_shape_type = MSO_SHAPE.ROUNDED_RECTANGLE
+        s._element.spPr.find(qn("a:prstGeom")).get_or_add_avLst().append(etree.fromstring(f'<a:gd xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="adj" fmla="val {round(3 / min(w, h) * 100000)}"/>'))
+        s.line.color.rgb, s.line.width = rgb("line"), Pt(0.75)
+    describe(s, alt)
+    if behind:
+        back(sl, s)
+    sl.put(x, y, w, h, "" if plain else f"border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px {css('line')}", f'<img src="img/{f}" alt="{html.escape(alt)}">', back=behind)
     return s
 
 
-def bleed(sl, f, alt=""):
-    s = sl.Shapes.AddPicture(os.path.join(IMG, f), FALSE, TRUE, 0, 0, 960, 540)
-    s.AlternativeText = alt
-    if not alt:
-        try:
-            s.Decorative = TRUE                   # shades and repeated photos: skipped by screen readers
-        except Exception:
-            pass
-    s.ZOrder(1)                                   # behind the layout's title placeholder
-    return s
+def width(s, size, font):
+    f = ImageFont.truetype("bahnschrift.ttf", 200)
+    try:
+        f.set_variation_by_name("SemiBold SemiCondensed" if font == HEAD else "Regular")
+    except (OSError, ValueError):
+        pass
+    return f.getlength(s) / 200 * size
 
 
 def rail(sl, step, idx, total):
-    names = []
-    t = sl.Shapes.AddPicture(os.path.join(IMG, "tile.png"), FALSE, TRUE, 48, 24, 14, 14)
-    t.AlternativeText = "Logo RootTwin"
-    names.append(t.Name)
-    names.append(text(sl, 67, 22.5, 70, 16, [[("Root", {"color": "ink"}), ("Twin", {"color": "muted"})]],
-                      size=12, font=HEAD, autosize=True, wrap=False).Name)
+    pic(sl, "tile.png", 48, 24, 14, "Logo RootTwin", plain=True)
+    text(sl, 67, 22.5, 74, 16, [[("Root", {"color": "ink"}), ("Twin", {"color": "muted"})]], size=12, font=HEAD)
     x = 150
     for k, label in enumerate(STEPS, start=1):
-        col = "ink" if k == step else ("muted" if k < step else "dim")
-        tb = text(sl, x, 23.5, 80, 14, [label], size=11, font=HEAD if k == step else BODY, color=col, autosize=True, wrap=False)
-        names.append(tb.Name)
+        font, w = HEAD if k == step else BODY, 0
+        w = width(label, 11, font)
+        text(sl, x, 23.5, w + 6, 14, [label], size=11, font=font, color="ink" if k == step else "muted" if k < step else "dim")
         if k == step:
-            names.append(box(sl, x, 41, tb.Width, 1.5, fill="brand").Name)
-        x += tb.Width + 18
-    names.append(text(sl, 812, 23.5, 100, 14, [f"{idx} / {total}"], size=11, color="dim", align=3).Name)
-    g = sl.Shapes.Range(names).Group()
-    g.Name = "Plan"
+            box(sl, x, 41, w, 1.5, fill="brand")
+        x += w + 20
+    text(sl, 812, 23.5, 100, 14, [f"{idx} / {total}" if total else idx], size=11, color="dim", align=3)
 
 
-def title(sl, s, x=48, y=66, w=864, h=80, size=None):
-    ph = sl.Shapes.Placeholders(1)
-    ph.TextFrame2.TextRange.Text = s
-    ph.Left, ph.Top, ph.Width, ph.Height = x, y, w, h
-    if size:
-        ph.TextFrame2.TextRange.Font.Size = size
-    return ph
+def title(sl, s, x=48, y=58, w=864, h=60, size=27, runs=None):
+    ph = sl.p.shapes.title
+    ph.left, ph.top, ph.width, ph.height = Pt(x), Pt(y), Pt(w), Pt(h)
+    tf = ph.text_frame
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.word_wrap, tf.vertical_anchor = True, MSO_ANCHOR.TOP
+    sl.title = fr(s)
+    sl.put(x, y, w, h, "", write(tf, [runs or s], size, "ink", HEAD, 1, 0, 0.95), 'class="t" role="heading" aria-level="1"')
+    sl.p.shapes._spTree.append(ph._element)                                   # above photos and fades
 
 
 def notes(sl, s):
-    sl.NotesPage.Shapes.Placeholders(2).TextFrame.TextRange.Text = s
+    sl.notes = fr(s)
+    sl.p.notes_slide.notes_text_frame.text = sl.notes
 
 
-def chart_base(ch):
-    ch.ChartArea.Format.Fill.Visible = FALSE
-    ch.ChartArea.Format.Line.Visible = FALSE
-    ch.PlotArea.Format.Fill.Visible = FALSE
-    f = ch.ChartArea.Format.TextFrame2.TextRange.Font
-    f.Name = BODY
-    f.Fill.ForeColor.RGB = rgb("muted")
+def chart(sl, x, y, w, h, head, cats, series, top, step, alt, name):
+    """Grouped columns: native in PowerPoint, drawn in the page. series: (name, values, colour)."""
+    data = CategoryChartData()
+    data.categories = cats
+    for n, values, _ in series:
+        data.add_series(n, values)
+    gf = sl.p.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Pt(x), Pt(y), Pt(w), Pt(h), data)
+    describe(gf, alt, name)
+    ch, many = gf.chart, len(series) > 1
+    ch.font.name, ch.font.size = BODY, Pt(12)
+    ch.font.color.rgb = rgb("muted")
+    ch.has_title = True
+    r = ch.chart_title.text_frame.paragraphs[0].add_run()
+    r.text, r.font.name, r.font.size, r.font.bold = head, HEAD, Pt(15), False
+    r.font.color.rgb = rgb("ink")
+    ch.has_legend = many
+    if many:
+        ch.legend.position, ch.legend.include_in_layout = XL_LEGEND_POSITION.TOP, False
+    plot = ch.plots[0]
+    plot.gap_width, plot.overlap, plot.has_data_labels = 60 if many else 80, -5, True
+    dl = plot.data_labels
+    dl.position, dl.font.size, dl.font.bold = XL_LABEL_POSITION.OUTSIDE_END, Pt(12), True
+    dl.font.color.rgb = rgb("ink")
+    for s, (_, _, c) in zip(plot.series, series):
+        s.format.fill.solid()
+        s.format.fill.fore_color.rgb = rgb(c)
+    va, ca = ch.value_axis, ch.category_axis
+    va.minimum_scale, va.maximum_scale, va.major_unit = 0, top, step
+    va.major_gridlines.format.line.color.rgb, va.major_gridlines.format.line.width = rgb("hair"), Pt(0.75)
+    va.format.line.fill.background()
+    va.tick_labels.font.size = Pt(10)
+    va.tick_labels.font.color.rgb = rgb("dim")
+    ca.format.line.color.rgb = rgb("line")
+    ca.tick_labels.font.color.rgb = rgb("ink")
+    # the same as a picture for the page
+    t = lambda px, py, s, sz, c, a="middle", f=BODY: f'<text x="{px:.1f}" y="{py:.1f}" text-anchor="{a}" style="{face(f)}font-size:{sz}px" fill="{css(c)}">{html.escape(s)}</text>'
+    X0, X1, Y0, Y1, o = 34, w - 6, h - 24, 66 if many else 40, []
+    Y = lambda v: Y0 - (Y0 - Y1) * v / top
+    o.append(t(w / 2, 18, head, 15, "ink", f=HEAD))
+    if many:
+        lx = w / 2 - sum(width(n, 12, BODY) + 34 for n, _, _ in series) / 2
+        for n, _, c in series:
+            o += [f'<rect x="{lx:.1f}" y="33" width="10" height="10" rx="1.5" fill="{css(c)}"/>', t(lx + 16, 42, n, 12, "muted", "start")]
+            lx += width(n, 12, BODY) + 34
+    for v in range(0, top + 1, step):
+        o += [f'<path d="M{X0} {Y(v):.1f}H{X1}" stroke="{css("line" if v == 0 else "hair")}" stroke-width=".75"/>', t(X0 - 7, Y(v) + 3.5, str(v), 10, "dim", "end")]
+    slot, gap = (X1 - X0) / len(cats), 0.6 if many else 0.8
+    bw = slot / (len(series) * 1.05 + gap)
+    for i, cat in enumerate(cats):
+        o.append(t(X0 + slot * (i + 0.5), h - 7, cat, 12, "ink"))
+        for k, (_, values, c) in enumerate(series):
+            bx = X0 + slot * i + bw * gap / 2 + k * bw * 1.05
+            o += [f'<rect x="{bx:.1f}" y="{Y(values[i]):.1f}" width="{bw:.1f}" height="{Y0 - Y(values[i]):.1f}" fill="{css(c)}"/>', t(bx + bw / 2, Y(values[i]) - 5, f"{values[i]:g}".replace(".", ","), 12, "ink", f=HEAD)]
+    sl.put(x, y, w, h, "", f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{html.escape(alt)}">{"".join(o)}</svg>')
 
 
-def fill_data(ch, rows, fmt=None):
-    cd = ch.ChartData
-    try:
-        cd.ActivateChartDataWindow()
-    except Exception:
-        cd.Activate()
-    wb = cd.Workbook
-    ws = wb.Worksheets(1)
-    ws.Range("A1:E12").ClearContents()
-    n, m = len(rows), len(rows[0])
-    rng = f"A1:{'ABCDE'[m - 1]}{n}"
-    ws.Range(rng).Value = rows
-    if ws.ListObjects.Count:                       # older chart sheets hold the data in a table
-        ws.ListObjects(1).Resize(ws.Range(rng))
-    for r_, f_ in (fmt or {}).items():
-        ws.Range(r_).NumberFormat = f_            # English codes over COM, displayed in the user's locale
-    ch.SetSourceData(f"='{ws.Name}'!$A$1:${'ABCDE'[m - 1]}${n}", 2)
-    wb.Close()
+# ---------------------------------------------------------------- the file around the slides
+def theme(pres):
+    """Colours and fonts of the app in the theme: new text and new slides made in PowerPoint fit this dark deck."""
+    master = pres.slide_master
+    part = next(r.target_part for r in master.part.rels.values() if r.reltype.endswith("/theme"))
+    x = etree.fromstring(part.blob)
+    a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    for tag, c in zip(("dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"),
+                      (C["ink"], C["bg"], C["muted"], C["panel"], C["brand"], C["sb"], C["dim"], C["alarm"], C["warn"], C["ok"], C["sel"], C["muted"])):
+        e = x.find(f".//{a}clrScheme/{a}{tag}")
+        e.clear()
+        etree.SubElement(e, f"{a}srgbClr").set("val", c)
+    for tag, f in (("majorFont", HEAD), ("minorFont", BODY)):
+        x.find(f".//{a}{tag}/{a}latin").set("typeface", f)
+    part._blob = etree.tostring(x, xml_declaration=True, encoding="UTF-8", standalone=True)
+    master.background.fill.solid()
+    master.background.fill.fore_color.rgb = rgb("bg")
 
 
-def axis_style(ax, color="dim", size=10, grid=True, line=False):
-    ax.TickLabels.Font.Size = size
-    ax.TickLabels.Font.Color = rgb(color)
-    ax.Format.Line.Visible = TRUE if line else FALSE
-    if line:
-        ax.Format.Line.ForeColor.RGB = rgb("line")
-    ax.HasMajorGridlines = grid
-    if grid:
-        ax.MajorGridlines.Format.Line.ForeColor.RGB = rgb("hair")
-        ax.MajorGridlines.Format.Line.Weight = 0.75
+def sections(pres, secs):
+    ids = [s.get("id") for s in pres.slides._sldIdLst]
+    p14, items = "http://schemas.microsoft.com/office/powerpoint/2010/main", sorted(secs.items(), key=lambda kv: kv[1])
+    ends = [i for _, i in items[1:]] + [len(ids) + 1]
+    body = "".join(f'<p14:section name="{html.escape(n)}" id="{{{k:08X}-0000-4000-8000-{k:012X}}}"><p14:sldIdLst>' + "".join(f'<p14:sldId id="{ids[i - 1]}"/>' for i in range(a, b)) + "</p14:sldIdLst></p14:section>" for k, ((n, a), b) in enumerate(zip(items, ends), start=1))
+    ext = etree.fromstring(f'<p:ext xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" uri="{{521415D9-36F7-43E2-AB2F-B90AF26B5E84}}"><p14:sectionLst xmlns:p14="{p14}">{body}</p14:sectionLst></p:ext>')
+    root = pres.part._element
+    lst = root.find(qn("p:extLst"))
+    if lst is None:
+        lst = etree.SubElement(root, qn("p:extLst"))
+    lst.append(ext)
 
 
-# ---------------------------------------------------------------- build
 def build():
-    app = win32com.client.gencache.EnsureDispatch("PowerPoint.Application")   # early binding: steadier than dynamic dispatch
-    pres = app.Presentations.Add(TRUE)            # native charts need a document window
-    try:
-        app.WindowState = 2                       # minimised
-    except Exception:
-        pass
-    try:
-        fill_deck(pres)
-    finally:
-        pres.Saved = TRUE
-        pres.Close()
+    pres = Presentation()
+    pres.slide_width, pres.slide_height = Pt(960), Pt(540)
+    pres.core_properties.title, pres.core_properties.author, pres.core_properties.language = "RootTwin : présentation au jury", "Team3Musketeers", "fr-FR"
+    theme(pres)
+    slides = deck(pres, pres.slide_layouts[5])                                 # "Title Only"
+    pres.save(OUT)
+    web(slides)
+    print("saved", OUT, len(slides), "slides")
 
 
-def fill_deck(pres):
-    pres.PageSetup.SlideWidth, pres.PageSetup.SlideHeight = 960, 540
-
-    # theme: dk1 carries the light text colour and lt1 the dark background, so new text and
-    # new slides added in PowerPoint come out readable on this dark deck
-    theme = pres.SlideMaster.Theme
-    scheme = theme.ThemeColorScheme
-    for i, h in enumerate(["E9ECEF", "15181D", "A0A8B5", "1D2128", "F5C400", "C29200",
-                           "5B84CC", "F0565B", "F0A020", "30A46C", "4C8FF5", "A0A8B5"], start=1):
-        scheme.Colors(i).RGB = rgb(h)
-    theme.ThemeFontScheme.MajorFont(1).Name = HEAD
-    theme.ThemeFontScheme.MinorFont(1).Name = BODY
-    master = pres.SlideMaster
-    master.Background.Fill.Solid()
-    master.Background.Fill.ForeColor.RGB = rgb("bg")
-
-    layouts = master.CustomLayouts
-    title_only = next((layouts(i) for i in range(1, layouts.Count + 1)
-                       if layouts(i).Name in ("Title Only", "Titre seul")), layouts(6))
-    for shp in [s for s in master.Shapes] + [s for s in title_only.Shapes]:
-        if shp.Type == 14 and shp.PlaceholderFormat.Type in (1, 3):     # title placeholders
-            tf = shp.TextFrame2
-            tf.MarginLeft = tf.MarginRight = tf.MarginTop = tf.MarginBottom = 0
-            tf.VerticalAnchor = 1
-            tf.WordWrap = TRUE
-            tf.AutoSize = 0
-            r = tf.TextRange
-            r.Font.Name, r.Font.Size, r.Font.Bold = HEAD, 32, FALSE
-            r.Font.Fill.ForeColor.RGB = rgb("ink")
-            r.ParagraphFormat.Alignment = 1
-            r.ParagraphFormat.LineRuleWithin, r.ParagraphFormat.SpaceWithin = TRUE, 0.95
-            shp.Left, shp.Top, shp.Width, shp.Height = 48, 66, 864, 80
-
+def deck(pres, title_only):
     total = 11
-    secs = {}
+    secs, slides = {}, []
 
     def new(idx, section):
-        sl = pres.Slides.AddSlide(idx, title_only)
-        if section not in secs:
-            secs[section] = idx
-        return sl
+        slides.append(Slide(pres, title_only))
+        secs.setdefault(section, idx)
+        return slides[-1]
+
+    def picture_text(sl, x, y, w, h3, body, size=12):
+        text(sl, x, y, w, 74, [[(h3, {"font": HEAD, "size": size + 4, "color": "ink"})], body], size=size, line=1.05, after=2)
 
     # 1 ─ title
     sl = new(1, "Ouverture")
-    bleed(sl, "shade_left.png")                   # each bleed goes to the back: shade first, photo under it
-    bleed(sl, "hero3_169.jpg", "Vue 3D de la ligne dans RootTwin : convoyeur, centre d'usinage CNC, presse et cellule de soudage robotisée")
-    t = sl.Shapes.AddPicture(os.path.join(IMG, "tile.png"), FALSE, TRUE, 60, 120, 59, 59)
-    t.AlternativeText = "Logo RootTwin"
-    ph = title(sl, "RootTwin", x=134, y=110, w=420, h=80, size=75)
-    ph.TextFrame.TextRange.Characters(5, 4).Font.Color.RGB = rgb("muted")
-    text(sl, 60, 220, 440, 70, ["Voir la panne venir, la comprendre,la réparer en sécurité."], size=28, font=HEAD, color="ink", line=0.95)
-    text(sl, 60, 296, 380, 40, ["Le jumeau numérique 3D d'une ligne de production, avec une IA de maintenance qui détecte, explique et guide la réparation."], size=13, line=1.1)
-    text(sl, 60, 462, 400, 34, ["Hackathon Capgemini, décembre 2026", "Équipe Team3Musketeers : 3 personnes, 13 jours"], size=11, line=1.1)
-    notes(sl, "Bonjour. Nous sommes Team3Musketeers. En une phrase : RootTwin permet à une usine de voir une panne arriver, de comprendre d'où elle vient et de la réparer en sécurité, et permet aux techniciens de s'y entraîner avant qu'elle n'arrive. Tout ce que vous allez voir est une vraie capture de notre application.")
+    pic(sl, "ops_hall.jpg", 258, 0, 702, "La salle de contrôle de RootTwin : cinq postes d'une ligne de production dans un hall, tous en marche", plain=True, behind=True)
+    fade(sl, 258, 0, 340, 540, ((0, 1), (1, 0)), 0)                           # the photo fades into the background
+    pic(sl, "tile.png", 60, 120, 59, "Logo RootTwin", plain=True)
+    title(sl, "RootTwin", x=134, y=106, w=420, h=90, size=75, runs=["Root", ("Twin", {"color": "muted"})])
+    text(sl, 60, 220, 420, 70, ["La meilleure panne est celle qui n'arrive pas."], size=30, font=HEAD, color="ink", line=0.95)
+    text(sl, 60, 304, 360, 60, ["Des agents remarquent la pièce qui s'use, préparent le remplacement et demandent votre accord. Avant l'arrêt."], size=14, line=1.1)
+    text(sl, 60, 462, 400, 34, ["Techathon Capgemini 2026, finale", "Équipe Team3Musketeers"], size=11, line=1.1)
+    notes(sl, "Bonjour, nous sommes Team3Musketeers. En demi-finale, vous nous avez posé une question. Nous avons construit la réponse. (10 secondes)")
 
-    # 2 ─ problem
-    sl = new(2, "Problème")
+    # 2 ─ the question of the jury, and the time an agent gives
+    sl = new(2, "La question")
     rail(sl, 1, 2, total)
-    title(sl, "Une machine tombe en panne, toute la ligne s'arrête.")
-    text(sl, 48, 160, 280, 80, [[("11", {}), (" %", {"size": 38, "color": "muted"})]], size=75, font=HEAD, color="ink", line=0.9)
-    text(sl, 48, 245, 280, 60, ["du chiffre d'affaires des 500 plus grands industriels part en arrêts non planifiés, soit près de 1 400 milliards de dollars par an."], size=13, color="ink", line=1.1)
-    text(sl, 48, 312, 280, 14, ["Source : Siemens, The True Cost of Downtime 2024"], size=9.5, color="dim")
-    pains = [("La panne se propage", "Sur une ligne en série, l'amont se bloque et l'aval manque de pièces : on perd la production de toute la ligne, pas d'une seule machine."),
-             ("Une alerte ne dit pas quoi faire", "Le technicien doit encore trouver la cause racine, choisir qui intervient et appliquer la consignation avant de toucher la machine."),
-             ("On ne s'entraîne pas sur une vraie panne", "Impossible de casser une machine pour former les nouveaux techniciens.")]
-    y = 165
-    for h3, body in pains:
-        box(sl, 380, y, 1.5, 58 if len(body) > 90 else 40, fill="line")
-        text(sl, 394, y, 518, 62, [[(h3, {"font": HEAD, "size": 17, "color": "ink"})], body], size=12, line=1.05, after=2)
-        y += 74 if len(body) > 90 else 56
-    stations = [("Vision", "Bloquée", "warn"), ("Usinage CNC", "Bloquée", "warn"), ("Presse", "En panne", "alarm"),
-                ("Soudage", "Attend des pièces", "warn"), ("Palettisation", "Attend des pièces", "warn")]
-    for k, (nm, st, lv) in enumerate(stations):
-        x = 48 + k * 181.5
-        if lv == "alarm":
-            box(sl, x, 410, 138, 60, fill="alarm", transp=0.86, line="alarm", lw=1.5, kind=5, radius=3)
-            box(sl, x + 12, 447.5, 8, 8, fill="alarm")
+    title(sl, "« Un technicien voit la panne et la répare. À quoi servent vos agents ? »")
+    text(sl, 48, 104, 864, 30, [[("Vous avez raison, il la répare. ", {"color": "ink", "font": HEAD}), ("Mais quand il la voit, il est déjà trop tard pour commander la pièce.", {})]], size=17)
+    x0, x1, base, top = 48, 912, 404, 206
+    X = lambda p: x0 + (x1 - x0) * p / 100
+    curve = [(X(0), base)] + [(X(p), base - (base - top) * (p / 100) ** 3.2) for p in range(5, 101, 5)] + [(X(100), base)]          # slowly, then fast
+    area(sl, curve, "warn", 0.28, "L'usure d'une pièce, du premier dommage à l'arrêt. Les agents la remarquent après 8 % du chemin, un seuil d'alarme après 89 %, une personne en ronde après 94 %", "Usure de la pièce")
+    box(sl, x0, base, x1 - x0, 1, fill="line")
+    box(sl, X(8), 268, X(89) - X(8), 38, fill="brand", opacity=0.12, name="Temps gagné")
+    text(sl, X(8) + 12, 278, X(89) - X(8) - 24, 20, [[("Le temps que l'agent vous donne : ", {"color": "ink", "font": HEAD}), ("commander, choisir la personne, attendre la pause", {"color": "ink"})]], size=14)
+    for p, lab, col, up in ((8, "Les agents", "brand", True), (89, "Seuil d'alarme", "sel", True), (94, "Personne en ronde", "ink", False)):
+        box(sl, X(p) - 0.75, 212 if up else 206, 1.5, base - (212 if up else 206) + (0 if up else 14), fill=col)
+        if up:
+            text(sl, X(p) - (0 if p < 50 else 140), 168, 140, 42, [[(f"{p} %", {"font": HEAD, "size": 21, "color": col})], [(lab, {"color": "ink"})]], size=12, align=1 if p < 50 else 3)
         else:
-            box(sl, x, 410, 138, 60, fill="panel", line="warn", lw=1, kind=5, radius=3)
-            box(sl, x + 11, 446.5, 10, 9, fill="warn", kind=7)
-        text(sl, x + 12, 418, 120, 20, [nm], size=16, font=HEAD, color="ink")
-        text(sl, x + 27, 444, 110, 14, [st], size=11, color="ink" if lv == "alarm" else "muted", bold=lv == "alarm")
-        if k < 4:
-            arrow(sl, x + 142, 440, x + 177, 440)
-    text(sl, 48, 482, 200, 14, ["Sens des pièces"], size=10, color="dim")
-    notes(sl, "Le problème. Une ligne de production est en série : quand la presse tombe en panne, la vision et le CNC en amont se bloquent, le soudage et la palettisation en aval n'ont plus de pièces. Selon Siemens, les arrêts non planifiés coûtent 11 % du chiffre d'affaires des 500 plus grands industriels. Les outils de maintenance prédictive lèvent des alertes, mais ne disent pas d'où vient la panne, qui doit intervenir, ni comment le faire en sécurité. Et on ne peut pas casser une machine pour former les gens.")
+            text(sl, X(p) - 160, 420, 154, 42, [[(f"{p} %", {"font": HEAD, "size": 21, "color": col})], [(lab, {"color": "ink"})]], size=12, align=3)
+    text(sl, x0, 412, 200, 16, ["Premier dommage"], size=11, color="dim")
+    text(sl, x1 - 60, 412, 60, 16, ["Arrêt"], size=11, color="alarm", align=3)
+    text(sl, 48, 474, 864, 30, ["Moment où chacun remarque la panne, médiane sur 261 pannes simulées. 15 n'ont pas été vues par les agents : ces pièces n'avaient aucun capteur proche."], size=10.5, color="dim")
+    notes(sl, "Vous nous avez dit : un technicien voit la panne et la répare. C'est vrai. Mais regardez quand. Voici la vie d'une pièce qui s'use, du premier dommage jusqu'à l'arrêt. Une personne en ronde la remarque après 94 % du chemin. Un seuil d'alarme, après 89 %. Nos agents, après 8 %. Tout ce qui est entre les deux, c'est le temps que l'agent donne au technicien : commander la pièce, choisir la personne, attendre la pause. C'est une simulation, et nous le dirons chaque fois. (35 secondes)")
 
-    # 3 ─ solution
-    sl = new(3, "Solution")
+    # 3 ─ the quiet bearing: seen
+    sl = new(3, "Les agents")
     rail(sl, 2, 3, total)
-    title(sl, "RootTwin : toute la ligne en 3D, surveillée par une IA de maintenance.")
-    steps = [("Détecter", "l'anomalie, avant l'arrêt"), ("Expliquer", "quels capteurs, quelle panne probable"),
-             ("Diagnostiquer", "la cause racine, sur toute la ligne"), ("Décider", "qui intervient, et quand"),
-             ("Réparer", "guidé pas à pas, consignation comprise")]
-    text(sl, 48, 165, 280, 270, [[(v, {"font": HEAD, "size": 19, "color": "ink"}), ("\v" + d, {})] for v, d in steps],
-         size=12, color="muted", after=9, line=1.0, numbered=True, indent=26)
-    pic(sl, "hero2_clean.jpg", 350, 165, 562, "Vue d'ensemble de la ligne : vision, CNC, presse, cellule de soudage, palettisation, robots mobiles et passerelle")
-    text(sl, 350, 432, 562, 34, ["Le jumeau tourne en temps réel : 11 machines, 3 robots mobiles, pièces et opérateurs. Le même modèle de ligne sert à la démo, à l'entraînement de l'IA et au mode jeu."], size=11, line=1.1)
-    notes(sl, "La solution : RootTwin, un jumeau numérique 3D de toute la ligne, branché sur une chaîne d'IA de maintenance. Cinq étapes : détecter l'anomalie avant l'arrêt, expliquer quels capteurs la déclenchent, trouver la cause racine sur toute la ligne, décider qui intervient et quand, puis guider la réparation pas à pas, consignation comprise. Le même modèle sert à la démo, à l'IA et à la formation.")
+    title(sl, "09 h 41. La presse tourne bien. Les agents ont déjà un doute.")
+    pic(sl, "ops_seen.jpg", 48, 128, 640, "Le roulement d'entrée de la presse, éclaté en 3D. Au-dessus, la courbe de son usure : vu par les agents tout à gauche, une personne le remarquerait loin à droite, puis l'arrêt")
+    for k, (h3, body) in enumerate((("Aucune alarme", "La vibration a bougé de 6,7 %. Le seuil habituel est encore loin."),
+                                    ("Une pièce nommée", "Pas « vibration haute », mais « roulement d'entrée, bague extérieure »."),
+                                    ("Un avenir visible", "La courbe montre quand une personne l'entendrait, et quand tout s'arrête."))):
+        picture_text(sl, 712, 136 + k * 100, 200, h3, body, 12.5)
+    text(sl, 48, 486, 864, 16, ["Histoire « Le roulement silencieux », dans la salle de contrôle. Usine, personnes et prix inventés."], size=10.5, color="dim")
+    notes(sl, "DÉMO EN DIRECT ICI si tout va bien : page ?ops&lang=fr, les 60 secondes du script (docs/JUDGES_SCRIPT.md), puis reprendre à la diapositive 5. Sinon, raconter : Il est 9 h 41. La presse tourne, aucune alarme. Mais la vibration d'un roulement a quitté sa propre normale, de 6,7 %. Les agents ouvrent la machine en 3D et nomment la pièce. En haut, son avenir : ici les agents l'ont vue, là une personne l'entendrait, et là tout s'arrête. (25 secondes)")
 
-    # 4 ─ alarm to part
-    sl = new(4, "Solution")
+    # 4 ─ the quiet bearing: one question, one plan, one yes
+    sl = new(4, "Les agents")
     rail(sl, 2, 4, total)
-    title(sl, "De l'alarme à la pièce fautive, en un clic.")
-    pic(sl, "annunciator.jpg", 48, 150, 650, "Barre d'état : 1 alarme, 1 nouvelle ; le poste PRS (presse) est allumé en rouge", rounded=False)
-    text(sl, 720, 145, 192, 46, ["L'annonciateur reprend les codes des salles de contrôle (ISA-101, ISA-18.2) : seul l'anormal est en couleur."], size=10.5, line=1.05)
-    pic(sl, "locate.jpg", 48, 215, 520, "La presse isolée et éclatée ; le roulement d'entrée PRS-0270 est entouré en rouge")
-    callouts = [("L'alarme s'allume", "Le poste PRS clignote en rouge tant que personne ne l'a acquittée."),
-                ("« Localiser »", "La caméra vole jusqu'à la presse, l'isole du reste de l'usine et l'éclate pièce par pièce."),
-                ("La pièce fautive en rouge", "Roulement d'entrée PRS-0270, avec ses mesures en direct et la consigne de maintenance.")]
-    text(sl, 605, 220, 307, 270, [[(h, {"font": HEAD, "size": 16, "color": "ink"}), ("\v" + d, {})] for h, d in callouts],
-         size=11.5, after=14, line=1.05, numbered=True, indent=26)
-    notes(sl, "Ce que voit l'opérateur. En haut, l'annonciateur : comme dans une salle de contrôle, seul ce qui est anormal est en couleur. La presse clignote en rouge. Un clic sur « Localiser » : la caméra vole jusqu'à la presse, l'isole, l'éclate, et le roulement fautif apparaît en rouge avec ses mesures.")
+    title(sl, "Une question, un plan avec son prix, et un humain qui dit oui.")
+    cols = [(48, 280, "1", "Ils demandent", "Un signal peut mentir. Une seule mesure, machine en marche : confirmé."),
+            (352, 256, "2", "Ils calculent", "240 futurs essayés. Ne rien faire : 39 700 €. Cette nuit : 2 300 €, risque compris."),
+            (632, 280, "3", "Vous décidez", "Le Gardien signale 12 % de risque. Vous approuvez, puis le technicien consigne.")]
+    for x, w, n, h3, body in cols:
+        text(sl, x, 128, w, 66, [[(n + "  ", {"font": HEAD, "size": 18, "color": "brand"}), (h3, {"font": HEAD, "size": 18, "color": "ink"})], body], size=12, line=1.05, after=3)
+    pic(sl, "ops_ask.jpg", 48, 206, 280, "Carte du technicien : poser le stylo vibromètre sur le roulement d'entrée. Boutons : y aller, Amal ou Noor")
+    pic(sl, "ops_plan.jpg", 352, 206, 218, "Liste des plans avec leur prix et leur risque. Le premier : pendant l'entretien de nuit, 2 300 €")
+    pic(sl, "ops_lock.jpg", 632, 206, 280, "Consignation : six étapes à mettre dans le bon ordre avant de toucher la machine")
+    text(sl, 48, 330, 280, 150, [[("0 panne", {"font": HEAD, "size": 30, "color": "ink"})], [("420 € avec les agents", {"size": 14, "color": "ink"})],
+                                 [("Le même poste sans eux : 1 panne, 48 900 €", {"size": 12})], [("Simulé, prix inventés, mêmes pannes et mêmes personnes", {"size": 10, "color": "dim"})]], after=4)
+    notes(sl, "Un signal peut mentir. Alors les agents posent une seule question au technicien : une mesure, machine en marche. C'est confirmé. Ils essaient 240 futurs. Ne rien faire coûterait environ 40 000 euros. Cette nuit, pendant l'entretien prévu : 2 300, risque compris. Un autre agent, le Gardien, prévient : 12 % de risque de casse avant, la limite est 8. Et c'est un humain qui dit oui. Le technicien garde ses mains, son jugement et son cadenas. À la fin du poste : 420 euros. Le même poste sans agents : une panne, 48 900. (35 secondes)")
 
-    # 5 ─ measure, repair, train
-    sl = new(5, "Solution")
+    # 5 ─ the agents
+    sl = new(5, "Les agents")
     rail(sl, 2, 5, total)
-    title(sl, "Mesurer, réparer en sécurité, et s'entraîner.")
-    pic(sl, "bench.jpg", 48, 145, 520, "Banc de réparation : capots et engrenages posés sur le chariot, bac à rebut rouge, caisse de pièces neuves")
-    text(sl, 48, 421, 520, 34, [[("Banc de réparation. ", {"color": "ink", "font": HEAD}), ("Consignation en 4 étapes, puis démontage : les capots vont sur le chariot, la pièce usée à la benne, la neuve sort de la caisse.", {})]], size=10.5, line=1.1)
-    pic(sl, "thermal_crop.jpg", 592, 145, 320, "Caméra thermique : le roulement apparaît orange, plus chaud que les pièces voisines")
-    text(sl, 592, 284, 320, 34, [[("Diagnostic par la mesure. ", {"color": "ink", "font": HEAD}), ("Caméra thermique, vibromètre, multimètre : le roulement chauffe à 104 °C.", {})]], size=10.5, line=1.1)
-    pic(sl, "game_crop.jpg", 592, 326, 320, "Mode jeu : ordre de travail WO-0001 issu d'une alerte précoce de l'IA, budget de 1 000 euros")
-    text(sl, 592, 465, 320, 34, [[("Mode jeu. ", {"color": "ink", "font": HEAD}), ("8 h de poste en 8 min : les alertes précoces de l'IA deviennent des ordres de travail, avec budget et score.", {})]], size=10.5, line=1.1)
-    notes(sl, "Ensuite, le technicien mesure : caméra thermique, vibromètre, multimètre. Ici le roulement chauffe à 104 degrés. Le banc de réparation impose la consignation en quatre étapes avant le démontage ; sauter la consignation coûte 500 euros dans le jeu. Et en mode jeu, un poste de 8 heures dure 8 minutes : les alertes précoces de l'IA deviennent des ordres de travail, avec un budget et un score comparé à celui de l'IA.")
-
-    # 6 ─ agents
-    sl = new(6, "IA")
-    rail(sl, 3, 6, total)
-    title(sl, "Des agents IA qui perçoivent, raisonnent et agissent, sous le contrôle du technicien.")
-    text(sl, 48, 168, 560, 14, [[("Entrée : ", {}), ("capteurs de la ligne", {"color": "ink", "font": HEAD}), (" (vibration, température, courant, pression) via MQTT", {})]], size=11)
-    text(sl, 612, 168, 300, 14, [[("Sortie : ", {}), ("commandes sur la ligne", {"color": "ink", "font": HEAD})]], size=11, align=3)
-    agents = [("Détecteur", "Repère l'anomalie avant l'arrêt et estime la durée de vie restante.", "Isolation Forest, autoencodeur, LSTM et TCN"),
-              ("Explicateur", "Dit quels capteurs ont déclenché l'alerte et quelles pannes sont candidates.", "SHAP, signatures de pannes, classifieur TCN"),
-              ("Diagnostic", "Trouve la cause racine et sépare la panne de ses conséquences.", "Graphe de propagation, réseau bayésien"),
-              ("Copilote", "Donne la procédure de réparation, consignation en premier, avec ses sources.", "LLM Claude et RAG sur 11 manuels ; « pas de source, pas de réponse »"),
-              ("Planificateur", "Choisit qui intervient et quand, puis envoie l'ordre sur la ligne.", "Règles, OR-Tools CP-SAT, apprentissage par renforcement (PPO)")]
-    cw = (864 - 4 * 11) / 5
+    title(sl, "Six agents, un métier chacun. L'un d'eux a le droit de dire non.")
+    agents = [("Veilleur", "Compare chaque signal à sa propre normale, toutes les cinq minutes.", "Statistique cumulée, pas de seuil fixe"),
+              ("Diagnosticien", "Nomme la pièce et la panne, ou avoue qu'il ne connaît pas ce motif.", "Bayes, 20 pièces, 29 façons de casser"),
+              ("Prévisionniste", "Dit combien de temps il reste, avec une fourchette.", "120 versions de l'avenir"),
+              ("Planificateur", "Cherche la pièce, la personne et la pause, et chiffre chaque option.", "24 futurs simulés par option"),
+              ("Gardien", "Vérifie chaque plan contre sept règles. Il peut refuser.", "Risque, preuve, habilitation, coût"),
+              ("Apprenti", "Compare la prévision à la pièce démontée et corrige.", "Bilan affiché, autonomie méritée")]
+    cw = (864 - 2 * 14) / 3
     for k, (nm, does, how) in enumerate(agents):
-        x = 48 + k * (cw + 11)
-        box(sl, x, 200, cw, 168, fill="panel", line="hair", kind=5, radius=3)
-        text(sl, x + 12, 212, cw - 24, 150, [[(f"Agent {k + 1}", {"font": HEAD, "size": 11, "color": "brand"})],
-                                             [(nm, {"font": HEAD, "size": 18, "color": "ink"})],
-                                             [(does, {"color": "ink"})], [(how, {"size": 10, "color": "dim"})]],
-             size=12, after=5, line=1.05)
-        if k < 4:
-            arrow(sl, x + cw + 1, 226, x + cw + 10, 226, w=1.25)
-    box(sl, 48, 392, 864, 62, fill="brand", transp=0.93, kind=5, radius=3)
-    p = sl.Shapes.AddPicture(os.path.join(IMG, "person.png"), FALSE, TRUE, 63, 407, 32, 32)
-    p.AlternativeText = "Icône : technicien"
-    text(sl, 110, 404, 785, 44, [[("Humain dans la boucle : le technicien voit pourquoi l'IA alerte, valide chaque intervention et applique la consignation. ", {"color": "ink"}),
-                                  ("Chaque agent publie un résultat expliqué que le suivant réutilise ; le planificateur agit avec les mêmes commandes que l'opérateur.", {})]],
-         size=12.5, line=1.05)
-    notes(sl, "L'IA. Nous avons construit une chaîne de cinq agents. Le détecteur lit le flux des capteurs et repère l'anomalie avant l'arrêt. L'explicateur dit, avec SHAP, quels capteurs ont déclenché l'alerte. Le diagnostic utilise un graphe de propagation et un réseau bayésien pour trouver la cause racine. Le copilote, un LLM avec RAG sur nos manuels, donne la procédure, consignation d'abord, et refuse de répondre sans source. Le planificateur décide qui intervient et envoie l'ordre, avec les mêmes commandes que l'opérateur. L'humain garde la main à chaque étape.")
+        x, y = 48 + (k % 3) * (cw + 14), 132 + (k // 3) * 122
+        box(sl, x, y, cw, 110, fill="panel", line="brand" if nm == "Gardien" else "hair", radius=3)
+        text(sl, x + 14, y + 11, cw - 28, 94, [[(nm, {"font": HEAD, "size": 18, "color": "ink"})], [(does, {"color": "ink"})], [(how, {"size": 10.5, "color": "dim"})]], size=12, after=4, line=1.03)
+    box(sl, 48, 386, 864, 84, fill="brand", opacity=0.07, radius=3)
+    pic(sl, "person.png", 66, 411, 32, "Icône : une personne", plain=True)
+    text(sl, 118, 398, 780, 66, [[("La personne approuve, mesure et consigne. ", {"color": "ink", "font": HEAD, "size": 15})],
+                                 ["Aucun modèle de langue ne décide. Il peut choisir quelle question calculer et mettre la réponse en mots. Une phrase avec un chiffre que les agents n'ont pas calculé est jetée."]], size=12, line=1.05, after=3)
+    text(sl, 48, 484, 864, 16, ["Pourquoi des « agents » ? Un but, des outils, le choix de la prochaine mesure, un plan qui change quand la réalité change."], size=11)
+    notes(sl, "Pourquoi six agents, et pas un tableau de bord ? Parce qu'un tableau montre une valeur, et que personne ne commande la pièce. Le Veilleur remarque. Le Diagnosticien nomme la cause, ou dit qu'il ne la connaît pas. Le Prévisionniste donne le temps qui reste. Le Planificateur cherche la pièce, la personne et la pause. Le Gardien peut refuser. L'Apprenti compare avec la pièce démontée. Et aucun modèle de langue ne décide : il explique, et une phrase avec un chiffre inventé est jetée. (30 secondes)")
 
-    # 7 ─ measured results
-    sl = new(7, "IA")
+    # 6 ─ evidence
+    sl = new(6, "La preuve")
+    rail(sl, 3, 6, total)
+    title(sl, "Bien moins de pièces cassent, même dans une usine jamais vue.")
+    chart(sl, 40, 140, 590, 316, "Part des pièces usées qui cassent (%)", ["Nos trois usines", "Conditions difficiles", "Usine jamais vue"],
+          [("Bonne équipe", (74, 80, 79), "dim"), ("Avec seuils d'alarme", (70, 79, 80), "sb"), ("Avec agents", (10, 31, 9), "brand")], 100, 25,
+          "Part des pièces usées qui cassent. Trois usines connues : bonne équipe 74 %, seuils d'alarme 70 %, agents 10 %. Conditions difficiles : 80, 79, 31 %. Usine jamais vue : 79, 80, 9 %", "Graphique pièces cassées")
+    for k, (n, u, lab) in enumerate((("66", " min", "d'arrêt imprévu en trois jours, contre 306 avec une bonne équipe seule"), ("65", " min", "de retard de livraison en trois jours, contre 251"),
+                                     ("7", "", "pièces saines remplacées par erreur en 120 essais. Les agents se trompent aussi"))):
+        text(sl, 664, 146 + k * 104, 248, 46, [[(n, {}), (u, {"size": 20, "color": "muted"})]], size=42, font=HEAD, color="ink", line=0.9)
+        text(sl, 664, 192 + k * 104, 248, 40, [lab], size=12, line=1.05)
+    text(sl, 48, 466, 864, 44, ["Simulation : 207 pièces usées (70 dans l'usine jamais vue), 120 essais de trois jours, l'usure de plusieurs semaines tient en quelques heures, prix inventés. « Conditions difficiles » : bruit, mesures perdues, plusieurs produits, chaleur, usure irrégulière. Ce n'est pas une promesse d'économies."], size=10.5, color="dim", line=1.05)
+    notes(sl, "Est-ce que cela change quelque chose ? Nous avons fait jouer les mêmes pannes à trois équipes. Avec une bonne équipe, 74 % des pièces usées cassent. Avec des seuils d'alarme, 70. Avec les agents, 10. Dans des conditions difficiles, 31 : c'est ce chiffre-là que nous retenons. Et dans une usine écrite après les agents, avec des pièces qu'ils n'avaient jamais vues : 9. Ils se trompent aussi : sept pièces saines remplacées pour rien. Tout cela est simulé, ce n'est pas une promesse d'économies. (35 secondes)")
+
+    # 7 ─ the honest objection
+    sl = new(7, "La preuve")
     rail(sl, 3, 7, total)
-    title(sl, "Mesuré sur des données que les modèles n'avaient jamais vues.")
-    tiles = [("97", " %", "des pannes bloquantes signalées avant l'arrêt"), ("29", " min", "d'avance médiane pour planifier l'intervention"),
-             ("0,98", "", "fausse alarme par machine et par jour (objectif : 1 au plus)")]
-    for k, (n, u, lab) in enumerate(tiles):
-        y = 158 + k * 96
-        text(sl, 48, y, 280, 62, [[(n, {}), (u, {"size": 30, "color": "muted"})]], size=59, font=HEAD, color="ink", line=0.9)
-        text(sl, 48, y + 62, 280, 30, [lab], size=12, line=1.05)
-    shp = sl.Shapes.AddChart2(-1, 57, 380, 158, 532, 272)
-    shp.Name = "Graphique modèles vs référence"
-    shp.AlternativeText = "Barres groupées : cause racine 87 % contre 41,5 % ; vraie panne citée en premier 78 % contre 41 % ; épisodes détectés 97 % contre 82 %"
-    ch = shp.Chart
-    fill_data(ch, [["", "Notre modèle", "Référence"],
-                   ["Cause racine trouvée (graphe / raccourci)", 87, 41.5],
-                   ["Vraie panne citée en premier (SHAP / signature)", 78, 41],
-                   ["Épisodes détectés (Isolation Forest / z-score)", 97, 82]])
-    chart_base(ch)
-    ch.HasTitle = TRUE
-    ch.ChartTitle.Text = "Nos modèles face à une référence simple (%)"
-    ch.ChartTitle.Format.TextFrame2.TextRange.Font.Name = HEAD
-    ch.ChartTitle.Format.TextFrame2.TextRange.Font.Size = 15
-    ch.ChartTitle.Format.TextFrame2.TextRange.Font.Fill.ForeColor.RGB = rgb("ink")
-    ch.ChartTitle.Left = 0
-    ch.HasLegend = TRUE
-    ch.Legend.Position = -4160
-    ch.Legend.Format.TextFrame2.TextRange.Font.Size = 11
-    for i, col in ((1, "sa"), (2, "sb")):
-        s = ch.SeriesCollection(i)
-        s.Format.Fill.ForeColor.RGB = rgb(col)
-        s.Format.Line.Visible = FALSE
-        s.HasDataLabels = TRUE
-        dl = s.DataLabels()
-        dl.Position = 2
-        dl.NumberFormat = 'General" %"'
-        dl.Format.TextFrame2.TextRange.Font.Size = 11
-        dl.Format.TextFrame2.TextRange.Font.Bold = TRUE
-        dl.Format.TextFrame2.TextRange.Font.Fill.ForeColor.RGB = rgb("ink")
-    ch.ChartGroups(1).GapWidth = 70
-    ch.ChartGroups(1).Overlap = -6
-    va, ca = ch.Axes(2), ch.Axes(1)
-    va.MinimumScale, va.MaximumScale, va.MajorUnit = 0, 100, 25
-    axis_style(va)
-    ca.ReversePlotOrder = TRUE
-    ca.Crosses = 2                                # value axis back at the bottom
-    axis_style(ca, color="ink", size=11, grid=False, line=True)
-    text(sl, 380, 438, 532, 50, [[("Aussi validé sur données publiques réelles : ", {}), ("roulements CWRU", {"color": "ink", "font": HEAD}), (", ROC-AUC 1,00 ; ", {}),
-                                  ("moteurs NASA C-MAPSS", {"color": "ink", "font": HEAD}), (", durée de vie restante à 13,5 cycles près (40,5 en prédisant la moyenne) ; ", {}),
-                                  ("copilote", {"color": "ink", "font": HEAD}), (", bon manuel 11 fois sur 11.", {})]], size=10.5, line=1.1)
-    notes(sl, "Les résultats, mesurés sur des jeux de test jamais vus. 97 % des pannes bloquantes sont signalées avant l'arrêt, avec 29 minutes d'avance médiane, et moins d'une fausse alarme par machine et par jour. Le graphe de propagation trouve la bonne cause racine 87 fois sur 100, contre 41 avec un raccourci simple. Et nous avons validé sur des données publiques réelles : roulements CWRU et moteurs d'avion NASA.")
+    title(sl, "« Un bon technicien la trouve. » Oui, s'il regarde chaque pièce chaque jour.")
+    rows = [("Chaque pièce regardée chaque jour", 9, 14, "dim"), ("Chaque pièce regardée chaque semaine", 53, 147, "dim"), ("Chaque pièce toutes les quatre semaines", 58, 176, "dim"),
+            ("Seuils d'alarme et un regard par semaine", 15, 31, "sb"), ("Agents et un regard par semaine", 3, 4, "brand")]
+    gx, gw = 338, 520
+    G = lambda v: gx + gw * v / 207
+    for v in (0, 50, 100, 150, 207):
+        box(sl, G(v), 176, 0.75, 232, fill="hair")
+        text(sl, G(v) - 30, 412, 60, 14, [str(v)], size=10.5, color="dim", align=2)
+    text(sl, gx, 150, gw, 18, ["Pannes sur 207 pièces usées, en 72 jours"], size=13, font=HEAD, color="ink")
+    for k, (lab, a, b, col) in enumerate(rows):
+        y = 184 + k * 45
+        me = col == "brand"
+        text(sl, 48, y + 4, 276, 20, [lab], size=13.5, color="ink" if me else "muted", font=HEAD if me else BODY, align=3)
+        box(sl, G(a), y + 3, max(6, G(b) - G(a)), 20, fill=col, radius=3, alt=f"{lab} : entre {a} et {b} pannes sur 207")
+        text(sl, G(b) + 10 if b > a + 3 else G(b) + 12, y + 4, 90, 18, [f"{a} à {b}"], size=13, font=HEAD, color="ink")
+    text(sl, 48, 444, 864, 24, [[("Une usine a des milliers de pièces. ", {"color": "ink", "font": HEAD}), ("Les agents regardent toutes les cinq minutes et ont appelé une personne 2 à 3 fois en dix semaines.", {"color": "ink"})]], size=14.5)
+    text(sl, 48, 480, 864, 30, ["Simulation en temps réel d'usure (un roulement dure 30 à 46 jours), conditions difficiles. Premier chiffre : quelqu'un entend toujours le dernier jour de la pièce. Second : personne ne l'entend."], size=10.5, color="dim")
+    notes(sl, "L'objection la plus juste : un bon technicien la trouve quand même. Vous avez raison, et nous l'avons calculé. Celui qui regarde chaque pièce chaque jour en rate très peu : 9 à 14 sur 207. Mais une fois par semaine : 53 à 147. Avec nos agents et un seul regard par semaine : 3 à 4. Une usine a des milliers de pièces, et personne ne les regarde toutes chaque jour. (25 secondes)")
 
-    # 8 ─ honest benchmark
-    sl = new(8, "IA")
+    # 8 ─ checked and not checked
+    sl = new(8, "La preuve")
     rail(sl, 3, 8, total)
-    title(sl, "Nous montrons aussi ce que l'IA ne gagne pas encore.")
-    shp = sl.Shapes.AddChart2(-1, 51, 40, 160, 520, 320)
-    shp.Name = "Graphique arrêt par stratégie"
-    shp.AlternativeText = "Colonnes : arrêt moyen par poste en minutes. Corrective 159,6 ; préventive 158,5 ; conditionnelle 157,0 ; planning OR-Tools 181,9 ; agent PPO 181,7"
-    ch = shp.Chart
-    fill_data(ch, [["", "Minutes d'arrêt"], ["Corrective", 159.6], ["Préventive", 158.5], ["Conditionnelle", 157.0],
-                   ["Planning OR-Tools", 181.9], ["Agent PPO", 181.7]])
-    chart_base(ch)
-    ch.HasTitle = TRUE
-    ch.ChartTitle.Text = "Arrêt moyen de la ligne par poste de 8 h (minutes)"
-    ch.ChartTitle.Format.TextFrame2.TextRange.Font.Name = HEAD
-    ch.ChartTitle.Format.TextFrame2.TextRange.Font.Size = 15
-    ch.ChartTitle.Format.TextFrame2.TextRange.Font.Fill.ForeColor.RGB = rgb("ink")
-    ch.HasLegend = FALSE
-    s = ch.SeriesCollection(1)
-    s.Format.Fill.ForeColor.RGB = rgb("sa")
-    s.Format.Line.Visible = FALSE
-    s.HasDataLabels = TRUE
-    dl = s.DataLabels()
-    dl.Position = 2
-    dl.NumberFormatLinked = TRUE
-    dl.Format.TextFrame2.TextRange.Font.Size = 12
-    dl.Format.TextFrame2.TextRange.Font.Bold = TRUE
-    dl.Format.TextFrame2.TextRange.Font.Fill.ForeColor.RGB = rgb("ink")
-    ch.ChartGroups(1).GapWidth = 80
-    va, ca = ch.Axes(2), ch.Axes(1)
-    va.MinimumScale, va.MaximumScale, va.MajorUnit = 0, 200, 50
-    axis_style(va)
-    axis_style(ca, color="ink", size=11, grid=False, line=True)
-    text(sl, 48, 486, 520, 14, ["100 postes identiques pour chaque stratégie, jamais vus à l'entraînement ; plus bas = mieux"], size=10, color="dim")
-    text(sl, 590, 168, 322, 290, [[("La maintenance conditionnelle gagne. ", {"color": "ink", "font": HEAD}), ("Déclenchée par les capteurs, elle arrête le moins la ligne : 157 min par poste.", {})],
-                                  [("L'agent PPO ne bat pas encore les règles : ", {"color": "ink", "font": HEAD}), ("+14 % d'arrêt. Le planning OR-Tools prévoit trop d'arrêts préventifs pour une ligne en série.", {})],
-                                  [("Suite : ", {"color": "ink", "font": HEAD}), ("masquage des actions impossibles, plus d'entraînement, et des observations issues du détecteur.", {})]],
-         size=12.5, after=14, line=1.1)
-    notes(sl, "Nous voulons être honnêtes : sur 100 postes de 8 heures, la règle simple conditionnelle reste la meilleure. Notre agent d'apprentissage par renforcement ne la bat pas encore : 14 % d'arrêt en plus. Nous savons pourquoi et ce qu'il faut faire : masquer les actions impossibles, entraîner plus longtemps, et lui donner les sorties du détecteur.")
+    title(sl, "Ce qui est vérifié sur de vraies mesures, et ce qui ne l'est pas encore.")
+    ok = [("0,7 %", "d'écart entre notre formule et de vrais roulements abîmés (université Case Western)"), ("4 s", "pour entendre la différence entre un bon roulement et un roulement abîmé, trois fois sur trois"),
+          ("3ᵉ passe", "sur une vraie fraiseuse (UC Berkeley) : usure remarquée, l'outil était usé à la 11ᵉ. Sur un second outil : pas mieux qu'un seuil")]
+    text(sl, 48, 136, 500, 20, ["Vérifié sur des mesures publiques"], size=16, font=HEAD, color="ink")
+    box(sl, 48, 162, 500, 1.5, fill="ok")
+    for k, (n, lab) in enumerate(ok):
+        text(sl, 48, 178 + k * 88, 150, 50, [n], size=32, font=HEAD, color="ink")
+        text(sl, 206, 182 + k * 88, 342, 66, [lab], size=13.5, line=1.08, color="ink")
+    text(sl, 592, 136, 320, 20, ["Pas encore"], size=16, font=HEAD, color="ink")
+    box(sl, 592, 162, 320, 1.5, fill="warn")
+    text(sl, 592, 178, 320, 270, [[("Un vrai automate. ", {"color": "ink", "font": HEAD}), "La liaison OPC UA est réelle, l'automate de l'autre côté est simulé."],
+                                  [("Un vrai SAP. ", {"color": "ink", "font": HEAD}), "Les ordres de travail sont partis vers notre propre imitation."],
+                                  [("Une vraie usine. ", {"color": "ink", "font": HEAD}), "Les économies ne sont pas prouvées."]], size=13.5, after=12, line=1.08)
+    box(sl, 48, 452, 864, 44, fill="brand", opacity=0.07, radius=3)
+    text(sl, 64, 465, 832, 20, [[("C'est exactement ce que le pilote doit mesurer. ", {"color": "ink", "font": HEAD}), ("Pendant le pilote, RootTwin lit et ne commande rien.", {"color": "ink"})]], size=14)
+    notes(sl, "Ce que nous avons vérifié sur de vraies mesures : la formule des roulements, à 0,7 % près. Notre oreille entend un roulement abîmé en quatre secondes. Sur une vraie fraiseuse, l'usure est remarquée à la troisième passe, l'outil était usé à la onzième. Sur un deuxième outil, nous n'étions pas meilleurs qu'un seuil, et nous le disons. Ce qui manque : un vrai automate, un vrai SAP, une vraie usine. C'est le rôle du pilote. SI L'ESSAI SUR UNE VRAIE MACHINE EST FAIT (docs/FIELD_KIT.md) : donner le résultat ici, bon ou mauvais. (30 secondes)")
 
-    # 9 ─ technical approach
-    sl = new(9, "Technique")
+    # 9 ─ your plant
+    sl = new(9, "Votre usine")
     rail(sl, 4, 9, total)
-    title(sl, "Une architecture industrielle standard, lancée en une commande.")
-    ox, oy = 48, 159
-    for k, lab in enumerate(["Terrain", "Données", "Intelligence", "Interfaces"]):
-        text(sl, ox + k * 224, oy, 200, 16, [lab], size=13, font=HEAD, color="muted")
+    title(sl, "Vos machines sont différentes. Leurs pièces, non.")
+    pic(sl, "ops_connect.jpg", 48, 128, 570, "Page Connecter : la liste de signaux d'un atelier de presses, en allemand, est devenue une ligne en 3D avec ses pièces reconnues")
+    for k, (h3, body) in enumerate((("Une liste de signaux suffit", "Ici un atelier de presses, en allemand : 17 signaux lus, 14 compris sans aide."), ("L'usine se construit seule", "Postes, pièces, modèle 3D et agents. 20 pièces standard et leur physique."),
+                                    ("Le reste vient d'Excel", "Stock, commandes, plan des équipes : les listes que vous avez déjà."), ("Rien à démonter", "OPC UA ou MQTT, en lecture. Tout peut rester sur site."))):
+        picture_text(sl, 644, 130 + k * 82, 268, h3, body, 12)
+    text(sl, 48, 470, 864, 30, ["Seule écriture possible vers un automate : une vitesse plus basse, si l'usine l'autorise. RootTwin reste hors de la chaîne de sécurité. Essayé avec nos propres automates et ERP simulés."], size=10.5, color="dim")
+    notes(sl, "Et votre usine ? Vos machines sont différentes, leurs pièces, non : des roulements, des moteurs, des pompes. Donnez-nous la liste de vos signaux. Ici, un atelier de presses, en allemand. L'usine se construit : les postes, les pièces, la 3D, les agents. Le stock et le plan des équipes viennent d'Excel. En direct si le temps le permet : page Connecter, Atelier de presses. (25 secondes)")
 
-    def node(x, y, w, h, head, sub, dashed=False):
-        box(sl, ox + x, oy + y, w, h, fill=None if dashed else "panel", line="dim" if dashed else "hair", kind=5, radius=3, dash=dashed)
-        text(sl, ox + x + 12, oy + y + 10, w - 24, h - 14, [[(head, {"font": HEAD, "size": 13.5, "color": "ink"})]] + [[(s_, {})] for s_ in sub], size=10, line=1.05, after=1)
-    node(0, 25, 192, 75, "Simulateur de ligne", ["6 machines, stocks, opérateurs", "11 pannes calibrées (NASA, CWRU)"])
-    node(0, 115, 192, 55, "Machines réelles", ["Demain : OPC UA, MQTT, CSV"], dashed=True)
-    node(224, 25, 192, 48, "Broker MQTT", ["Mosquitto"])
-    node(224, 85, 192, 48, "Ingestor", ["relance les écritures échouées"])
-    node(224, 145, 192, 48, "TimescaleDB", ["séries temporelles, vues KPI"])
-    box(sl, ox + 448, oy + 25, 192, 168, fill="panel", line="hair", kind=5, radius=3)
-    text(sl, ox + 460, oy + 35, 170, 150, [[("Détecteur temps réel", {"font": HEAD, "size": 13.5, "color": "ink"})], "alarmes expliquées, cause racine",
-                                         [("Copilote RAG", {"font": HEAD, "size": 13.5, "color": "ink"})], "manuels, citations obligatoires",
-                                         [("Agent de décision", {"font": HEAD, "size": 13.5, "color": "ink"})], "Gymnasium, PPO, OR-Tools, MLflow"],
-         size=10, line=1.05, after=3)
-    node(672, 25, 192, 48, "API FastAPI", ["REST, WebSocket, historique"])
-    node(672, 85, 192, 48, "Jumeau 3D", ["React, Three.js, multijoueur"])
-    node(672, 145, 192, 48, "Mode Play", ["score face aux stratégies d'IA"])
-    arrow(sl, ox + 194, oy + 49, ox + 221, oy + 49)
-    arrow(sl, ox + 418, oy + 49, ox + 445, oy + 49)
-    arrow(sl, ox + 642, oy + 49, ox + 669, oy + 49)
-    arrow(sl, ox + 320, oy + 74, ox + 320, oy + 83)
-    arrow(sl, ox + 320, oy + 134, ox + 320, oy + 143)
-    ff = sl.Shapes.BuildFreeform(0, ox + 768, oy + 196)
-    for px_, py_ in ((ox + 768, oy + 217), (ox + 96, oy + 217), (ox + 96, oy + 173)):
-        ff.AddNodes(0, 0, px_, py_)
-    ret = ff.ConvertToShape()
-    ret.Fill.Visible = FALSE
-    ret.Line.ForeColor.RGB = rgb("brand")
-    ret.Line.Weight = 1.5
-    ret.Line.EndArrowheadStyle = 2
-    text(sl, ox + 210, oy + 221, 600, 14, ["Commandes vers la ligne : 14 commandes typées, les mêmes en simulation et sur machines réelles"], size=10.5, color="ink")
-    chips = [("Python", "FastAPI, PyTorch, scikit-learn, SHAP, networkx"), ("Décision", "Stable-Baselines3, OR-Tools"),
-             ("Données", "Mosquitto, TimescaleDB, MLflow"), ("Front", "React, TypeScript, Three.js"),
-             ("Jeux de données", "AI4I 2020, NASA C-MAPSS, CWRU : 523 000 mesures")]
-    x, y = 48, 412
-    for b_, rest in chips:
-        tb = text(sl, x, y, 400, 16, [[(b_ + " ", {"color": "ink", "font": HEAD}), (rest, {})]], size=10, autosize=True, wrap=False)
-        tb.TextFrame2.MarginLeft = tb.TextFrame2.MarginRight = 7
-        tb.TextFrame2.MarginTop = tb.TextFrame2.MarginBottom = 3.5
-        tb.Fill.Visible = TRUE
-        tb.Fill.ForeColor.RGB = rgb("panel")
-        tb.Line.Visible = TRUE
-        tb.Line.ForeColor.RGB = rgb("hair")
-        tb.Line.Weight = 0.75
-        if x + tb.Width > 912:
-            x, y = 48, y + tb.Height + 6
-            tb.Left, tb.Top = x, y
-        x += tb.Width + 6
-    code = text(sl, 48, 474, 300, 16, ["docker compose up -d --build"], size=11, font="Consolas", color="ink", autosize=True, wrap=False)
-    code.TextFrame2.MarginLeft = code.TextFrame2.MarginRight = 5
-    code.TextFrame2.MarginTop = code.TextFrame2.MarginBottom = 2
-    code.Fill.Visible = TRUE
-    code.Fill.ForeColor.RGB = rgb("raised")
-    text(sl, 48 + code.Width + 22, 476, 400, 16, ["65 tests back-end et 30 tests front-end automatisés"], size=11)
-    notes(sl, "L'approche technique. Une architecture standard de l'industrie : la ligne publie ses capteurs en MQTT, un ingestor les écrit dans TimescaleDB, un détecteur temps réel publie des alarmes expliquées, une API FastAPI les relaie en WebSocket vers le jumeau 3D. Les commandes repartent vers la ligne par le même contrat MQTT : demain, on remplace le simulateur par de vraies machines en OPC UA sans toucher à l'IA. Tout se lance avec une seule commande Docker, et c'est couvert par des tests automatisés.")
-
-    # 10 ─ impact
-    sl = new(10, "Impact")
+    # 10 ─ model
+    sl = new(10, "Le modèle")
     rail(sl, 5, 10, total)
-    title(sl, "Un même produit, trois usages.")
-    offers = [("Formation", "Observer et Play", "écoles, centres de formation, nouveaux techniciens", "S'entraîner aux pannes et à la consignation sans risque, avec un score comparé à l'IA."),
-              ("Pro", "Avant d'investir", "usines qui préparent un projet de maintenance prédictive", "Leur ligne modélisée, leurs scénarios rejoués, les stratégies comparées avant d'acheter."),
-              ("Entreprise", "Après le hackathon", "sites industriels", "Machines réelles connectées, alertes expliquées, cause racine et consignes de réparation ; données gardées sur site.")]
-    for k, (h, sm, who, gain) in enumerate(offers):
+    title(sl, "Six semaines sur une ligne. Si nous ne trouvons rien, pas d'abonnement.")
+    offers = [("Pilote", "9 900 €", "une fois", "Une ligne, six semaines, en lecture seule. Les agents travaillent en silence à côté de l'équipe, puis on compare avec le journal."),
+              ("Ligne", "450 €", "par ligne et par mois", "Les agents jour et nuit, des plans à approuver, des ordres de travail dans votre système."),
+              ("Formation", "120 €", "par place et par an", "Chercher la panne, consigner, et jouer le même poste contre les agents. Sans machine à connecter.")]
+    for k, (h, pr, per, body) in enumerate(offers):
         x = 48 + k * 288 + (22 if k else 0)
         if k:
-            box(sl, 48 + k * 288, 160, 0.75, 180, fill="hair")
-        text(sl, x, 160, 258, 180, [[(h, {"font": HEAD, "size": 27, "color": "ink"})], [(sm, {"size": 11.5, "color": "dim"})],
-                                   [("Pour ", {"color": "muted"}), (who, {"color": "dim"})], [(gain, {"size": 14.5, "color": "ink"})]],
-             size=12, after=7, line=1.05)
-    box(sl, 48, 378, 864, 0.75, fill="hair")
-    vals = [("29 min", "pour planifier l'intervention au lieu de la subir"), ("Diagnostic court", "la cause racine et la pièce sont montrées, pas seulement l'alerte"),
-            ("Sécurité", "la consignation est imposée avant toute intervention"), ("Ouvert", "contrat MQTT standard, pas de dépendance à un fournisseur")]
-    for k, (b_, s_) in enumerate(vals):
-        text(sl, 48 + k * 221, 395, 200, 90, [[(b_, {"font": HEAD, "size": 23, "color": "ink"})], s_], size=12, after=3, line=1.05)
-    text(sl, 48, 500, 600, 14, ["Tarifs : pilote sur demande ; prix fixés après une étude de marché."], size=9.5, color="dim")
-    notes(sl, "L'impact. Le même produit sert trois publics : la formation, sans risque ; les usines qui veulent chiffrer un projet de maintenance prédictive avant d'investir ; et à terme les sites industriels, avec de vraies machines connectées. La valeur : 29 minutes d'avance pour planifier au lieu de subir, un diagnostic plus court parce que la cause et la pièce sont montrées, la sécurité imposée, et un contrat ouvert sans dépendance à un fournisseur.")
+            box(sl, 48 + k * 288, 136, 0.75, 176, fill="hair")
+        text(sl, x, 134, 250, 180, [[(h, {"font": HEAD, "size": 16, "color": "brand"})], [(pr, {"font": HEAD, "size": 36, "color": "ink"})], [(per, {"size": 12, "color": "muted"})], [(body, {"color": "ink"})]], size=12.5, after=4, line=1.05)
+    box(sl, 48, 328, 864, 0.75, fill="hair")
+    text(sl, 48, 342, 420, 20, ["Quand la ligne est-elle payée ? Arrêt à éviter par an"], size=15, font=HEAD, color="ink")
+    for k, (a, b) in enumerate((("300 € l'heure", "18 h : trop cher pour vous"), ("1 000 € l'heure", "5 h 24"), ("5 000 € l'heure", "65 min"), ("36 000 € l'heure", "9 min"))):
+        y = 370 + k * 25
+        text(sl, 48, y, 160, 18, [a], size=13)
+        text(sl, 214, y, 230, 18, [b], size=13, font=HEAD, color="ink")
+    text(sl, 500, 342, 412, 110, [[("Avec un intégrateur", {"font": HEAD, "size": 15, "color": "ink"})], "Il est déjà dans l'usine, il connaît les automates et il a la confiance du client. Le pilote est petit. La connexion, la sécurité, SAP et la formation viennent après."], size=13, line=1.1, after=4)
+    text(sl, 48, 480, 864, 30, ["Prix : nos hypothèses, entre les prix publics de produits voisins (capteurs, suivi de machines, logiciels de maintenance). Aucun client ne les a encore vus. Un arrêt moyen dure 81 min (Siemens 2024). Détails : docs/BUSINESS_MODEL.md"], size=10.5, color="dim")
+    notes(sl, "Le modèle est simple. Un pilote : une ligne, six semaines, en lecture seule, 9 900 euros. Ensuite 450 euros par ligne et par mois. Si une heure d'arrêt vous coûte 4 000 euros, un seul arrêt évité paie l'année. Si elle vous coûte 300 euros, nous sommes trop chers, et nous le dirons. Ces prix sont des hypothèses, placées entre ceux de produits voisins. Et si le pilote ne trouve rien, pas d'abonnement. Pour un intégrateur comme Capgemini, c'est une porte d'entrée : petite, mesurable, et tout le reste suit. (30 secondes)")
 
     # 11 ─ close
     sl = new(11, "Conclusion")
-    bleed(sl, "shade_bottom.png")
-    bleed(sl, "hero2_169.jpg", "")
+    pic(sl, "ops_hall.jpg", 0, -120, 960, "", plain=True, behind=True)
+    fade(sl, 0, 0, 960, 540, ((0, 0.72), (0.5, 0.9), (1, 0.98)), 90)
     rail(sl, 6, 11, total)
-    title(sl, "RootTwin voit la panne venir, montre d'où elle vient et guide la réparation. Et on peut s'y entraîner avant qu'elle n'arrive.",
-          y=100, w=760, h=120, size=33)
-    text(sl, 48, 280, 650, 110, [[("Prochaines étapes", {"font": HEAD, "size": 15, "color": "muted"})]], size=15)
-    text(sl, 48, 304, 650, 110, ["Connecter de vraies machines (OPC UA, MQTT) sur un site pilote", "Lancer un pilote avec un centre de formation",
-                                 "Améliorer l'agent de décision et ajouter un modèle supervisé sur AI4I"],
-         size=14.5, color="ink", after=6, numbered=True, indent=26)
+    title(sl, "Le technicien garde ses mains, son jugement et son cadenas. L'agent lui donne du temps.", y=120, w=820, h=120, size=40)
+    text(sl, 48, 300, 560, 90, [[("Une ligne, une équipe, six semaines.", {"font": HEAD, "size": 24, "color": "brand"})], [("C'est tout ce qu'il nous faut pour savoir si cela marche chez vous.", {"color": "ink"})]], size=16, after=4)
     text(sl, 48, 452, 500, 40, [[("Merci. ", {}), ("Vos questions ?", {"color": "muted"})]], size=28, font=HEAD, color="ink")
-    notes(sl, "Pour conclure : RootTwin voit la panne venir, montre d'où elle vient, guide la réparation, et permet de s'y entraîner. Nos prochaines étapes : connecter de vraies machines sur un site pilote, lancer un pilote avec un centre de formation, et améliorer l'agent de décision. Merci, nous attendons vos questions.")
+    pic(sl, "qr.png", 772, 340, 140, "Code QR vers la salle de contrôle en ligne : team3musketeers.github.io/RootTwin/?ops&lang=fr", plain=True)
+    text(sl, 712, 486, 200, 16, ["Prenez un poste vous-même"], size=12, color="ink", align=3)
+    notes(sl, "Le technicien garde ses mains, son jugement et son cadenas. L'agent lui donne du temps. Donnez-nous une ligne, une équipe et six semaines. Le code ouvre la salle de contrôle : prenez un poste vous-même. Merci. (15 secondes)")
 
-    for name_, idx in sorted(secs.items(), key=lambda kv: kv[1]):
-        pres.SectionProperties.AddBeforeSlide(idx, name_)
+    # ---- annexes: only when somebody asks
+    def annex(sl):
+        rail(sl, 6, "Annexe", None)
 
-    if os.path.exists(OUT):
-        os.remove(OUT)
-    pres.SaveAs(OUT, 24)
-    os.makedirs(RENDER, exist_ok=True)
-    for i in range(1, pres.Slides.Count + 1):
-        pres.Slides(i).Export(os.path.join(RENDER, f"slide{i:02d}.png"), "PNG", 1920, 1080)
-    print("saved", OUT)
+    # 12 ─ training
+    sl = new(12, "Annexes")
+    annex(sl)
+    title(sl, "Se former : l'usine 3D, où l'on peut casser sans rien casser.")
+    pic(sl, "bench.jpg", 48, 128, 520, "Banc de réparation : capots et engrenages posés sur le chariot, bac à rebut rouge, caisse de pièces neuves")
+    text(sl, 48, 428, 520, 40, [[("Banc de réparation. ", {"color": "ink", "font": HEAD}), ("Consignation d'abord, puis démontage, pièce neuve, remontage dans l'ordre et essai.", {})]], size=12, line=1.1)
+    pic(sl, "thermal_crop.jpg", 592, 128, 320, "Caméra thermique : le roulement apparaît orange, plus chaud que les pièces voisines")
+    text(sl, 592, 268, 320, 34, [[("Mesurer. ", {"color": "ink", "font": HEAD}), ("Caméra thermique, vibromètre, multimètre.", {})]], size=12, line=1.1)
+    pic(sl, "game_crop.jpg", 592, 306, 320, "Mode jeu : ordre de travail issu d'une alerte précoce, budget de 1 000 euros")
+    text(sl, 592, 446, 320, 40, [[("Jouer. ", {"color": "ink", "font": HEAD}), ("Un poste de 8 h en 8 min, avec budget et score.", {})]], size=12, line=1.1)
+    notes(sl, "Annexe, si l'on demande la formation ou l'usine 3D de la demi-finale. Page d'accueil sans paramètre : l'usine complète, le banc de réparation, le mode jeu.")
+
+    # 13 ─ architecture
+    sl = new(13, "Annexes")
+    annex(sl)
+    title(sl, "Comment c'est construit.")
+    ox, oy = 48, 134
+    cols4 = [("L'usine", [("Automate", "OPC UA ou MQTT, en lecture"), ("Listes", "stock, commandes, équipes : Excel, CSV"), ("Fichier d'usine", "postes, pièces, signaux : JSON")]),
+             ("Le serveur, sur site", [("Six agents", "TypeScript, les mêmes dans le jeu et en direct"), ("Jumeau", "le même simulateur essaie les plans"), ("Journal", "chaque décision ; une modification se voit")]),
+             ("Les personnes", [("Directeur", "autonomie des agents, bilan"), ("Responsable", "plans, prix, approbation"), ("Technicien", "mesure, consignation, rapport, sur téléphone")]),
+             ("Ce qui repart", [("Ordre de travail", "SAP, Maximo, MaintainX, Limble, Atlas"), ("Vitesse réduite", "seulement si l'usine l'autorise"), ("Mots", "un modèle de langue, si on le veut")])]
+    for k, (h, ns) in enumerate(cols4):
+        x = ox + k * 220
+        text(sl, x, oy, 204, 18, [h], size=14, font=HEAD, color="muted")
+        for j, (a, b) in enumerate(ns):
+            y = oy + 28 + j * 76
+            box(sl, x, y, 204, 64, fill="panel", line="hair", radius=3)
+            text(sl, x + 12, y + 9, 182, 50, [[(a, {"font": HEAD, "size": 14, "color": "ink"})], b], size=10.5, line=1.03, after=1)
+        if k < 3:
+            arrow(sl, x + 206, oy + 136, x + 218, oy + 136)
+    text(sl, 48, 404, 864, 80, [[("Tourne sur un portable, sans internet. ", {"color": "ink", "font": HEAD}), "Même code dans la page, en ligne et sur le serveur, donc les mêmes chiffres. Après chaque changement, GitHub rejoue les tests, recalcule les chiffres de la simulation, ouvre chaque page dans un vrai navigateur et lance le programme sur un ordinateur neuf."],
+                                "React, Three.js, TypeScript ; Python, FastAPI, asyncua, TimescaleDB pour l'usine 3D."], size=12.5, after=8, line=1.1)
+    notes(sl, "Annexe technique. Le point important : les agents du jeu et ceux de la page en direct sont le même code. Les ordres de travail et l'automate ont été essayés avec nos propres imitations seulement.")
+
+    # 14 ─ what we tried and dropped
+    sl = new(14, "Annexes")
+    annex(sl)
+    title(sl, "Apprentissage par renforcement : essayé, battu, écarté.")
+    chart(sl, 40, 140, 530, 326, "Arrêt moyen de la ligne par poste de 8 h (minutes)", ["Conditionnelle", "Préventive", "Corrective", "Agent PPO", "OR-Tools"], [("Minutes d'arrêt", (157.0, 158.5, 159.6, 181.7, 181.9), "dim")], 200, 50,
+          "Arrêt moyen par poste en minutes, dans l'usine 3D. Conditionnelle 157,0 ; préventive 158,5 ; corrective 159,6 ; agent PPO 181,7 ; planning OR-Tools 181,9", "Graphique arrêt par stratégie")
+    text(sl, 590, 150, 322, 300, [[("L'agent PPO", {"color": "ink", "font": HEAD}), " arrête la ligne 14 % de plus qu'une équipe qui attend la panne. Une règle simple, déclenchée par les capteurs, fait mieux que lui."],
+                                  [("Notre conclusion. ", {"color": "ink", "font": HEAD}), "Une décision dans une usine doit pouvoir s'expliquer et se vérifier. Les agents de la salle de contrôle simulent chaque plan, montrent son prix, et une personne approuve."],
+                                  [("Pourquoi le montrer ? ", {"color": "ink", "font": HEAD}), "Parce que nous avons mesuré avant de choisir."]], size=13.5, after=12, line=1.1)
+    text(sl, 48, 476, 864, 16, ["100 postes simulés identiques par stratégie, jamais vus à l'entraînement, dans l'usine 3D. Ce n'est pas la même simulation que la diapositive 6."], size=10.5, color="dim")
+    notes(sl, "Annexe, si l'on demande pourquoi pas de reinforcement learning. Nous l'avons entraîné et mesuré : 14 % d'arrêt en plus que la stratégie corrective. Alors il ne décide pas. Attention : cette simulation est celle de l'usine 3D, les chiffres ne se comparent pas à ceux de la diapositive 6.")
+
+    sections(pres, secs)
+    return slides
+
+
+# ---------------------------------------------------------------- the same slides for a browser
+PAGE = """<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RootTwin : présentation au jury</title>
+<!-- written by build_pptx.py: change the slides there -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: #0d0f12; overflow: hidden; }
+  section { position: absolute; left: 50%; top: 50%; width: 960px; height: 540px; background: #15181d; overflow: hidden; visibility: hidden; transform-origin: 0 0; }
+  section.on { visibility: visible; }
+  section > div { position: absolute; }
+  .t { white-space: pre-wrap; }
+  img, svg { display: block; width: 100%; height: 100%; }
+  #notes { position: fixed; inset: auto 0 0; max-height: 40vh; overflow: auto; background: rgb(13 15 18 / .96); border-top: 1px solid #3a4049; padding: 18px 28px 22px; color: #e9ecef; font: 17px/1.5 Bahnschrift, "Segoe UI", Arial, sans-serif; }
+  #hint { position: fixed; right: 14px; bottom: 10px; margin: 0; font: 13px Bahnschrift, "Segoe UI", Arial, sans-serif; color: #808999; transition: opacity .6s; }
+  @media print { @page { size: 960px 540px; margin: 0; } html, body { overflow: visible; height: auto; } section { position: relative; left: 0; top: 0; transform: none !important; visibility: visible; break-after: page; } #notes, #hint { display: none !important; } }
+</style>
+</head>
+<body>
+SLIDES
+<div id="notes" hidden></div>
+<p id="hint">Flèches : diapositives. N : notes. F : plein écran.</p>
+<script>
+  const notes = NOTES, all = [...document.querySelectorAll("section")], box = document.getElementById("notes"), hint = document.getElementById("hint");
+  let at = 0;
+  const show = (n) => { at = Math.min(all.length - 1, Math.max(0, n)); all.forEach((s, i) => s.classList.toggle("on", i === at)); box.textContent = notes[at]; history.replaceState(null, "", "#" + (at + 1)); };
+  const fit = () => { const k = Math.min(innerWidth / 960, innerHeight / 540); all.forEach((s) => { s.style.transform = `scale(${k}) translate(-50%, -50%)`; }); };
+  addEventListener("resize", fit);
+  addEventListener("keydown", (e) => {
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) show(at + 1); else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) show(at - 1);
+    else if (e.key === "Home") show(0); else if (e.key === "End") show(all.length - 1); else if (e.key.toLowerCase() === "n") box.hidden = !box.hidden;
+    else if (e.key.toLowerCase() === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); else return;
+    e.preventDefault(); hint.style.opacity = 0;
+  });
+  addEventListener("click", (e) => { if (!box.contains(e.target)) show(at + (e.clientX < innerWidth / 3 ? -1 : 1)); });
+  fit(); show((+location.hash.slice(1) || 1) - 1);
+</script>
+</body>
+</html>
+"""
+
+
+def web(slides):
+    body = "\n".join(f'<section aria-label="{html.escape(s.title)}">\n' + "\n".join(s.h) + "\n</section>" for s in slides)
+    with open(os.path.join(BASE, "RootTwin_presentation.html"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(PAGE.replace("SLIDES", body).replace("NOTES", json.dumps([s.notes for s in slides], ensure_ascii=False).replace("</", "<\\/")))
 
 
 if __name__ == "__main__":

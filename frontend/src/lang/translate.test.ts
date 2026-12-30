@@ -14,6 +14,7 @@ describe("the French of the control room", () => {
   it.each([
     ["Swap the input bearing", "Remplacer le roulement d'entrée"],
     ["Swap the main motor", "Remplacer le moteur principal"],
+    ["Hold the vibration pen on the input bearing.", "Poser le stylo vibromètre sur le roulement d'entrée."], ["€640, 1 of 24 futures breaks first", "640 €, casse avant dans 1 futur sur 24"],
     ["Order the oil cooler", "Commander le refroidisseur d'huile"],
     ["  Nothing to decide ", "  Rien à décider "],
     ["€48,900", "48 900 €"], ["2.46 mm/s", "2,46 mm/s"], ["Day 2 02:01", "J2 02:01"],

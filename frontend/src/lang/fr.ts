@@ -578,7 +578,7 @@ Choose another => En choisir un autre
 # questions
 Ask the agents => Interroger les agents
 numbers from the twin, no language model => chiffres du jumeau, sans modèle de langue
-numbers from the twin, words from a language model => chiffres du jumeau, phrases d'un modèle de langue
+numbers from the twin, words from a language model => chiffres du jumeau, mots d'un modèle
 Your question => Votre question
 Or type a question, in English or French => Ou tapez une question, en français ou en anglais
 Ask => Demander

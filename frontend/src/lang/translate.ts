@@ -19,7 +19,7 @@ export function article(n: Name, form: Form): string {
 }
 /** Numbers and signs as French prints them. */
 export const typeset = (s: string) => s
-  .replace(/€(\d[\d,]*)/g, `$1${NB}€`).replace(/(\d),(?=\d{3}\b)/g, `$1${NARROW}`).replace(/(\d)\.(?=\d)(?!\d+\.\d)/g, "$1,")
+  .replace(/€(\d+(?:,\d{3})*(?:\.\d+)?)/g, `$1${NB}€`).replace(/(\d),(?=\d{3}\b)/g, `$1${NARROW}`).replace(/(\d)\.(?=\d)(?!\d+\.\d)/g, "$1,")
   .replace(/ ([:;?!%€»])/g, `${NB}$1`).replace(/« /g, `«${NB}`);
 
 const BOX = "\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)", SENTENCE = /(?<=[.?!]) (?=[A-Z0-9"])/;
@@ -59,7 +59,7 @@ export class Translator {
       const m = p[how].exec(s); if (!m) continue;
       let lost = false; const raws: string[] = [];
       const out = p.out.replace(/\{(\d)(?::(\w+))?\}/g, (_, n: string, form?: Form) => {
-        const raw = m[+n]; if (form && form !== "low") { const w = this.name(raw); if (w) return article(w, form); }
+        const raw = m[+n]; if (form && form !== "low") { const dot = raw.endsWith(".") ? "." : "", w = this.name(dot ? raw.slice(0, -1) : raw); if (w) return article(w, form) + dot; }
         const t = this.find(raw, deep + 1); if (t === null && !/^[A-Z][\w.-]*$/.test(raw)) { raws.push(raw); if (p.weight < 9) lost = true; }
         return form === "low" ? lower(t ?? raw) : t ?? raw;
       });
@@ -94,6 +94,7 @@ export class Translator {
     const count = /^(\d[\d,.]*(?: %)?) (.+)$/.exec(s); if (count) { const t = this.find(count[2], deep + 1); if (t) return `${count[1]} ${lower(t)}${/^[2-9]$|^\d\d+$/.test(count[1]) && /^[a-zà-ÿ]+$/i.test(t) && !/[sx]$/.test(t) ? "s" : ""}`; }
     return null;
   }
+  write(s: string) { return typeset(s); }
   /** The sentence in the other language, or null. Spaces around it stay. */
   text(raw: string): string | null {
     const seen = this.known.get(raw); if (seen !== undefined) return seen === CUT ? null : seen;

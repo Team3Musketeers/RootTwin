@@ -596,6 +596,7 @@ def main() -> None:
         app.include_router(standin)
     app.include_router(auth.router)
     app.include_router(rooms_router)
+    app.include_router(voice_router)
     app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True))
     host = os.environ["ROOTTWIN_HOST"] = "0.0.0.0" if a.network else "127.0.0.1"
     url = f"http{'s' if a.certificate else ''}://127.0.0.1:{a.port}/?ops=live"

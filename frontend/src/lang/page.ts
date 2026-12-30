@@ -53,6 +53,8 @@ const stop = () => {
 
 export const language = {
   get current() { return lang; },
+  /** Numbers and signs of a text that is in this language already, as it prints them. */
+  write: (s: string) => (lang === "fr" && tr ? tr.write(s) : s),
   subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; },
   /** The French texts are fetched the first time somebody asks for them. */
   async set(to: Lang) {

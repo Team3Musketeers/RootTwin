@@ -116,10 +116,12 @@ def main():
     host = os.environ["ROOTTWIN_HOST"] = "0.0.0.0" if args.phones else "127.0.0.1"
     app = FastAPI()
     from roottwin.rooms import address, router as rooms_router
+    from roottwin.voice import router as voice_router
     from roottwin.warning import archive, router as warning_router
     app.include_router(router)
     app.include_router(warning_router)
     app.include_router(rooms_router)
+    app.include_router(voice_router)
     page = "ops" if args.room else "warning" if args.warning else "demo"
     if args.warning:
         print("Preparing The Last Warning from the local SimPy archive...", flush=True)

@@ -10,15 +10,16 @@ from pathlib import Path
 
 vdir, out = Path(sys.argv[1]), Path(sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
-ff = os.environ.get("FFMPEG", "ffmpeg")
+ff = os.environ.get("FFMPEG", "ffmpeg")                    # with libx264
+ffa = os.environ.get("FFMPEG_AUDIO", ff)                    # with the loudnorm filter, in case the first one is old
 take = json.loads((vdir / "cues.json").read_text(encoding="utf-8"))
 cues, total = take["cues"], take["total"]
 
-args = [ff, "-y", "-loglevel", "error", "-i", str(vdir / "demo_video.mp4")]
+args = [ffa, "-y", "-loglevel", "error"]
 for c in cues:
     args += ["-i", str(vdir / "audio" / f"{c['id']}.wav")]
 chains, labels = [], []
-for i, c in enumerate(cues, start=1):
+for i, c in enumerate(cues):
     ms = int(round(c["t"] * 1000))
     chains.append(f"[{i}:a]aresample=48000,highpass=f=90,adelay={ms}:all=1[a{i}]")
     labels.append(f"[a{i}]")
@@ -26,10 +27,12 @@ chains.append(f"{''.join(labels)}amix=inputs={len(cues)}:normalize=0,apad,atrim=
               f"acompressor=threshold=-20dB:ratio=2.5:attack=8:release=200,loudnorm=I=-16:TP=-1.5:LRA=11,"
               f"aformat=channel_layouts=stereo[aout]")
 mp4 = out / "RootTwin_demo.mp4"
-args += ["-filter_complex", ";".join(chains), "-map", "0:v", "-map", "[aout]",
+sound = vdir / "sound.wav"
+subprocess.run(args + ["-filter_complex", ";".join(chains), "-map", "[aout]", "-ar", "48000", str(sound)], check=True)
+args = [ff, "-y", "-loglevel", "error", "-i", str(vdir / "demo_video.mp4"), "-i", str(sound), "-map", "0:v", "-map", "1:a",
          "-vf", "scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p",
-         "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-profile:v", "high", "-level", "4.1",
-         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+         "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-profile:v", "high", "-level", "4.1",
+         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "mpeg",
          "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", "-shortest", str(mp4)]
 subprocess.run(args, check=True)
 
@@ -42,6 +45,6 @@ def ts(t):
 
 srt = []
 for n, c in enumerate(cues, start=1):
-    srt.append(f"{n}\n{ts(c['t'])} --> {ts(c['t'] + c['dur'] + 0.4)}\n{c['cap']}\n")
+    srt.append(f"{n}\n{ts(c['t'])} --> {ts(c['t'] + c['dur'] + 0.4)}\n{c['cap'] or c['say']}\n")
 (out / "RootTwin_demo.fr.srt").write_text("\n".join(srt), encoding="utf-8")
 print(mp4, f"{mp4.stat().st_size / 1e6:.1f} MB", f"{total:.1f} s")

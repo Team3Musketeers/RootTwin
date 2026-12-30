@@ -1,39 +1,35 @@
 1
-00:00:00,900 --> 00:00:07,830
-RootTwin : le jumeau numérique 3D d'une ligne de production, avec une IA de maintenance.
+00:00:00,800 --> 00:00:09,190
+Un technicien voit la panne et la répare. C'est vrai. Mais à ce moment-là, la ligne est déjà arrêtée.
 
 2
-00:00:09,300 --> 00:00:20,510
-Toute la ligne tourne en temps réel : vision, usinage, presse, soudage robotisé, palettisation et 3 robots mobiles. Chaque machine publie ses capteurs.
+00:00:12,300 --> 00:00:22,650
+La presse tourne encore. Aucune alarme. Mais nos agents ont vu un roulement quitter sa propre normale. Et ils nomment la pièce.
 
 3
-00:00:22,400 --> 00:00:30,300
-Simulons une usure du roulement d'entrée de la presse. L'alarme s'allume aussitôt : seule l'anomalie apparaît en couleur.
+00:00:23,067 --> 00:00:32,837
+Un seul signal peut mentir. Alors ils posent une seule question au technicien : une mesure, machine en marche. C'est confirmé.
 
 4
-00:00:30,600 --> 00:00:37,990
-Un seul clic : la caméra isole la presse, l'éclate pièce par pièce et montre le roulement fautif en rouge.
+00:00:33,667 --> 00:00:43,677
+L'avenir de cette pièce : ici, les agents l'ont vue. Là, une personne la remarquerait. Et là, tout s'arrête.
 
 5
-00:00:39,700 --> 00:00:51,540
-Le technicien confirme par la mesure : le roulement chauffe à 104 °C. Le copilote répond à partir des manuels de réparation, en citant ses sources.
+00:00:44,600 --> 00:00:57,820
+240 futurs essayés. Ne rien faire : près de 40 000 €. Cette nuit, pendant l'entretien : 2 300 €, risque compris. Et c'est un humain qui dit oui.
 
 6
-00:00:53,467 --> 00:01:02,627
-Avant d'intervenir, la consignation est obligatoire : arrêt, cadenas, purge des énergies, vérification de l'énergie zéro.
+00:00:59,367 --> 00:01:07,057
+2 h du matin, pendant l'arrêt prévu. Le technicien garde ses mains, son jugement et son cadenas.
 
 7
-00:01:03,133 --> 00:01:13,923
-Le banc guide le démontage : capots sur le chariot, pièce usée à la benne, pièce neuve sortie de la caisse. On remonte dans l'ordre, puis on teste.
+00:01:11,667 --> 00:01:25,087
+Le même poste, sans agents : une panne, et quarante-huit mille neuf cents euros. Avec les agents : aucune panne, et quatre cent vingt euros. C'est une simulation, avec des prix inventés, et nous le disons.
 
 8
-00:01:19,367 --> 00:01:28,797
-Mode jeu : un poste de 8 h dure 8 min. Les alertes précoces de l'IA deviennent des ordres de travail, avec budget et score.
+00:01:26,400 --> 00:01:35,490
+Et votre usine ? Donnez la liste de vos capteurs. La voilà. Ici, un atelier de presses, en allemand.
 
 9
-00:01:29,900 --> 00:01:41,050
-Sur des données jamais vues : 97 % des pannes bloquantes signalées avant l'arrêt, 29 min d'avance médiane, moins d'une fausse alarme par machine et par jour.
-
-10
-00:01:42,467 --> 00:01:49,487
-RootTwin : voir la panne venir, la comprendre, la réparer en sécurité. Merci.
+00:01:37,100 --> 00:01:41,640
+Route Touine. L'agent donne du temps au technicien.

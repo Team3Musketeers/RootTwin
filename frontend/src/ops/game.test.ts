@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Game, rivals } from "./game";
+import { Board, Game, rivals } from "./game";
 import { Meanwhile } from "./meanwhile";
 import { complete, EXAMPLES, PACKS } from "./pack";
 import { SCENARIOS } from "./scenarios";
+import { World } from "./world";
 
 const plants = Object.fromEntries(EXAMPLES.map((p) => [p.id, complete(p)])), scenario = (id: string) => SCENARIOS.find((s) => s.id === id)!;
 const start = (id: string, o = {}) => new Game(plants[scenario(id).plant], scenario(id), o);
@@ -40,12 +41,33 @@ describe("a shift can be played", () => {
     while (!g.alerts.length) g.advance(1, 50);
     expect(g.pace).toBe(0); expect(g.paused).toBe(false);
   });
+  it("an act that names what does not exist stops nobody's clock", () => {
+    const g = start("quiet-bearing"); for (const a of [{ do: "buy", part: "x" }, { do: "check", who: "amal", comp: 0, tool: "x", case: null }, { do: "check", who: "amal", comp: 999, tool: "pen", case: null }, { do: "backup", station: 99, on: true }, { do: "speed", station: 99, value: 0.5 }]) g.take(a as never, "somebody");
+    g.take({ do: "pace", value: 1 }, "somebody"); g.take({ do: "run", minutes: 120 }, "somebody"); for (let i = 0; i < 400 && g.behind; i++) g.advance(0, 20);
+    expect([g.behind, g.t]).toEqual([0, 120]);
+  });
+  // the prices of these two stories are in the speech, on the slides and in the film: whoever watches the show has to see the same
+  it.each([["quiet-bearing", "10:02", 2300, 0.12, 39700], ["lights-out", "09:47", 1100, 0.02, 12800]] as const)("the show tells the story of the speech: %s", (id, at, cost, risk, nothing) => {
+    const g = start(id, { autopilot: true }); g.show = true; let seen: unknown = null;
+    while (!g.over && !seen && !g.work) for (const a of g.jump()) if (a.kind === "plan") { const x = g.agents.cases.find((c) => c.id === a.caseId)!.options; seen = [g.session.world.cal.label(a.t), Math.round(x[0].cost / 100) * 100, Math.round(x[0].risk * 100) / 100, Math.round(x.find((o) => o.none)!.cost / 100) * 100]; }
+    expect(seen).toEqual([at, cost, risk, nothing]);
+  }, 30_000);
   it("the autopilot needs no player", () => { const g = start("lying-sensor", { autopilot: true }); while (!g.over) g.jump(); expect(g.work).toBeNull(); expect(g.session.world.failures).toBe(0); });
   it("a question that comes at night is asked again when somebody comes in", () => {
     const sc = scenario("lights-out"), g = new Game(plants[sc.plant], { ...sc, happenings: sc.happenings.slice(1) }), asked = () => g.alerts.filter((a) => a.kind === "ask");
     while (!g.over && asked().length < 2) g.jump();
     expect(asked()[0].t).toBeGreaterThan(16 * 60); expect(asked()[0].t).toBeLessThan(24 * 60);              // between ten in the evening and six in the morning nobody is there
-    expect(asked()[1]).toMatchObject({ t: 1440, caseId: asked()[0].caseId }); expect(asked()[1].text).toMatch(/^Noa is here now: /); expect(g.hands().map((p) => p.name)).toContain("Noa");
+    expect(asked()[1]).toMatchObject({ t: 1440, caseId: asked()[0].caseId }); expect(asked()[1].text).toMatch(/^Noa is here now\. [A-Z]/); expect(g.hands().map((p) => p.name)).toContain("Noa");
+  });
+  it("only an electrician measures in the cabinet, and is called when one comes in", () => {
+    const plant = plants["roottwin-line"], motor = plant.comps.findIndex((c) => c.key === "CNC.motor"), g = new Game(plant, { ...scenario("late-truck"), happenings: [] });
+    while (g.t < 17 * 60) g.jump(10);                                                                      // eleven in the evening: only Yanis is there, a mechanic
+    expect(g.hands().map((p) => p.id)).toEqual(["yanis"]); expect(g.check("yanis", motor, "meter", null)).toBe(false); expect(g.check("yanis", motor, "camera", null)).toBe(true);
+    const w = new World(plant, 1), ask = { comp: motor, tool: "meter", text: "In the cabinet, put the clamp meter on the supply lead of the spindle motor" }, s = { world: w, agents: { cases: [{ id: 1, station: 0, state: "asking", suspects: [{ comp: motor }], options: [], ask }] }, get t() { return w.t; } }, b = new Board(plant, s as never);
+    w.t = 1300; b.look(); expect(b.alerts.map((a) => a.kind)).toEqual(["case", "ask"]);
+    w.t = 1439; b.look(); expect(b.alerts.length).toBe(2);
+    w.t = 1440; b.look(); expect(b.alerts[2]).toMatchObject({ kind: "ask", role: "technician" }); expect(b.alerts[2].text).toBe(`Noor is here now. ${ask.text}`);
+    w.t = 1441; b.look(); expect(b.alerts.length).toBe(3);
   });
   it("a false report costs points and teaches the agents something wrong", () => {
     const g = start("quiet-bearing"); const c = () => g.agents.cases[0];

@@ -66,7 +66,7 @@
       "machine": "robot",
       "tells": {"running": "WLD_RUNNING", "speed": "WLD_SPEED", "count": "WLD_COUNT"},
       "drive": [
-        { "id": "motor", "type": "motor", "name": "Axis 2 servo motor", "kW": 5.5, "rpm": 3000 },
+        { "id": "motor", "type": "motor", "name": "Axis 2 motor", "kW": 5.5, "rpm": 3000 },
         { "id": "gearbox", "type": "gearbox", "name": "Axis 2 gearbox", "ratio": 121, "teeth": [17, 60] },
         { "id": "clamp", "type": "cylinder", "name": "Fixture clamp", "bore": 63, "stroke": 80 },
         { "id": "valve", "type": "valve", "name": "Clamp valve" }
@@ -99,7 +99,7 @@
       "drive": [
         { "id": "motor", "type": "motor", "name": "Lift motor", "kW": 4, "rpm": 1450 },
         { "id": "coupling", "type": "coupling", "name": "Lift coupling" },
-        { "id": "pump", "type": "pump", "name": "Vacuum pump", "vanes": 6 },
+        { "id": "pump", "type": "pump", "name": "Liquid ring vacuum pump", "vanes": 6 },
         { "id": "seal", "type": "seal", "name": "Pump shaft seal" }
       ]
     }

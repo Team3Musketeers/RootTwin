@@ -2,7 +2,7 @@
 // failure mode of the component library would do to them (Bayes: how often a mode happens x how well it explains the
 // readings). When two causes stay close it does not guess: it names the one quick check that is worth the most money. And
 // when no cause it knows explains what the signals do, it says so and asks a person to look, instead of naming the least bad.
-import { LIBRARY, MEASURE, MODES, TOOL, type Tool, low } from "../library";
+import { LIBRARY, mayUse, MEASURE, MODES, TOOL, type Tool, low } from "../library";
 import { reach, type Observation } from "../sensors";
 import type { Ledger, Own } from "./ledger";
 import { level } from "./watcher";
@@ -80,7 +80,8 @@ export function bestQuestion(o: Observation, list: Suspect[], tests: Test[], mus
   // choices: act on one suspect, or do nothing. Acting on the wrong one leaves the real fault in place.
   const cheapest = (p: number[]) => Math.min(p.reduce((a, x, h) => a + x * cost[h].crash, 0), ...top.map((_, a) => cost[a].swap + p.reduce((sum, x, h) => (h === a ? sum : sum + x * cost[h].crash), 0)));
   const now = cheapest(top.map((s) => s.p));
-  let best: Question | null = null, fallback: Question | null = null;
+  // first what somebody who is there may do. Then what has to wait for an electrician
+  const found: { best: Question | null; any: Question | null }[] = [{ best: null, any: null }, { best: null, any: null }];
   for (const s of top) {
     if (s.kind === "none" || s.kind === "unknown" || s.p < 0.04) continue;
     const tool: Tool = s.kind === "part" ? MODES[s.mode].tool : MEASURE_TOOL[o.plant.signals[s.signal].measure] ?? "pen", comp = s.comp;
@@ -92,11 +93,13 @@ export function bestQuestion(o: Observation, list: Suspect[], tests: Test[], mus
     }
     const minutes = TOOL[tool].minutes + 5, worth = now - after - (minutes / 60) * o.plant.pack.money.labourPerHour;      // 5: the walk
     const other = top.find((h) => h !== s && h.p > 0.02 && h.kind !== "none") ?? s, q = { comp, tool, worth: Math.max(0, worth), minutes, text: `${TOOL[tool].asks} ${low(o.plant.comps[comp].name)}`, between: [nameOf(o, s), other === s ? "a sensor that lies" : nameOf(o, other)] as [string, string] };
-    fallback ??= q;
-    if (worth > (best?.worth ?? 25)) best = q;
+    const f = found[able(o, tool) ? 0 : 1]; f.any ??= q;
+    if (worth > (f.best?.worth ?? 25)) f.best = q;
   }
-  return best ?? (must ? fallback : null);
+  return found[0].best ?? (must ? found[0].any : null) ?? found[1].best ?? (must ? found[1].any : null);
 }
+/** Is somebody on duty who may do this check? At night, when nobody is there at all, every question waits alike. */
+export function able(o: Observation, tool: Tool) { const there = o.plant.pack.crew.filter((p) => o.cal.onDuty(p, o.t)); return !there.length || there.some((p) => mayUse(p, tool)); }
 /** It jumped and does not grow: wear does not do that, people do. */
 export function changeQuestion(o: Observation, station: number): Question {
   const st = o.plant.stations[station];

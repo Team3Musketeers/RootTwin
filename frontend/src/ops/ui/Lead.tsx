@@ -1,6 +1,6 @@
 // Maintenance lead: what is going on, what it costs to wait, which plan, yes or no.
 import { useEffect, useState } from "react";
-import { MODES, low } from "../library";
+import { mayUse, MODES, low } from "../library";
 import type { Case, Option } from "../agents";
 import { nameOf, passes } from "../agents";
 import { pricing, type Bites, type Wait } from "../agents/planner";
@@ -66,7 +66,7 @@ const STATE: Record<Case["state"], (c: Case) => string> = { watching: () => "age
 function Decision({ g, c, points }: { g: Shift; c: Case; points: Wait[] | null }) {
   const [pick, setPick] = useState<string | null>(null), o = g.session.observe(), top = c.suspects[0], second = c.suspects[1], part = top.kind === "part" ? g.plant.comps[top.comp] : null, f = c.forecast, best = c.options[0], x: Option | undefined = c.options.find((k) => k.id === pick) ?? best, ok = passes(c.checks);
   useEffect(() => setPick(null), [c.id, c.plannedAt]);
-  const strong = [...c.drifts].sort((a, b) => Math.abs(b.size) / g.session.sensors.sd[b.signal] - Math.abs(a.size) / g.session.sensors.sd[a.signal]).slice(0, 2), hand = g.hands()[0];
+  const strong = [...c.drifts].sort((a, b) => Math.abs(b.size) / g.session.sensors.sd[b.signal] - Math.abs(a.size) / g.session.sensors.sd[a.signal]).slice(0, 2), hand = g.hands()[0], tester = c.ask ? g.hands().find((p) => mayUse(p, c.ask!.tool)) : undefined;
   return (
     <>
       <Section title={part ? `${part.name}: ${low(MODES[top.mode].name)}` : top.kind === "sensor" ? "The sensor, not the machine" : top.kind === "unknown" ? "The agents do not know this one" : "Perhaps nothing"} right={top.kind === "unknown" ? "not in the library" : `${pct(top.p)} sure`}>
@@ -79,7 +79,7 @@ function Decision({ g, c, points }: { g: Shift; c: Case; points: Wait[] | null }
         <Section title="The agents have one question">
           <p className="text-body text-hmi-text">{c.ask.text.endsWith("?") ? c.ask.text : `${c.ask.text}, while the machine runs.`}</p>
           <p className="mt-1 text-meta text-hmi-muted">It decides between {low(c.ask.between[0])} and {low(c.ask.between[1])}.{c.ask.worth > 100 ? ` The answer is worth about ${cash(g, c.ask.worth)}, it takes ${c.ask.minutes} minutes.` : ` It takes ${c.ask.minutes} minutes.`}</p>
-          <button className={`${primary} mt-2`} disabled={!hand || g.session.tasks.some((k) => k.caseId === c.id)} onClick={() => hand && g.act({ do: "check", who: hand.id, comp: c.ask!.comp, tool: c.ask!.tool, case: c.id })}>{g.session.tasks.some((k) => k.caseId === c.id) ? "On the way" : hand ? `Send ${hand.name}` : nobody(g)}</button>
+          <button className={`${primary} mt-2`} disabled={!tester || g.session.tasks.some((k) => k.caseId === c.id)} onClick={() => tester && g.act({ do: "check", who: tester.id, comp: c.ask!.comp, tool: c.ask!.tool, case: c.id })}>{g.session.tasks.some((k) => k.caseId === c.id) ? "On the way" : tester ? `Send ${tester.name}` : nobody(g, c.ask.tool)}</button>
         </Section>)}
       {top.kind === "sensor" && !c.ask && <Section><button className={primary} disabled={!hand} onClick={() => hand && g.act({ do: "sensor", case: c.id, who: hand.id })}>{hand ? `${hand.name} changes the sensor` : nobody(g)}</button><p className="mt-1 text-meta text-hmi-dim">Fifteen minutes, the machine keeps running.</p></Section>}
       {part && x && c.state !== "approved" && (

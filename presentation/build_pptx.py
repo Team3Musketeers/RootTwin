@@ -25,6 +25,30 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.join(BASE, "img")
 OUT = os.path.join(BASE, "RootTwin_presentation.pptx")
 
+
+def numbers():
+    """The simulated numbers on the slides, out of the last run on GitHub (reports/*.json): slides and reports cannot say different things."""
+    def j(*path):
+        with open(os.path.join(BASE, "..", *path), encoding="utf-8") as f:
+            return json.load(f)
+    usual, rough, new = j("reports", "ops_benchmark.json")["plants"], j("reports", "ops_rough.json")["kinds"]["real"]["plants"], j("reports", "ops_stranger.json")
+    weeks, lead = j("reports", "ops_weeks.json")["kinds"], j("frontend", "src", "ops", "lead.json")["all"]
+    total = lambda plants, crew, key: sum(p[crew][key] for p in plants.values())
+    faults = lambda plants: sum(p["faults"] for p in plants.values())
+    broke = lambda plants: tuple(round(100 * total(plants, c, "breakdowns") / faults(plants)) for c in ("rounds", "limits", "agents"))
+    mean = lambda crew, key: round(total(usual, crew, key) / len(usual))
+    span = lambda crew: (total(weeks["real"]["plants"], crew, "breakdowns"), total(weeks["real"]["plants"], crew + ", not heard", "breakdowns"))
+    calls = total(weeks["real"]["plants"], "agents, week", "checks") / sum(p["stretches"] for p in weeks["real"]["plants"].values())          # of the same runs as the bars on this slide
+    return dict(saw=round(100 * lead["saw"]), limit=round(100 * lead["limit"]), person=round(100 * lead["person"]), runs=lead["runs"], missed=lead["missed"]["agents"],
+                usual=broke(usual), rough=broke(rough), new=broke({"new": new["usual"]}), worn=faults(usual), worn_new=new["usual"]["faults"], tries=sum(p["shifts"] for p in usual.values()),
+                stop=(mean("agents", "stopMinPerShift"), mean("rounds", "stopMinPerShift")), late=(mean("agents", "lateMinPerShift"), mean("rounds", "lateMinPerShift")),
+                swapped=total(usual, "agents", "wastedJobs"), day=span("day"), week=span("week"), month=span("month"), limits=span("limits, week"), agents=span("agents, week"), calls=int(calls))
+
+
+N = numbers()
+WORDS = "aucune une deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze".split()
+word = lambda n: WORDS[n] if n < len(WORDS) else str(n)
+
 # Same tokens as the app (frontend/src/index.css)
 C = dict(bg="15181D", panel="1D2128", raised="262B33", line="3A4049", hair="2A2F37",
          ink="E9ECEF", muted="A0A8B5", dim="808999",
@@ -343,11 +367,12 @@ def deck(pres, title_only):
     x0, x1, base, top = 48, 912, 404, 206
     X = lambda p: x0 + (x1 - x0) * p / 100
     curve = [(X(0), base)] + [(X(p), base - (base - top) * (p / 100) ** 3.2) for p in range(5, 101, 5)] + [(X(100), base)]          # slowly, then fast
-    area(sl, curve, "warn", 0.28, "L'usure d'une pièce, du premier dommage à l'arrêt. Les agents la remarquent après 8 % du chemin, un seuil d'alarme après 89 %, une personne en ronde après 94 %", "Usure de la pièce")
+    area(sl, curve, "warn", 0.28, f"L'usure d'une pièce, du premier dommage à l'arrêt. Les agents la remarquent après {N['saw']} % du chemin, un seuil d'alarme après {N['limit']} %, une personne en ronde après {N['person']} %", "Usure de la pièce")
     box(sl, x0, base, x1 - x0, 1, fill="line")
-    box(sl, X(8), 268, X(89) - X(8), 38, fill="brand", opacity=0.12, name="Temps gagné")
-    text(sl, X(8) + 12, 278, X(89) - X(8) - 24, 20, [[("Le temps que l'agent vous donne : ", {"color": "ink", "font": HEAD}), ("commander, choisir la personne, attendre la pause", {"color": "ink"})]], size=14)
-    for p, lab, col, up in ((8, "Les agents", "brand", True), (89, "Seuil d'alarme", "sel", True), (94, "Personne en ronde", "ink", False)):
+    saw, limit, person = N["saw"], N["limit"], N["person"]
+    box(sl, X(saw), 268, X(limit) - X(saw), 38, fill="brand", opacity=0.12, name="Temps gagné")
+    text(sl, X(saw) + 12, 278, X(limit) - X(saw) - 24, 20, [[("Le temps que l'agent vous donne : ", {"color": "ink", "font": HEAD}), ("commander, choisir la personne, attendre la pause", {"color": "ink"})]], size=14)
+    for p, lab, col, up in ((saw, "Les agents", "brand", True), (limit, "Seuil d'alarme", "sel", True), (person, "Personne en ronde", "ink", False)):
         box(sl, X(p) - 0.75, 212 if up else 206, 1.5, base - (212 if up else 206) + (0 if up else 14), fill=col)
         if up:
             text(sl, X(p) - (0 if p < 50 else 140), 168, 140, 42, [[(f"{p} %", {"font": HEAD, "size": 21, "color": col})], [(lab, {"color": "ink"})]], size=12, align=1 if p < 50 else 3)
@@ -355,8 +380,8 @@ def deck(pres, title_only):
             text(sl, X(p) - 160, 420, 154, 42, [[(f"{p} %", {"font": HEAD, "size": 21, "color": col})], [(lab, {"color": "ink"})]], size=12, align=3)
     text(sl, x0, 412, 200, 16, ["Premier dommage"], size=11, color="dim")
     text(sl, x1 - 60, 412, 60, 16, ["Arrêt"], size=11, color="alarm", align=3)
-    text(sl, 48, 474, 864, 30, ["Moment où chacun remarque la panne, médiane sur 261 pannes simulées. 15 n'ont pas été vues par les agents : ces pièces n'avaient aucun capteur proche."], size=10.5, color="dim")
-    notes(sl, "Vous nous avez dit : un technicien voit la panne et la répare. C'est vrai. Mais regardez quand. Voici la vie d'une pièce qui s'use, du premier dommage jusqu'à l'arrêt. Une personne en ronde la remarque après 94 % du chemin. Un seuil d'alarme, après 89 %. Nos agents, après 8 %. Tout ce qui est entre les deux, c'est le temps que l'agent donne au technicien : commander la pièce, choisir la personne, attendre la pause. C'est une simulation, et nous le dirons chaque fois. (35 secondes)")
+    text(sl, 48, 474, 864, 30, [f"Moment où chacun remarque la panne, médiane sur {N['runs']} pannes simulées. {N['missed']} n'ont pas été vues par les agents : ces pièces n'avaient aucun capteur proche."], size=10.5, color="dim")
+    notes(sl, f"Vous nous avez dit : un technicien voit la panne et la répare. C'est vrai. Mais regardez quand. Voici la vie d'une pièce qui s'use, du premier dommage jusqu'à l'arrêt. Une personne en ronde la remarque après {person} % du chemin. Un seuil d'alarme, après {limit} %. Nos agents, après {saw} %. Tout ce qui est entre les deux, c'est le temps que l'agent donne au technicien : commander la pièce, choisir la personne, attendre la pause. C'est une simulation, et nous le dirons chaque fois. (35 secondes)")
 
     # 3 ─ the quiet bearing: seen
     sl = new(3, "Les agents")
@@ -379,7 +404,7 @@ def deck(pres, title_only):
             (632, 280, "3", "Vous décidez", "Le Gardien signale 12 % de risque. Vous approuvez, puis le technicien consigne.")]
     for x, w, n, h3, body in cols:
         text(sl, x, 128, w, 66, [[(n + "  ", {"font": HEAD, "size": 18, "color": "brand"}), (h3, {"font": HEAD, "size": 18, "color": "ink"})], body], size=12, line=1.05, after=3)
-    pic(sl, "ops_ask.jpg", 48, 206, 280, "Carte du technicien : poser le stylo vibromètre sur le roulement d'entrée. Boutons : y aller, Amal ou Noor")
+    pic(sl, "ops_ask.jpg", 48, 206, 280, "Carte du technicien : poser l'analyseur de vibrations sur le palier, au plus près du roulement d'entrée. Boutons : y aller, Amal ou Noor")
     pic(sl, "ops_plan.jpg", 352, 206, 218, "Liste des plans avec leur prix et leur risque. Le premier : pendant l'entretien de nuit, 2 300 €")
     pic(sl, "ops_lock.jpg", 632, 206, 280, "Consignation : six étapes à mettre dans le bon ordre avant de toucher la machine")
     text(sl, 48, 330, 280, 150, [[("0 panne", {"font": HEAD, "size": 30, "color": "ink"})], [("420 € avec les agents", {"size": 14, "color": "ink"})],
@@ -413,36 +438,36 @@ def deck(pres, title_only):
     rail(sl, 3, 6, total)
     title(sl, "Bien moins de pièces cassent, même dans une usine jamais vue.")
     chart(sl, 40, 140, 590, 316, "Part des pièces usées qui cassent (%)", ["Nos trois usines", "Conditions difficiles", "Usine jamais vue"],
-          [("Bonne équipe", (74, 80, 79), "dim"), ("Avec seuils d'alarme", (70, 79, 80), "sb"), ("Avec agents", (10, 31, 9), "brand")], 100, 25,
-          "Part des pièces usées qui cassent. Trois usines connues : bonne équipe 74 %, seuils d'alarme 70 %, agents 10 %. Conditions difficiles : 80, 79, 31 %. Usine jamais vue : 79, 80, 9 %", "Graphique pièces cassées")
-    for k, (n, u, lab) in enumerate((("66", " min", "d'arrêt imprévu en trois jours, contre 306 avec une bonne équipe seule"), ("65", " min", "de retard de livraison en trois jours, contre 251"),
-                                     ("7", "", "pièces saines remplacées par erreur en 120 essais. Les agents se trompent aussi"))):
+          [(name, (N["usual"][k], N["rough"][k], N["new"][k]), col) for k, (name, col) in enumerate((("Bonne équipe", "dim"), ("Avec seuils d'alarme", "sb"), ("Avec agents", "brand")))], 100, 25,
+          "Part des pièces usées qui cassent. Trois usines connues : bonne équipe {} %, seuils d'alarme {} %, agents {} %. Conditions difficiles : {}, {}, {} %. Usine jamais vue : {}, {}, {} %".format(*N["usual"], *N["rough"], *N["new"]), "Graphique pièces cassées")
+    for k, (n, u, lab) in enumerate(((str(N["stop"][0]), " min", f"d'arrêt imprévu en trois jours, contre {N['stop'][1]} avec une bonne équipe seule"), (str(N["late"][0]), " min", f"de retard de livraison en trois jours, contre {N['late'][1]}"),
+                                     (str(N["swapped"]), "", f"pièces saines remplacées par erreur en {N['tries']} essais. Les agents se trompent aussi"))):
         text(sl, 664, 146 + k * 104, 248, 46, [[(n, {}), (u, {"size": 20, "color": "muted"})]], size=42, font=HEAD, color="ink", line=0.9)
         text(sl, 664, 192 + k * 104, 248, 40, [lab], size=12, line=1.05)
-    text(sl, 48, 466, 864, 44, ["Simulation : 207 pièces usées (70 dans l'usine jamais vue), 120 essais de trois jours, l'usure de plusieurs semaines tient en quelques heures, prix inventés. « Conditions difficiles » : bruit, mesures perdues, plusieurs produits, chaleur, usure irrégulière. Ce n'est pas une promesse d'économies."], size=10.5, color="dim", line=1.05)
-    notes(sl, "Est-ce que cela change quelque chose ? Nous avons fait jouer les mêmes pannes à trois équipes. Avec une bonne équipe, 74 % des pièces usées cassent. Avec des seuils d'alarme, 70. Avec les agents, 10. Dans des conditions difficiles, 31 : c'est ce chiffre-là que nous retenons. Et dans une usine écrite après les agents, avec des pièces qu'ils n'avaient jamais vues : 9. Ils se trompent aussi : sept pièces saines remplacées pour rien. Tout cela est simulé, ce n'est pas une promesse d'économies. (35 secondes)")
+    text(sl, 48, 466, 864, 44, [f"Simulation : {N['worn']} pièces usées ({N['worn_new']} dans l'usine jamais vue), {N['tries']} essais de trois jours, l'usure de plusieurs semaines tient en quelques heures, prix inventés. « Conditions difficiles » : bruit, mesures perdues, plusieurs produits, chaleur, usure irrégulière. Ce n'est pas une promesse d'économies."], size=10.5, color="dim", line=1.05)
+    notes(sl, f"Est-ce que cela change quelque chose ? Nous avons fait jouer les mêmes pannes à trois équipes. Avec une bonne équipe, {N['usual'][0]} % des pièces usées cassent. Avec des seuils d'alarme, {N['usual'][1]}. Avec les agents, {N['usual'][2]}. Dans des conditions difficiles, {N['rough'][2]} : c'est ce chiffre-là que nous retenons. Et dans une usine écrite après les agents, avec des pièces qu'ils n'avaient jamais vues : {N['new'][2]}. Ils se trompent aussi : {word(N['swapped'])} pièces saines remplacées pour rien. Tout cela est simulé, ce n'est pas une promesse d'économies. (35 secondes)")
 
     # 7 ─ the honest objection
     sl = new(7, "La preuve")
     rail(sl, 3, 7, total)
     title(sl, "« Un bon technicien la trouve. » Oui, s'il regarde chaque pièce chaque jour.")
-    rows = [("Chaque pièce regardée chaque jour", 9, 14, "dim"), ("Chaque pièce regardée chaque semaine", 53, 147, "dim"), ("Chaque pièce toutes les quatre semaines", 58, 176, "dim"),
-            ("Seuils d'alarme et un regard par semaine", 15, 31, "sb"), ("Agents et un regard par semaine", 3, 4, "brand")]
+    rows = [("Chaque pièce regardée chaque jour", *N["day"], "dim"), ("Chaque pièce regardée chaque semaine", *N["week"], "dim"), ("Chaque pièce toutes les quatre semaines", *N["month"], "dim"),
+            ("Seuils d'alarme et un regard par semaine", *N["limits"], "sb"), ("Agents et un regard par semaine", *N["agents"], "brand")]
     gx, gw = 338, 520
-    G = lambda v: gx + gw * v / 207
-    for v in (0, 50, 100, 150, 207):
+    G = lambda v: gx + gw * v / N["worn"]
+    for v in (0, 50, 100, 150, N["worn"]):
         box(sl, G(v), 176, 0.75, 232, fill="hair")
         text(sl, G(v) - 30, 412, 60, 14, [str(v)], size=10.5, color="dim", align=2)
-    text(sl, gx, 150, gw, 18, ["Pannes sur 207 pièces usées, en 72 jours"], size=13, font=HEAD, color="ink")
+    text(sl, gx, 150, gw, 18, [f"Pannes sur {N['worn']} pièces usées, en 72 jours"], size=13, font=HEAD, color="ink")
     for k, (lab, a, b, col) in enumerate(rows):
         y = 184 + k * 45
         me = col == "brand"
         text(sl, 48, y + 4, 276, 20, [lab], size=13.5, color="ink" if me else "muted", font=HEAD if me else BODY, align=3)
-        box(sl, G(a), y + 3, max(6, G(b) - G(a)), 20, fill=col, radius=3, alt=f"{lab} : entre {a} et {b} pannes sur 207")
-        text(sl, G(b) + 10 if b > a + 3 else G(b) + 12, y + 4, 90, 18, [f"{a} à {b}"], size=13, font=HEAD, color="ink")
-    text(sl, 48, 444, 864, 24, [[("Une usine a des milliers de pièces. ", {"color": "ink", "font": HEAD}), ("Les agents regardent toutes les cinq minutes et ont appelé une personne 2 à 3 fois en dix semaines.", {"color": "ink"})]], size=14.5)
+        box(sl, G(a), y + 3, max(6, G(b) - G(a)), 20, fill=col, radius=3, alt=f"{lab} : entre {a} et {b} pannes sur {N['worn']}")
+        text(sl, G(b) + 10 if b > a + 3 else G(b) + 12, y + 4, 90, 18, [f"{a} à {b}" if a != b else str(a)], size=13, font=HEAD, color="ink")
+    text(sl, 48, 444, 864, 24, [[("Une usine a des milliers de pièces. ", {"color": "ink", "font": HEAD}), (f"Les agents regardent toutes les cinq minutes et ont appelé une personne {N['calls']} à {N['calls'] + 1} fois en dix semaines.", {"color": "ink"})]], size=14.5)
     text(sl, 48, 480, 864, 30, ["Simulation en temps réel d'usure (un roulement dure 30 à 46 jours), conditions difficiles. Premier chiffre : quelqu'un entend toujours le dernier jour de la pièce. Second : personne ne l'entend."], size=10.5, color="dim")
-    notes(sl, "L'objection la plus juste : un bon technicien la trouve quand même. Vous avez raison, et nous l'avons calculé. Celui qui regarde chaque pièce chaque jour en rate très peu : 9 à 14 sur 207. Mais une fois par semaine : 53 à 147. Avec nos agents et un seul regard par semaine : 3 à 4. Une usine a des milliers de pièces, et personne ne les regarde toutes chaque jour. (25 secondes)")
+    notes(sl, f"L'objection la plus juste : un bon technicien la trouve quand même. Vous avez raison, et nous l'avons calculé. Celui qui regarde chaque pièce chaque jour en rate très peu : {N['day'][0]} à {N['day'][1]} sur {N['worn']}. Mais une fois par semaine : {N['week'][0]} à {N['week'][1]}. Avec nos agents et un seul regard par semaine : {N['agents'][0]} à {N['agents'][1]}. Une usine a des milliers de pièces, et personne ne les regarde toutes chaque jour. (25 secondes)")
 
     # 8 ─ checked and not checked
     sl = new(8, "La preuve")

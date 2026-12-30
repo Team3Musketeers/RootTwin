@@ -21,12 +21,12 @@
    "checks": 58
   },
   "agents": {
-   "breakdowns": 6,
-   "stopMinPerShift": 95.3,
-   "costPerShift": 4085,
-   "wastedJobs": 3,
-   "lateMinPerShift": 38.2,
-   "checks": 162
+   "breakdowns": 5,
+   "stopMinPerShift": 98.4,
+   "costPerShift": 4397,
+   "wastedJobs": 6,
+   "lateMinPerShift": 41.4,
+   "checks": 163
   }
  },
  "real": {
@@ -42,20 +42,20 @@
    "checks": 0
   },
   "limits": {
-   "breakdowns": 55,
-   "stopMinPerShift": 439.8,
-   "costPerShift": 13677,
+   "breakdowns": 57,
+   "stopMinPerShift": 447.4,
+   "costPerShift": 13731,
    "wastedJobs": 0,
-   "lateMinPerShift": 215.6,
-   "checks": 42
+   "lateMinPerShift": 215.2,
+   "checks": 44
   },
   "agents": {
-   "breakdowns": 25,
-   "stopMinPerShift": 210.3,
-   "costPerShift": 8292,
-   "wastedJobs": 4,
-   "lateMinPerShift": 104.5,
-   "checks": 152
+   "breakdowns": 26,
+   "stopMinPerShift": 215.4,
+   "costPerShift": 8120,
+   "wastedJobs": 1,
+   "lateMinPerShift": 105.2,
+   "checks": 196
   }
  },
  "weeks": {
@@ -121,9 +121,9 @@
   "agents": {
    "breakdowns": 1,
    "stop": 27,
-   "cost": 1494,
+   "cost": 1502,
    "swapped": 4,
-   "checks": 120
+   "checks": 126
   },
   "limits, week, not heard": {
    "breakdowns": 10,
@@ -135,16 +135,16 @@
   "agents, week": {
    "breakdowns": 0,
    "stop": 13,
-   "cost": 1305,
+   "cost": 1312,
    "swapped": 5,
-   "checks": 122
+   "checks": 128
   },
   "agents, week, not heard": {
    "breakdowns": 0,
    "stop": 13,
-   "cost": 1269,
+   "cost": 1277,
    "swapped": 4,
-   "checks": 120
+   "checks": 126
   }
  },
  "weeksReal": {
@@ -201,39 +201,39 @@
    "checks": 0
   },
   "limits, week": {
-   "breakdowns": 2,
-   "stop": 89,
-   "cost": 3246,
+   "breakdowns": 3,
+   "stop": 100,
+   "cost": 3407,
    "swapped": 0,
-   "checks": 116
+   "checks": 111
   },
   "agents": {
-   "breakdowns": 2,
-   "stop": 24,
-   "cost": 1513,
-   "swapped": 1,
-   "checks": 164
+   "breakdowns": 3,
+   "stop": 29,
+   "cost": 1672,
+   "swapped": 2,
+   "checks": 176
   },
   "limits, week, not heard": {
-   "breakdowns": 13,
-   "stop": 119,
-   "cost": 3710,
+   "breakdowns": 16,
+   "stop": 142,
+   "cost": 4214,
    "swapped": 0,
-   "checks": 112
+   "checks": 107
   },
   "agents, week": {
    "breakdowns": 1,
-   "stop": 17,
-   "cost": 1405,
-   "swapped": 1,
-   "checks": 164
+   "stop": 25,
+   "cost": 1609,
+   "swapped": 3,
+   "checks": 179
   },
   "agents, week, not heard": {
-   "breakdowns": 2,
-   "stop": 24,
-   "cost": 1513,
-   "swapped": 1,
-   "checks": 164
+   "breakdowns": 3,
+   "stop": 29,
+   "cost": 1672,
+   "swapped": 2,
+   "checks": 176
   }
  }
 }

@@ -1,7 +1,7 @@
 // One run of the game: a plant, a scenario that disturbs it, the agents (or not), and the people who decide. Every way to
 // intervene goes through here, so a player, the autopilot and the comparison runs have exactly the same powers.
 import { Agents, type Case, type Option, type Wish } from "./agents";
-import { LIBRARY, MODES, TOOL, type Tool, low } from "./library";
+import { LIBRARY, MODES, TOOL, mayUse, type Tool, low } from "./library";
 import type { Order, Plant } from "./pack";
 import { Sensors, type Observation, type Readings } from "./sensors";
 import { isStranger } from "./strangers";
@@ -110,8 +110,9 @@ export class Session {
     this.agents!.approved(this.observe(), c, x, who); return true;
   }
   decline(c: Case, why: string, who = "The lead") { this.agents!.declined(this.observe(), c, why, who); }
-  /** Sends somebody to a running machine with a tool. */
+  /** Sends somebody to a running machine with a tool. False: on the way already, or it takes an electrician. */
   send(who: string, comp: number, tool: Tool, caseId: number | null = null) {
+    const p = this.plant.pack.crew.find((x) => x.id === who); if (p && !mayUse(p, tool)) return false;
     if (this.tasks.some((k) => k.who === who || (k.comp === comp && k.tool === tool))) return false;
     this.tasks.push({ id: this.seq++, who, comp, tool, left: TOOL[tool].minutes + 5, caseId });
     this.world.money.labour += ((TOOL[tool].minutes + 5) / 60) * this.plant.pack.money.labourPerHour;

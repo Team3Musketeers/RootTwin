@@ -84,10 +84,10 @@ describe("the same agents on a plant that only talks", () => {
 describe("lists of the company, brought into a running plant", () => {
   it("orders count from now, spares by size, people by their own plan, and a browser and a restart know them too", async () => {
     const plant = () => complete(structuredClone(PACKS[0])), live = new LiveSession(plant()), truth = new Pretend(plant(), 5, [], { every: 5 }), say = (a: Parameters<LiveSession["act"]>[0]) => { const p = live.act(a, "Lea"); while (live.pump(50)); return p; };
-    const anchor = Date.UTC(2026, 11, 29, 6), crew = [{ id: "m1", name: "Mechanic 1", skills: ["mechanical" as const], shift: "Morning", authorised: true, duty: [[0, 8], [24, 32]] as [number, number][] }];
+    const anchor = Date.UTC(2026, 11, 29, 6), crew = [{ id: "m1", name: "Mechanic 1", skills: ["mechanical" as const, "electrical" as const], shift: "Morning", authorised: true, duty: [[0, 8], [24, 32]] as [number, number][] }];
     expect(await say({ do: "import", anchor, orders: [{ id: "A", customer: "B", units: 5, dueHour: 3 }] })).toMatch(/what time/);
     run(truth, () => live, 10 * 60); const good = live.world.good;
-    expect(await say({ do: "import", anchor, crew: [{ ...crew[0], authorised: false }] })).toMatch(/lock/); expect(await say({ do: "import", anchor, orders: [{ id: "A", customer: "B", units: NaN, dueHour: 3 }] })).toMatch(/cannot be read/); expect(await say({ do: "import", anchor })).toMatch(/nothing/);
+    expect(await say({ do: "import", anchor, crew: [{ ...crew[0], authorised: false }] })).toMatch(/lock/); expect(await say({ do: "import", anchor, crew: [{ ...crew[0], skills: ["mechanical"] }] })).toMatch(/electrical work/); expect(await say({ do: "import", anchor, orders: [{ id: "A", customer: "B", units: NaN, dueHour: 3 }] })).toMatch(/cannot be read/); expect(await say({ do: "import", anchor })).toMatch(/nothing/);
     expect(await say({ do: "import", anchor, crew, orders: [{ id: "4711", customer: "Car maker", units: 300, dueHour: 11 }], spares: [{ part: "bearing", stock: 2, price: 90, leadHours: 24, size: "6310", fits: ["CNC.bearing", "PRS.bearing"] }, { part: "bearing", stock: 0, price: 20, leadHours: 24 }] })).toBeNull();
     const w = live.world, comp = (k: string) => live.plant.comps[live.comp(k)];
     expect(w.orders).toMatchObject([{ id: "4711", due: (24 + 11) * 60, until: good + 300, latePerHour: 0 }]); expect(w.stock).toMatchObject({ "bearing 6310": 2, bearing: 0 }); expect(comp("PRS.bearing").spare).toBe("bearing 6310"); expect(comp("CNV.bearing").spare).toBe("bearing");

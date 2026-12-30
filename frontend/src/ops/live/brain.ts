@@ -11,6 +11,7 @@ import { dirname } from "node:path";
 // @ts-expect-error -- same
 import { createInterface } from "node:readline";
 import { passes } from "../agents";
+import { mayUse } from "../library";
 import { complete, validate, type PlantPack } from "../pack";
 import { LiveSession, type LiveAct } from "./live";
 import type { Telemetry } from "./feed";
@@ -73,7 +74,8 @@ function people() {
   const t = live.t, w = live.world, duty = pack.crew.filter((p) => w.cal.onDuty(p, t) && !live.tasks.some((k) => k.who === p.id)), once = (k: string) => (done.has(k) ? false : (done.add(k), true)), hands = (x: object) => out({ k: "hands", ...x });
   for (const k of live.tasks) if (once(`task${k.id}`)) hands({ do: "probe", task: k.id, comp: plant.comps[k.comp].key, station: plant.stations[plant.comps[k.comp].station].id, tool: k.tool, who: k.who, open: !!live.agents.open().find((c) => c.id === k.caseId)?.ask?.open });
   for (const c of live.agents.open()) {
-    if (c.ask && duty.length && once(`${c.id}ask${c.ask.comp}${c.ask.tool}`)) void live.act({ do: "send", case: c.id, who: duty[0].id, comp: c.ask.comp, tool: c.ask.tool }, duty[0].id);
+    const able = c.ask && duty.find((p) => mayUse(p, c.ask!.tool));
+    if (c.ask && able && once(`${c.id}ask${c.ask.comp}${c.ask.tool}`)) void live.act({ do: "send", case: c.id, who: able.id, comp: c.ask.comp, tool: c.ask.tool }, able.id);
     else if (c.state === "proposed" && c.options.length && passes(c.checks) && once(`${c.id}plan${c.options[0].id}`)) void live.act({ do: "approve", case: c.id, option: c.options[0].id }, "autopilot");
     else if (c.suspects[0]?.kind === "sensor" && c.suspects[0].p > 0.75 && !c.ask && t - c.opened > 60 && duty.length && once(`${c.id}sensor`)) hands({ do: "sensor", case: c.id, tag: plant.signals[c.suspects[0].signal].tag });
   }

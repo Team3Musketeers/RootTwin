@@ -60,39 +60,39 @@
       "checks": 0
      },
      "limits, week": {
-      "breakdowns": 5,
-      "stop": 76,
-      "cost": 6195,
+      "breakdowns": 4,
+      "stop": 64,
+      "cost": 5587,
       "swapped": 0,
-      "checks": 121
+      "checks": 109
      },
      "agents": {
-      "breakdowns": 3,
-      "stop": 53,
-      "cost": 4517,
-      "swapped": 7,
-      "checks": 181
+      "breakdowns": 4,
+      "stop": 56,
+      "cost": 5263,
+      "swapped": 4,
+      "checks": 168
      },
      "limits, week, not heard": {
-      "breakdowns": 12,
-      "stop": 181,
-      "cost": 11355,
+      "breakdowns": 15,
+      "stop": 182,
+      "cost": 11423,
       "swapped": 0,
-      "checks": 124
+      "checks": 108
      },
      "agents, week": {
       "breakdowns": 1,
-      "stop": 11,
-      "cost": 2462,
-      "swapped": 7,
-      "checks": 180
+      "stop": 14,
+      "cost": 3143,
+      "swapped": 5,
+      "checks": 172
      },
      "agents, week, not heard": {
-      "breakdowns": 2,
-      "stop": 34,
-      "cost": 3585,
-      "swapped": 7,
-      "checks": 181
+      "breakdowns": 3,
+      "stop": 37,
+      "cost": 4288,
+      "swapped": 4,
+      "checks": 168
      }
     },
     "roottwin-line": {
@@ -150,38 +150,38 @@
      },
      "limits, week": {
       "breakdowns": 2,
-      "stop": 43,
-      "cost": 20894,
-      "swapped": 0,
-      "checks": 141
-     },
-     "agents": {
-      "breakdowns": 0,
-      "stop": 3,
-      "cost": 3167,
-      "swapped": 2,
-      "checks": 101
-     },
-     "limits, week, not heard": {
-      "breakdowns": 8,
-      "stop": 69,
-      "cost": 28256,
+      "stop": 47,
+      "cost": 21604,
       "swapped": 0,
       "checks": 139
      },
+     "agents": {
+      "breakdowns": 3,
+      "stop": 8,
+      "cost": 4331,
+      "swapped": 2,
+      "checks": 102
+     },
+     "limits, week, not heard": {
+      "breakdowns": 8,
+      "stop": 71,
+      "cost": 28624,
+      "swapped": 0,
+      "checks": 136
+     },
      "agents, week": {
       "breakdowns": 0,
-      "stop": 3,
-      "cost": 3167,
+      "stop": 7,
+      "cost": 4015,
       "swapped": 2,
-      "checks": 101
+      "checks": 102
      },
      "agents, week, not heard": {
-      "breakdowns": 0,
-      "stop": 3,
-      "cost": 3167,
+      "breakdowns": 3,
+      "stop": 8,
+      "cost": 4331,
       "swapped": 2,
-      "checks": 101
+      "checks": 102
      }
     },
     "water-station": {
@@ -239,38 +239,38 @@
      },
      "limits, week": {
       "breakdowns": 8,
-      "stop": 93,
-      "cost": 8524,
+      "stop": 90,
+      "cost": 8447,
       "swapped": 0,
-      "checks": 172
+      "checks": 168
      },
      "agents": {
       "breakdowns": 2,
-      "stop": 57,
-      "cost": 5658,
-      "swapped": 0,
-      "checks": 101
+      "stop": 55,
+      "cost": 5586,
+      "swapped": 1,
+      "checks": 102
      },
      "limits, week, not heard": {
       "breakdowns": 11,
-      "stop": 166,
-      "cost": 10699,
+      "stop": 144,
+      "cost": 10155,
       "swapped": 0,
-      "checks": 175
+      "checks": 167
      },
      "agents, week": {
       "breakdowns": 2,
-      "stop": 37,
-      "cost": 5078,
-      "swapped": 0,
-      "checks": 101
+      "stop": 19,
+      "cost": 4567,
+      "swapped": 1,
+      "checks": 102
      },
      "agents, week, not heard": {
       "breakdowns": 2,
-      "stop": 57,
-      "cost": 5658,
-      "swapped": 0,
-      "checks": 101
+      "stop": 55,
+      "cost": 5586,
+      "swapped": 1,
+      "checks": 102
      }
     }
    }
@@ -340,10 +340,10 @@
      },
      "agents": {
       "breakdowns": 3,
-      "stop": 59,
-      "cost": 4842,
+      "stop": 57,
+      "cost": 4799,
       "swapped": 2,
-      "checks": 140
+      "checks": 136
      },
      "limits, week, not heard": {
       "breakdowns": 11,
@@ -354,17 +354,17 @@
      },
      "agents, week": {
       "breakdowns": 0,
-      "stop": 8,
-      "cost": 2335,
+      "stop": 7,
+      "cost": 2292,
       "swapped": 2,
-      "checks": 140
+      "checks": 136
      },
      "agents, week, not heard": {
       "breakdowns": 2,
-      "stop": 40,
-      "cost": 3937,
+      "stop": 39,
+      "cost": 3894,
       "swapped": 2,
-      "checks": 140
+      "checks": 136
      }
     },
     "roottwin-line": {
@@ -428,11 +428,11 @@
       "checks": 156
      },
      "agents": {
-      "breakdowns": 0,
-      "stop": 3,
-      "cost": 3014,
+      "breakdowns": 3,
+      "stop": 8,
+      "cost": 4140,
       "swapped": 2,
-      "checks": 64
+      "checks": 61
      },
      "limits, week, not heard": {
       "breakdowns": 6,
@@ -446,14 +446,14 @@
       "stop": 3,
       "cost": 3014,
       "swapped": 2,
-      "checks": 64
+      "checks": 61
      },
      "agents, week, not heard": {
       "breakdowns": 0,
       "stop": 3,
       "cost": 3014,
       "swapped": 2,
-      "checks": 64
+      "checks": 61
      }
     },
     "water-station": {

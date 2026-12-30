@@ -7,6 +7,9 @@ const plants = EXAMPLES.map(complete), H = 60;
 const edit = (f: (p: PlantPack) => void) => { const p = structuredClone(PACKS[0]); f(p); return validate(p); };
 
 describe("plant packs", () => {
+  it("a plant in which nobody may repair a motor says so", () => {
+    expect(edit((p) => { p.crew = p.crew.map((c) => ({ ...c, skills: ["mechanical"] })); }).map((x) => x.text)).toEqual(["nobody with electrical skills may lock out: a motor could not be repaired"]);
+  });
   it("the example companies are valid", () => { for (const p of EXAMPLES) expect(validate(p)).toEqual([]); });
   it("tells where a mistake is, in words", () => {
     expect(edit((p) => { p.stations[1].drive[0].type = "engine" as never; })[0]).toMatchObject({ at: "stations[1].drive[0].type" });
@@ -33,7 +36,7 @@ describe("component library", () => {
   });
   it("bearing tones match the published factors of the 6205 (CWRU data set)", () => {
     const f = bearingTones("6205", 60, 39.04);
-    expect(f.outer).toBeCloseTo(3.585, 2); expect(f.inner).toBeCloseTo(5.415, 2); expect(f.cage).toBeCloseTo(0.398, 2);
+    expect(f.outer).toBeCloseTo(3.585, 2); expect(f.inner).toBeCloseTo(5.415, 2); expect(f.cage).toBeCloseTo(0.398, 2); expect(f.ball).toBeCloseTo(4.714, 2);          // the ball hits both races in every turn of its own
   });
 });
 

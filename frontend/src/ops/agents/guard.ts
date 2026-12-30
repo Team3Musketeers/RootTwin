@@ -26,7 +26,8 @@ export function review(o: Observation, x: Option, top: Suspect, drifts: Drift[],
   const p = x.who && o.plant.pack.crew.find((k) => k.id === x.who!.id);
   say("Person", !!p && p.authorised && p.skills.includes(m.skill), p ? `${p.name}: ${m.skill}, may lock out${x.who!.duty ? "" : ", called in"}` : `nobody with ${m.skill} skills is free`);
   say("Lockout", m.steps.length > 0, `${8 + 6} minutes for lock, test and release are in the plan`);
-  say("Risk", x.risk <= limit, `${Math.round(x.risk * 100)} % chance that the ${low(c.name)} breaks first, the limit is ${Math.round(limit * 100)} %${x.risk > limit ? ". No other plan is better: your decision" : ""}`, true);
+  const near = x.risk > limit && Math.round(x.risk * 100) === Math.round(limit * 100) ? 1 : 0;                // 8.4 against 8 must not read as 8 against 8
+  say("Risk", x.risk <= limit, `${(x.risk * 100).toFixed(near)} % chance that the ${low(c.name)} breaks first, the limit is ${Math.round(limit * 100)} %${x.risk > limit ? ". No other plan is better: your decision" : ""}`, true);
   say("Proof", x.runs >= 20 && o.t - plannedAt <= 200, `${x.runs} futures tried ${Math.round(o.t - plannedAt)} minutes ago`);
   return out;
 }

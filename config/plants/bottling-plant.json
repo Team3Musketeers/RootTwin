@@ -64,7 +64,7 @@
       "tells": {"running": "Eau.Visseuse.En_Marche", "count": "Eau.Visseuse.Compteur", "product": "Eau.Visseuse.Format"},
       "drive": [
         { "id": "motor", "type": "motor", "name": "Capper motor", "kW": 3, "rpm": 1450 },
-        { "id": "belt", "type": "belt", "name": "Timing belt" },
+        { "id": "belt", "type": "belt", "name": "Capper drive belt" },
         { "id": "bearing", "type": "bearing", "name": "Head bearing", "bearing": "6206" },
         { "id": "valve", "type": "valve", "name": "Cap feed valve" }
       ]
@@ -78,7 +78,7 @@
       "machine": "conveyor",
       "tells": {"running": "Eau.Etiqueteuse.En_Marche", "count": "Eau.Etiqueteuse.Compteur", "product": "Eau.Etiqueteuse.Format"},
       "drive": [
-        { "id": "motor", "type": "motor", "name": "Labeller servo", "kW": 2.2, "rpm": 3000 },
+        { "id": "motor", "type": "motor", "name": "Labeller motor", "kW": 2.2, "rpm": 3000 },
         { "id": "belt", "type": "belt", "name": "Transport belt" },
         { "id": "cylinder", "type": "cylinder", "name": "Pressing pad", "bore": 40, "stroke": 50 }
       ]

@@ -23,6 +23,20 @@ async function approved(can = { store: false, speed: false }, how: How = {}, see
 }
 const errand = (live: LiveSession, kind: "buy" | "speed") => live.errands.find((e) => e.do === kind);
 
+describe("who may do what, also for a login that is a name or in no list", () => {
+  const send = (who: string, tool: "meter" | "pen", comp = 0): LiveAct => ({ do: "send", case: null, who, comp, tool });
+  it("only an electrician measures in the cabinet, and nobody is in two places", async () => {
+    const live = new LiveSession(line);
+    for (const who of ["amal", "Amal", "bob"]) expect(await does(live, send(who, "meter"), who), who).toMatch(/electrician/);
+    expect(await does(live, send("Noor", "meter"), "Noor")).toBeNull(); expect(live.tasks[0].who).toBe("noor"); expect(await does(live, send("noor", "pen", 3), "noor")).toMatch(/on the way/);
+    expect(await does(live, send("bob", "pen", 5), "bob")).toBeNull();                           // somebody from another firm may listen to a housing
+  });
+  it("a mechanic does not open a motor", async () => {
+    const live = new LiveSession(line), motor = at("CNC.motor"); live.world.stock.motor = 1; const j = live.world.schedule(motor, "MOT-WIND", 0, null)!;
+    expect(await does(live, { do: "start", job: j.id }, "Amal")).toBe("This work needs electrical skills."); expect(j.state).toBe("planned"); expect(await does(live, { do: "start", job: j.id }, "Noor")).toBeNull();
+  });
+});
+
 describe("what no program can do becomes an errand", () => {
   it("a spare that is not on the shelf: nobody counts on it before somebody has ordered it", async () => {
     const none = complete({ ...PACKS[0], spares: PACKS[0].spares.map((s) => ({ ...s, stock: 0 })) }), truth = new Pretend(none, 3, [wear("PRS.bearing", "BRG-SPALL", 34)], { every: 5 }), live = new LiveSession(none), crew = people(() => live, truth);

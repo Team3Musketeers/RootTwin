@@ -8,7 +8,7 @@ import { qr, qrPath } from "./qr";
 const NARROW = "(max-width: 820px)";
 /** A phone, or a window that is as narrow as one. */
 export const useNarrow = () => useSyncExternalStore((l) => { const m = matchMedia(NARROW); m.addEventListener("change", l); return () => m.removeEventListener("change", l); }, () => matchMedia(NARROW).matches);
-export const useShared = (s: Shared | null) => useSyncExternalStore(s?.subscribe ?? nobody, s?.snapshot ?? zero);
+export const useShared = (s: Shared | null) => useSyncExternalStore(s?.subscribe ?? nobody, s?.snapshot ?? zero, zero);
 const nobody = () => () => undefined, zero = () => 0;
 export const myName = { get: () => { try { return localStorage.getItem("roottwin.name") ?? ""; } catch { return ""; } }, set: (n: string) => { try { localStorage.setItem("roottwin.name", n); } catch { /* private window */ } } };
 

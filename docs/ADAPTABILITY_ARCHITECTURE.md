@@ -126,7 +126,7 @@ All values are invented and marked so.
 
 | Plant | Stations | Parts | Tags | Own sensor | Seen from a distance | Only on rounds |
 |---|---|---|---|---|---|---|
-| RootTwin demo line (car parts) | 5 | 22 | 23 | 12 | 9 | 1 |
+| RootTwin demo line (car parts) | 5 | 22 | 23 | 12 | 8 | 2 |
 | Spring water bottling, French tag names | 5 | 19 | 14 | 8 | 10 | 1 |
 | City pumping station, nobody at night | 4 | 16 | 12 | 9 | 6 | 1 |
 | Medicine caps, injection moulded, Spanish tag names, nobody at night | 5 | 22 | 15 | 10 | 12 | 0 |

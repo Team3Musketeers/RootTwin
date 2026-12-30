@@ -1,0 +1,36 @@
+# Builds the slides from one script, on a Windows computer because their fonts are those of Windows, and takes a picture of each.
+# Runs when the script, its pictures or the simulated numbers change. The result is the artifact "slides":
+#   gh run download -n slides -D presentation        (RootTwin_presentation.pptx, RootTwin_presentation.html, render/)
+name: Slides
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/live-plant]
+    paths: ["presentation/build_pptx.py", "presentation/render.mjs", "presentation/img/**", "reports/ops_*.json", ".github/workflows/slides.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: slides-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: pip install python-pptx Pillow lxml
+      - run: python presentation/build_pptx.py
+      - run: node presentation/render.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: slides
+          path: |
+            presentation/RootTwin_presentation.pptx
+            presentation/RootTwin_presentation.html
+            presentation/render

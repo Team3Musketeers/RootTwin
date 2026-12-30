@@ -20,7 +20,7 @@ export function Ask({ g, c }: { g: Shift; c: Case | undefined }) {
     cancelAnimationFrame(raf.current); setText("");
     setSaid((x) => [{ id, text: label, a: null, state: voice && !chip ? "thinking" : key ? "trying" : "lost", words: null } as Said, ...x.filter((k) => k.state === "done" || k.state === "lost")].slice(0, 3));
     if (!voice && !key) return;
-    const known = voice ? facts(g) : [], meant = chip ? [chip] : (voice ? await listen(label, before.current, known) : null) ?? (key ? [key] : []);
+    const known = voice ? facts(g) : [], meant = chip ? [chip] : (voice ? await listen(label, before.current, known, !!key) : null) ?? (key ? [key] : []);
     if (late()) return;
     if (meant.length) change({ state: "trying" });
     const found: Answer[] = [];

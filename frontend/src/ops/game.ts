@@ -5,7 +5,7 @@
 //   technician        the check by hand, the lockout, the swap, the honest report
 import { passes, type Agents, type Case, type Option } from "./agents";
 import type { Level } from "./agents/ledger";
-import { MODES, TOOL, type Tool, low } from "./library";
+import { mayUse, MODES, TOOL, type Tool, low } from "./library";
 import type { Order, Person, Plant, Spare } from "./pack";
 import { agents, rounds, type Policy } from "./policies";
 import { Session, type Scenario } from "./session";
@@ -19,7 +19,7 @@ export interface Alert { t: number; kind: AlertKind; text: string; role: Role; s
 export interface Span { station: number; from: number; to: number; kind: "stop" | "repair" | "waiting" }
 
 /** The six steps of a lockout, in the only right order (OSHA 1910.147, (d)). */
-export const LOCKOUT = ["Tell the people at the line", "Stop the machine at its panel", "Switch off power, close the valves", "Put on your lock and your tag", "Let out what is left: pressure, springs, raised loads", "Try to start it: nothing may move"];
+export const LOCKOUT = ["Tell the people at the line, list every energy source", "Stop the machine at its panel, wait until it stands still", "Switch off power, close the valves", "Put on your lock and your tag", "Make safe what is left: drain pressure and capacitors, ease springs, lower or block raised loads", "Test for voltage and pressure, then try to start it: nothing may move. Back to off"];
 export interface Work { job: Job; stage: "lock" | "swap" | "report"; done: number; wrong: number; order: number[]; hurt: boolean }
 
 /** Everything a person can do in a shift, as plain data. Alone it happens at once. Several devices in one room get the same acts
@@ -45,7 +45,7 @@ export const GRADES: [string, number][] = [["S", 92], ["A", 80], ["B", 66], ["C"
 /** What a screen has to know besides the state itself: the past for the timeline, and news that call for a person. */
 export class Board {
   readonly alerts: Alert[] = []; readonly spans: Span[] = [];
-  private seen = new Map<number, string>(); private fails = 0; private lates = 0; private jobs = new Map<number, string>(); private open = new Map<number, Span>(); private unheard = new Set<number>();       // cases whose question came while nobody was in the plant
+  private seen = new Map<number, string>(); private fails = 0; private lates = 0; private jobs = new Map<number, string>(); private open = new Map<number, Span>(); private unheard = new Set<number>();       // cases whose question came while nobody was there who may answer it
   constructor(private readonly plant: Plant, private readonly s: Pick<Session, "world" | "agents" | "t">) {}
   /** Call it after every step. `begins`: a job starts with its lockout. */
   look(begins?: (j: Job) => void) { this.track(); this.notice(begins); }
@@ -61,10 +61,11 @@ export class Board {
   }
   alert(kind: AlertKind, text: string, role: Role, station: number, comp: number | null, caseId: number | null = null) { this.alerts.push({ t: this.s.t, kind, text, role, station, comp, caseId }); }
   private notice(begins?: (j: Job) => void) {
-    const w = this.s.world, { comps, stations } = this.plant, here = this.plant.pack.crew.find((p) => w.cal.onDuty(p, w.t) && !w.isAway(p.id));
+    const w = this.s.world, { comps, stations } = this.plant, crew = this.plant.pack.crew.filter((p) => w.cal.onDuty(p, w.t) && !w.isAway(p.id));
     for (const c of this.s.agents!.cases) {
+      const here = c.ask ? crew.find((p) => mayUse(p, c.ask!.tool)) : undefined;                                   // somebody who may answer it
       const top = c.suspects[0], comp = top?.comp ?? null, key = c.state === "closed" ? "closed" : c.ask ? `?${c.ask.comp}${c.ask.tool}` : c.state === "proposed" && c.options.length ? (c.worse ? (c.late ? "spare" : "faster") : "plan") : c.state, was = this.seen.get(c.id);
-      if (key === was) { if (key[0] === "?" && here && this.unheard.delete(c.id)) this.alert("ask", `${here.name} is here now: ${low(c.ask!.text)}`, "technician", c.station, c.ask!.comp, c.id); continue; }
+      if (key === was) { if (key[0] === "?" && here && this.unheard.delete(c.id)) this.alert("ask", `${here.name} is here now. ${c.ask!.text}`, "technician", c.station, c.ask!.comp, c.id); continue; }
       this.seen.set(c.id, key);
       if (was === undefined) this.alert("case", `The agents noticed something at the ${low(stations[c.station].name)}`, "lead", c.station, comp, c.id);
       if (c.ask && key[0] === "?") { this.alert("ask", c.ask.text, "technician", c.station, c.ask.comp, c.id); if (here) this.unheard.delete(c.id); else this.unheard.add(c.id); }
@@ -127,7 +128,7 @@ export class Game implements Shift {
   /** In a room: where acts go instead of straight into the game, and whether this device gives the clock (shared.ts). */
   link: { send: (a: Act) => void; clock: boolean } | null = null;
   private inbox: { a: Act; who: string }[] = []; private left = 0; private asked = false;             // left: minutes to go of the stretch at the head of the inbox
-  private rest = 0; private pilot: Policy = agents(12); private rng: Rng;
+  private rest = 0; private pilot: Policy = agents(1); private rng: Rng;
 
   constructor(plant: Plant, readonly scenario: Scenario, o: { autopilot?: boolean; handsOn?: boolean } = {}) {
     this.plant = plant; this.session = new Session(plant, scenario); this.session.agents!.patient = true; this.board = new Board(plant, this.session);
@@ -150,8 +151,9 @@ export class Game implements Shift {
       if (performance.now() >= until) return false;
       if (this.agents.busy) { this.session.think(Math.max(1, until - performance.now())); continue; }
       const { a, who } = this.inbox[0];
-      if (a.do === "run") { this.left = this.go(this.left || a.minutes, until); if (this.left >= 1) return false; this.left = 0; } else this.apply(a, who);
-      this.inbox.shift(); this.version++;
+      if (a.do === "run") { this.left = this.go(this.left || a.minutes, until); if (this.left >= 1) return false; this.left = 0; }
+      this.inbox.shift(); this.version++;                    // first: an act that names a part or a tool that does not exist would else be tried for ever
+      if (a.do !== "run") try { this.apply(a, who); } catch (e) { console.warn("this act cannot be carried out", a, e); }                // on every device alike
     }
     return true;
   }

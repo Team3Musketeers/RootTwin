@@ -121,8 +121,8 @@ function FromErp({ g }: { g: LivePlay }) {
   );
 }
 /** At the edge of the picture: break something, and look at what comes in. */
-export function LiveTools({ g }: { g: LivePlay }) {
-  const [open, setOpen] = useState<"break" | "wire" | null>(null), { source } = g, [comp, setComp] = useState(g.plant.comps.findIndex((c) => c.type === "bearing")), kinds = TROUBLE.filter((x) => x.type === g.plant.comps[comp].type), [kind, setKind] = useState("spall"), at = kinds.find((x) => x.kind === kind) ?? kinds[0], [hours, setHours] = useState(24), [said, setSaid] = useState(""), [pace, setPace] = useState(300);
+export function LiveTools({ g, first = null }: { g: LivePlay; first?: "break" | "wire" | null }) {
+  const [open, setOpen] = useState(first), { source } = g, [comp, setComp] = useState(g.plant.comps.findIndex((c) => c.type === "bearing")), kinds = TROUBLE.filter((x) => x.type === g.plant.comps[comp].type), [kind, setKind] = useState("spall"), at = kinds.find((x) => x.kind === kind) ?? kinds[0], [hours, setHours] = useState(24), [said, setSaid] = useState(""), [pace, setPace] = useState(300);
   const tab = (k: "break" | "wire", text: string) => <button className={`cond h-8 px-3 text-body ${open === k ? "bg-white/10 text-hmi-text" : "text-hmi-muted hover:text-hmi-text"}`} aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>{text}</button>;
   return (
     <div className="flex flex-col-reverse items-end gap-1.5 max-[820px]:flex-col max-[820px]:items-stretch">

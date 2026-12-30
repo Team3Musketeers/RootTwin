@@ -15,19 +15,24 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import os
 import re
+import threading
 import time
 from collections import deque
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
 
+from roottwin import auth
 from roottwin.copilot import _has_credentials
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/voice")
 MODEL = "claude-opus-5-6"
 A_MINUTE = 30                      # each question costs money: phones in the same room may ask too
+A_DAY = int(os.getenv("ROOTTWIN_VOICE_A_DAY", "500"))          # and a page that somebody forgot must not ask all night. Counted from the start of the program
 # what tested code can answer (frontend/src/ops/ask.ts), and what the value means
 ASKS = {
     "why": "why the agents think it is this cause and not another one",
@@ -35,6 +40,7 @@ ASKS = {
     "left": "how much time is left until it stops",
     "who": "who can do the work and when",
     "job": "how long the work takes and its steps",
+    "cost": "what the plan costs, what doing nothing costs, how big the risk is, whether orders will be late",
     "wrong": "what it costs if the agents are wrong, whether the work is worth it",
     "now": "what happens if it breaks right now",
     "wait": "what happens if the work is done later than planned; value: hours later",
@@ -49,13 +55,21 @@ ASKS = {
 
 class Turn(BaseModel):
     question: str = Field(max_length=300)
-    answer: str = Field(max_length=2000)
+    answer: str = Field(max_length=1200)
 
 
 class Heard(BaseModel):
     question: str = Field(min_length=1, max_length=300)
     before: list[Turn] = Field(default_factory=list, max_length=4)
-    facts: list[str] = Field(default_factory=list, max_length=80)
+    facts: list[Annotated[str, Field(max_length=600)]] = Field(default_factory=list, max_length=80)
+
+    @field_validator("facts")
+    @classmethod
+    def not_a_book(cls, facts: list[str]) -> list[str]:
+        """The model is paid by the length of what it reads."""
+        if sum(map(len, facts)) > 12_000:
+            raise ValueError("too much text")
+        return facts
 
 
 class Told(Heard):
@@ -87,48 +101,78 @@ SAID = schema({"answer": {"anyOf": [{"type": "string"}, {"type": "null"}]}})
 
 # -- the check: nothing may be said that was not calculated ------------------------------------------------------------------------
 _TIME = re.compile(r"\b(\d{1,2})[:h](\d{2})\b")
-_NUMBER = re.compile(r"(€\s?)?(?<![\w.,])(\d+(?:[ \u00a0\u202f,.]\d{3})*(?:[.,]\d+)?|\d+)(\s?(?:%|€|EUR|percent|per cent|pour ?cent|euros?))?")
+_COUNTS = r"(?:%|€|(?:EUR|percent|per cent|pour ?cent|euros?|hours?|heures?|h|minutes?|min|days?|jours?)\b)"
+_NUMBER = re.compile(rf"(€\s?)?(?<![\w.,])(\d+(?:[ \u00a0\u202f,.]\d{{3}})*(?:[.,]\d+)?|\d+)(\s?{_COUNTS})?(?:\s?(?:to|and|or|à|et|ou|-|–)\s?(?=\d[\d.,]*(\s?{_COUNTS})))?", re.I)
+# "one" and "un" say nothing, "neuf" is also "new"
+_SPELLED = dict(zip("two three four five six seven eight nine ten eleven twelve fifteen twenty thirty forty fifty sixty seventy eighty ninety deux trois quatre cinq sept huit dix onze douze quinze vingt trente quarante cinquante soixante".split(),
+                    (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 30, 40, 50, 60, 70, 80, 90, 2, 3, 4, 5, 7, 8, 10, 11, 12, 15, 20, 30, 40, 50, 60)))
+_SPELLED_OUT = re.compile(rf"\b({'|'.join(_SPELLED)})\b", re.I)
 _WORDS = re.compile(r"\b(hundreds?|thousands?|millions?|dozens?|half|halves|twice|double[ds]?|triple[ds]?|thirds?|quarters?|cent|cents|mille|milliers?|centaines?|douzaines?|dizaines?|moitié|tiers|quarts?|deux fois|trois fois)\b", re.I)
 
 
+def _counts(before: str, after: str) -> str:
+    a = after.strip().lower()
+    return "%" if a[:1] == "%" or a[:3] == "per" or a[:4] == "pour" else "€" if before or a[:1] == "€" or a[:3] == "eur" else "h" if a[:1] == "h" else "min" if a[:3] == "min" else "days" if a[:3] in {"day", "jou"} else ""
+
+
 def numbers(text: str, french: bool = False) -> list[set[tuple[str, str]]]:
-    """Every number with what it counts, ("48900", "€"), ("12", "%"), ("2:00", "time"), ("3", ""), in each way it can be read.
+    """Every number with what it counts, ("48900", "€"), ("12", "%"), ("6", "h"), ("2:00", "time"), ("3", ""), in each way it can be read.
 
     Facts are written the English way (48,900 and 2.5). In a French answer 2,5 is a decimal, but a copied 48,900 is still 48900."""
+    text = _SPELLED_OUT.sub(lambda m: str(_SPELLED[m.group(1).lower()]), text)
     out = [{(f"{int(h)}:{m}", "time")} for h, m in _TIME.findall(text)]
-    for before, n, after in _NUMBER.findall(_TIME.sub(" ", text)):
+    for before, n, after, later in _NUMBER.findall(_TIME.sub(" ", text)):          # later: "7 to 9 h", the 7 counts hours too
         n = re.sub(r"[ \u00a0\u202f]", "", n)
-        unit = "%" if re.search(r"%|per|pour", after) else "€" if before or after.strip() else ""
         read = [n.replace(",", ".")] if french else []
         read.append(re.sub(r",(?=\d{3})", "", n).replace(",", "."))
-        out.append({(f"{float(r):g}" if r.count(".") < 2 and float(r) < 1e6 else r, unit) for r in read})
+        out.append({(f"{float(r):g}" if r.count(".") < 2 and float(r) < 1e6 else r, _counts(before, after or later)) for r in read})
     return out
 
 
 def invented(text: str, facts: list[str], question: str = "", french: bool = False) -> list[str]:
-    """What stands in the text and in no fact. The number that the person has asked about may be said again."""
+    """What stands in the text and in no fact. The number that the person has asked about may be said again.
+
+    What this cannot notice: a calculated number in the wrong place. That is why the calculated answer always stays below."""
     given = "\n".join(facts)
     known = {r for n in (*numbers(given), *numbers(question, french)) for r in n}
-    bare = {n for n, _ in known}
-    wrong = [n for n in numbers(text, french) if not any(r in known or (not r[1] and r[0] in bare) for r in n)]
+    wrong = [n for n in numbers(text, french) if not n & known]
     named = [n if u in {"", "time"} else f"{n} {u}" for n, u in (sorted(w, key=lambda r: -len(r[0]))[0] for w in wrong)]
     return named + [w for w in dict.fromkeys(m.group(0).lower() for m in _WORDS.finditer(text)) if w not in given.lower() and w not in question.lower()]
 
 
 # -- the model ---------------------------------------------------------------------------------------------------------------------
 _client = None
-_asked: deque[float] = deque(maxlen=A_MINUTE)
+_asked: deque[tuple[float, bool]] = deque(maxlen=A_MINUTE)          # when, and whether another device asked
+_day = {"since": 0.0, "asked": 0, "others": 0}
 
 
 def ready() -> bool:
     return _has_credentials() and importlib.util.find_spec("anthropic") is not None
 
 
-def turn() -> None:
-    now = time.monotonic()
-    if len(_asked) == A_MINUTE and now - _asked[0] < 60:
+def turn(request: Request) -> None:
+    """Counts a question, or refuses it. Other devices get half of each limit: whoever shows the room can still ask."""
+    now, other = time.monotonic(), not auth.here(request)
+    lately = [o for t, o in _asked if now - t < 60]
+    if len(lately) >= A_MINUTE or (other and sum(lately) >= A_MINUTE // 2):
         raise HTTPException(429, "too many questions at once, try again in a minute")
-    _asked.append(now)
+    if not _day["asked"] or now - _day["since"] > 86_400:
+        _day.update(since=now, asked=0, others=0)
+    if _day["asked"] >= A_DAY or (other and _day["others"] >= A_DAY // 2):
+        raise HTTPException(429, "no more questions to the language model today")
+    _day["asked"] += 1
+    _day["others"] += other
+    _asked.append((now, other))
+
+
+def wake() -> None:
+    """Loads the package before the first question, which would else wait for it."""
+    global _client
+    try:
+        import anthropic
+        _client = _client or anthropic.Anthropic(timeout=25, max_retries=1)          # somebody is waiting in front of the screen
+    except Exception as e:                               # noqa: BLE001 -- then the first question says what is wrong
+        log.warning("voice: %s", type(e).__name__)
 
 
 def model(system: str, content: str, form: dict) -> dict | None:
@@ -136,7 +180,7 @@ def model(system: str, content: str, form: dict) -> dict | None:
     global _client
     import anthropic
     try:
-        _client = _client or anthropic.Anthropic(timeout=25, max_retries=1)          # somebody is waiting in front of the screen
+        _client = _client or anthropic.Anthropic(timeout=25, max_retries=1)
         r = _client.beta.messages.create(
             model=MODEL, max_tokens=16000, system=system, messages=[{"role": "user", "content": content}],
             output_config={"effort": "low", "format": form},
@@ -171,14 +215,17 @@ def situation(q: Heard) -> str:
 
 @router.get("")
 def about() -> dict:
-    return dict(on=ready())
+    on = ready()
+    if on and _client is None:
+        threading.Thread(target=wake, daemon=True).start()
+    return dict(on=on)
 
 
 @router.post("/understand")
-def understand(q: Heard) -> dict:
+def understand(q: Heard, request: Request) -> dict:
     if not ready():
         raise HTTPException(503, "no language model")
-    turn()
+    turn(request)
     r = model(LISTEN.format(asks="\n".join(f"- {k}: {v}" for k, v in ASKS.items())), situation(q), HEARD)
     if r is None:
         return dict(asks=None)
@@ -186,10 +233,10 @@ def understand(q: Heard) -> dict:
 
 
 @router.post("/say")
-def say(q: Told) -> dict:
+def say(q: Told, request: Request) -> dict:
     if not ready():
         raise HTTPException(503, "no language model")
-    turn()
+    turn(request)
     french = q.lang == "fr"
     r = model(SPEAK.format(lang="French" if french else "English", typing=FRENCH if french else ""), situation(q), SAID)
     if r is None:

@@ -33,7 +33,7 @@ from datetime import datetime
 from pathlib import Path
 
 import yaml
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from roottwin import auth
@@ -597,7 +597,7 @@ def main() -> None:
         app.include_router(standin)
     app.include_router(auth.router)
     app.include_router(rooms_router)
-    app.include_router(voice_router)
+    app.include_router(voice_router, dependencies=[Depends(auth.looks)])          # its answers cost money
     app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True))
     host = os.environ["ROOTTWIN_HOST"] = "0.0.0.0" if a.network else "127.0.0.1"
     url = f"http{'s' if a.certificate else ''}://127.0.0.1:{a.port}/?ops=live"

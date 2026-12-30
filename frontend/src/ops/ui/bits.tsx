@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { money } from "../agents";
 import type { Shift } from "../game";
+import { mayUse, type Tool } from "../library";
 
 /** Money for people: a plan that costs a little less than nothing (the futures differ by chance) costs nothing. */
 export const cash = (g: Shift, v: number) => money(Math.max(0, v), g.plant.pack.money.currency);
@@ -14,7 +15,10 @@ export const pct = (x: number) => `${Math.round(x * 100)} %`;
 /** 1, or a small number while a check plays the whole show in a few seconds. */
 export const hurry = () => (import.meta.env.DEV && (window as unknown as { __quick?: boolean }).__quick ? 0.06 : 1);
 /** Why nobody can go now. */
-export const nobody = (g: Shift) => (g.plant.pack.crew.some((p) => g.session.world.cal.onDuty(p, g.t) && !g.session.world.isAway(p.id)) ? "Everybody is busy" : "Nobody is on duty");
+export const nobody = (g: Shift, tool?: Tool) => {
+  const there = g.plant.pack.crew.filter((p) => g.session.world.cal.onDuty(p, g.t) && !g.session.world.isAway(p.id));
+  return !there.length ? "Nobody is on duty" : tool && !there.some((p) => mayUse(p, tool)) ? "No electrician is on duty" : "Everybody is busy";
+};
 
 export function Section({ title, right, children, className = "" }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (

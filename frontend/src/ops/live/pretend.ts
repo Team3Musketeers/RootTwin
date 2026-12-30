@@ -1,7 +1,7 @@
 // A plant that only talks: for the tests of live data, and for the live page when there is no server (source.ts). The hidden truth is a World with wear, outside it is
 // nothing but the messages the connector sends. And its people, who answer, say yes and do the work with their hands.
 import { passes } from "../agents";
-import { MEASURE, MODES, TOOL, type Tool } from "../library";
+import { mayUse, MEASURE, MODES, TOOL, type Tool } from "../library";
 import { HALL, type Plant } from "../pack";
 import { expected, reach } from "../sensors";
 import { byEye, type Happening } from "../session";
@@ -73,8 +73,8 @@ export function people(who: () => LiveSession, plant: Pretend, delay = 15) {
     }
     const free = live.plant.pack.crew.filter((p) => w.cal.onDuty(p, t) && !live.tasks.some((k) => k.who === p.id) && !w.jobs.some((j) => j.who === p.id && /ing$/.test(j.state)));
     if (free.length) for (const c of live.agents.open()) {
-      const top = c.suspects[0];
-      if (c.ask && !live.tasks.some((k) => k.caseId === c.id) && free.length && wait(`${c.id}ask${c.ask.comp}${c.ask.tool}`)) act({ do: "send", case: c.id, who: free.shift()!.id, comp: c.ask.comp, tool: c.ask.tool }, "lead");
+      const top = c.suspects[0], able = c.ask ? free.findIndex((p) => mayUse(p, c.ask!.tool)) : -1;
+      if (c.ask && !live.tasks.some((k) => k.caseId === c.id) && able >= 0 && wait(`${c.id}ask${c.ask.comp}${c.ask.tool}`)) act({ do: "send", case: c.id, who: free.splice(able, 1)[0].id, comp: c.ask.comp, tool: c.ask.tool }, "lead");
       else if (top?.kind === "sensor" && top.p > 0.75 && !c.ask && free.length && t - c.opened > 60 && wait(`${c.id}sensor`)) act({ do: "sensor", case: c.id, bad: plant.sensor(top.signal) }, free[0].id);
       else if (c.state === "proposed" && c.options.length && passes(c.checks) && wait(`${c.id}plan${c.options[0].id}`)) act({ do: "approve", case: c.id, option: c.options[0].id }, "Lea");
     }

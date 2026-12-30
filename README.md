@@ -30,8 +30,8 @@ leaves its own normal, name it, ask the technician for one measurement, try ever
 - **For the team:** [how it fits any company](docs/ADAPTABILITY_ARCHITECTURE.md) · [adding a component](docs/COMPONENT_CHECKLIST.md) ·
   [cool laptop and free hosting](docs/HOSTING_AND_PERFORMANCE.md)
 
-In our simulation (207 worn parts, invented prices, weeks squeezed into hours): 154 breakdowns with a good crew, 144 with alarm limits, **21 with agents**. In plants that do
-not keep to our library: 166, 164 and **65**. In a fourth plant that the agents had never met: 55, 56 and **6** of 70. In real time spans it depends on how often somebody looks at every single part: every day 0 of 207, every four weeks 19 to 168,
+In our simulation (207 worn parts, invented prices, weeks squeezed into hours): 154 breakdowns with a good crew, 144 with alarm limits, **24 with agents**. In plants that do
+not keep to our library: 166, 164 and **70**. In a fourth plant that the agents had never met: 55, 56 and **5** of 70. In real time spans it depends on how often somebody looks at every single part: every day 0 of 207, every four weeks 19 to 168,
 agents and a look every week **0 to 3**. On measured data of two other laboratories: the bearing formula is within 0.7 %, the watcher warned in time for one
 milling tool and was no better than an ordinary limit for a second.
 
@@ -48,7 +48,10 @@ $env:ANTHROPIC_PROFILE = "default"   # only after ant auth login: tells RootTwin
 ```
 
 - The question and the facts of the shift, first names of the crew included, go to Anthropic. With real names ask the company first. The model needs an account that allows data to be kept for 30 days.
-- At most 30 requests a minute, two per question. Estimated two to three cents a question. The online version never has it.
+- At most 30 requests a minute and 500 a day (`ROOTTWIN_VOICE_A_DAY`), two per question, and 12,000 characters in each. Other devices in the network get half of that. Estimated two to three cents a question.
+  Where people log in to the live plant, only they may ask.
+  The online version never has it.
+- What the check cannot notice: a calculated number in the wrong place. That is why the calculated answer stays below.
 - Code and limits: [voice.py](roottwin/voice.py), tests with a stand-in for the model: [test_voice.py](tests/test_voice.py). **The real model has not been asked yet:** try it before you show it.
 
 How it is built: `config/plants/*.json` (one file per plant) → `frontend/src/ops` (`world.ts` engine, `sensors.ts`, `agents/` watcher, diagnostician,
@@ -554,7 +557,7 @@ Prerequisites: Docker Desktop (running), Python 3.11+.
 copy .env.example .env                          # optional, defaults work
 docker compose up -d --build                    # broker + DB + ingestor + command API
 pip install -e ".[dev]"                         # roottwin package + notebook/test tools
-python -m pytest -q                             # 65 tests
+python -m pytest -q                             # server, live plant, simulation
 
 python scripts/download_datasets.py             # ~23 MB into data/raw (git-ignored)
 python scripts/load_datasets.py                 # clean + load into TimescaleDB + data/processed

@@ -5,15 +5,15 @@
   "seeds": 3,
   "runs": 261,
   "saw": 0.1,
-  "named": 0.24,
+  "named": 0.25,
   "limit": 0.95,
   "could": 0.92,
   "person": 1,
-  "inside": 0.97,
+  "inside": 0.98,
   "sureOfHealthy": 0,
   "missed": {
-   "agents": 16,
-   "limit": 91,
+   "agents": 19,
+   "limit": 94,
    "person": 145
   }
  },
@@ -22,15 +22,15 @@
   "first": 2001,
   "seeds": 3,
   "runs": 261,
-  "saw": 0.08,
+  "saw": 0.09,
   "named": 0.27,
   "limit": 0.98,
   "could": 0.82,
   "person": 0.94,
   "inside": 0.88,
-  "sureOfHealthy": 5,
+  "sureOfHealthy": 7,
   "missed": {
-   "agents": 16,
+   "agents": 20,
    "limit": 121,
    "person": 59
   }
@@ -45,10 +45,10 @@
   "limit": 0.91,
   "could": 0.82,
   "person": 1,
-  "inside": 0.72,
+  "inside": 0.71,
   "sureOfHealthy": 2,
   "missed": {
-   "agents": 16,
+   "agents": 19,
    "limit": 94,
    "person": 149
   }
@@ -59,15 +59,15 @@
   "seeds": 3,
   "runs": 261,
   "saw": 0.1,
-  "named": 0.21,
+  "named": 0.2,
   "limit": 0.9,
   "could": 0.82,
   "person": 0.94,
   "inside": 0.97,
   "sureOfHealthy": 0,
   "missed": {
-   "agents": 15,
-   "limit": 90,
+   "agents": 19,
+   "limit": 92,
    "person": 59
   }
  },
@@ -77,14 +77,14 @@
   "seeds": 3,
   "runs": 261,
   "saw": 0.11,
-  "named": 0.25,
-  "limit": 0.88,
+  "named": 0.26,
+  "limit": 0.89,
   "could": 0.82,
   "person": 0.94,
   "inside": 0.98,
   "sureOfHealthy": 0,
   "missed": {
-   "agents": 18,
+   "agents": 21,
    "limit": 89,
    "person": 59
   }
@@ -100,9 +100,9 @@
   "could": 0.82,
   "person": 0.94,
   "inside": 0.96,
-  "sureOfHealthy": 12,
+  "sureOfHealthy": 14,
   "missed": {
-   "agents": 13,
+   "agents": 15,
    "limit": 88,
    "person": 59
   }
@@ -113,14 +113,14 @@
   "seeds": 3,
   "runs": 261,
   "saw": 0.41,
-  "named": 0.51,
+  "named": 0.5,
   "limit": 0.88,
   "could": 0.82,
   "person": 0.94,
   "inside": 0.99,
   "sureOfHealthy": 0,
   "missed": {
-   "agents": 21,
+   "agents": 23,
    "limit": 87,
    "person": 59
   }
@@ -130,16 +130,16 @@
   "first": 2001,
   "seeds": 3,
   "runs": 261,
-  "saw": 0.19,
+  "saw": 0.22,
   "named": 0.3,
-  "limit": 0.88,
+  "limit": 0.89,
   "could": 0.82,
   "person": 0.94,
   "inside": 0.94,
-  "sureOfHealthy": 0,
+  "sureOfHealthy": 1,
   "missed": {
-   "agents": 16,
-   "limit": 94,
+   "agents": 19,
+   "limit": 90,
    "person": 59
   }
  },
@@ -148,16 +148,16 @@
   "first": 2001,
   "seeds": 3,
   "runs": 261,
-  "saw": 0.71,
+  "saw": 0.7,
   "named": 0.77,
   "limit": 0.95,
   "could": 0.91,
   "person": 0.99,
-  "inside": 0.89,
-  "sureOfHealthy": 1,
+  "inside": 0.88,
+  "sureOfHealthy": 0,
   "missed": {
-   "agents": 20,
-   "limit": 91,
+   "agents": 22,
+   "limit": 95,
    "person": 123
   }
  },
@@ -171,10 +171,10 @@
   "limit": 0.97,
   "could": 0.89,
   "person": 1,
-  "inside": 0.71,
+  "inside": 0.73,
   "sureOfHealthy": 0,
   "missed": {
-   "agents": 17,
+   "agents": 20,
    "limit": 95,
    "person": 140
   }

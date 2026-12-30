@@ -4,7 +4,7 @@
 // carries out only what their level of trust allows.
 import { LIBRARY, MEASURE, MODES, low, type Measure } from "../library";
 import { damageAt, forecast, riskUntil, type Forecast } from "./forecaster";
-import { bestQuestion, changeQuestion, diagnose, nameOf, openQuestion, type Question, type Suspect, type Test } from "./diagnostician";
+import { able, bestQuestion, changeQuestion, diagnose, nameOf, openQuestion, type Question, type Suspect, type Test } from "./diagnostician";
 import { grows, passes, review, spotless, STILL, type Check } from "./guard";
 import { Ledger, type Level } from "./ledger";
 import { finish, planning, rank, type Bites, type Option } from "./planner";
@@ -103,6 +103,7 @@ export class Agents {
     }
     const age = c.drifts.length ? o.t - Math.min(...c.drifts.map((d) => d.since)) : 0, alone = (c.drifts.length < 2 || !grows(age, c.forecast, life)) && !c.tests.some((t) => t.comp === top.comp && t.positive);      // alone: nothing but a check by hand would be evidence
     const unsure = top.p < 0.92 || alone, time = this.time(o, c, top);
+    if (c.ask && !c.ask.open && !able(o, c.ask.tool)) { const other = bestQuestion(o, c.suspects, c.tests, alone && top.kind === "part"); if (other && able(o, other.tool)) c.ask = null; }      // the electrician has gone home: is there another way?
     if (!c.ask && unsure && time !== "wait" && o.t - c.opened >= 10) {
       c.ask = bestQuestion(o, c.suspects, c.tests, alone && top.kind === "part");
       if (c.ask) { this.say(o, "Diagnostician", c.station, `One question: ${c.ask.text}. It decides between ${c.ask.between[0]} and ${c.ask.between[1]}.`); if (c.state === "watching") c.state = "asking"; }
@@ -253,7 +254,7 @@ export class Agents {
     }
     // how fast: from the first sign until now it has come from the first damage to what the person sees
     const since = Math.min(o.t - 60, ...c.drifts.map((x) => x.since)), hours = Math.max(4, ((o.t - since) / 60 / o.plant.life) * (Math.log(1 / D0) / Math.max(0.3, Math.log(d / D0))));
-    this.ledger.learn({ type, from: who, name, unseen: (Object.keys(MEASURE) as Measure[]).filter((x) => !seen.has(x)), cause: `Not in the library. ${who} found it and named it.`, share: 0.3, hours: [hours * 0.8, hours * 1.25], stress: 2, gain, notice: d, sense: "a look at the machine", minutes: like.minutes, skill: like.skill, tool: "look", finding: low(name), steps: ["Open the guard", `Remove the cause: ${low(name)}`, `Swap the ${low(LIBRARY[type].name)}`, "Turn it by hand", "Refit the guard"] });
+    this.ledger.learn({ type, from: who, name, unseen: (Object.keys(MEASURE) as Measure[]).filter((x) => !seen.has(x)), cause: `Not in the library. ${who} found it and named it.`, share: 0.3, hours: [hours * 0.8, hours * 1.25], stress: 2, gain, notice: d, sense: "something out of the ordinary", minutes: like.minutes, skill: like.skill, tool: "look", finding: low(name), steps: ["Open the guard", `Remove the cause: ${low(name)}`, `Swap the ${low(LIBRARY[type].name)}`, "Turn it by hand", "Refit the guard"] });
     this.say(o, "Learner", c.station, `Learned: ${low(name)} (${this.pattern(o, c.station)}). From now on I look for it at every ${low(LIBRARY[type].name)} of this plant.`);
   }
   approved(o: Observation, c: Case, x: Option, who: string) {
@@ -267,7 +268,7 @@ export class Agents {
   declined(o: Observation, c: Case, why: string, who: string) {
     if (c.chosen && o.jobs.some((j) => j.comp === c.suspects[0]?.comp && j.state === "planned")) {                                    // no to the new plan: the one in the book stays, and is not asked about again
       c.state = "approved"; c.options = []; c.ask = null; c.worse = c.late = false; c.plannedAt = o.t + Math.min(720, 120 * 2 ** Math.max(0, (c.again ?? 1) - 1)) - AGAIN;      // two hours of peace, then four, then eight
-      this.say(o, "Person", c.station, `${who} said no: ${why}. It stays with ${low(c.chosen.label)}.`); return;
+      this.say(o, "Person", c.station, `${who} said no: ${why}. The plan stays: ${c.chosen.label}.`); return;
     }
     c.quietUntil = o.t + 120 * o.plant.life; c.state = "watching"; c.options = []; c.chosen = null;
     this.say(o, "Person", c.station, `${who} said no: ${why}. The agents look again in ${o.plant.life === 1 ? "two hours" : o.plant.life < 24 ? `${Math.round(2 * o.plant.life)} hours` : `${days(120 * o.plant.life)} days`}.`);

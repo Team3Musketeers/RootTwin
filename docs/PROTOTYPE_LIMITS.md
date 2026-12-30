@@ -17,7 +17,7 @@ customer.
 | **Agents that act alone** | They may write one thing to a controller: a lower speed, if the plant names the node for it, the manager has allowed it and the record of the agents is good enough. Back up only when a person says so. Everything else is an errand for a person | The plant's approval, and limits that the PLC enforces |
 | **Security** | Login with roles that may do as little as their work needs, encrypted OPC UA with certificates, a journal in which a changed entry shows. A second agent that had not written the code reviewed it and found fifteen faults, all repaired | Certificates for the web page, the user directory of the company, a zone model such as IEC 62443, a test by outsiders |
 | **Availability** | One program that starts again by itself and goes on where it stopped | Redundancy, monitoring, updates without a stop |
-| **Languages** | English and French on all pages of the control room. Every sentence of nine whole shifts was checked for gaps by a test, the wording was not read by a maintenance professional | A review by the people who use it, more languages |
+| **Languages** | English and French on all pages of the control room. A test looks for gaps in what the agents say during nine whole shifts. Buttons and panels were only checked by clicking through the pages: what was missed there stays English. No maintenance professional has read the wording | A review by the people who use it, more languages |
 | **Rules** | No certification of any kind | Machinery Regulation (EU) 2023/1230, AI Act, works council, legal advice |
 
 RootTwin stays **outside the safety chain** on purpose. It reads, calculates and advises. It never reads or writes a safety signal.

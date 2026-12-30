@@ -131,3 +131,25 @@ def test_without_credentials_nothing_is_asked(monkeypatch):
     c = TestClient(app)
     assert c.get("/voice").json() == {"on": False}
     assert c.post("/voice/say", json={"question": "Why?"}).status_code == 503
+
+
+@pytest.mark.parametrize("program, words", [("live", ["--simulate"]), ("futures", ["--room"])])
+def test_the_programs_that_people_start_have_a_voice(program, words, monkeypatch):
+    """Both put their server together inside main(), where an import that was forgotten shows only when somebody starts them."""
+    import importlib
+    import sys
+
+    import uvicorn
+    module, started = importlib.import_module(f"roottwin.{program}"), []
+
+    async def no_page(scope, receive, send):
+        raise AssertionError("the pages are not part of this test")
+    monkeypatch.setenv("ROOTTWIN_HOST", "")                                   # main() sets it: this puts it back afterwards
+    monkeypatch.setattr("fastapi.staticfiles.StaticFiles", lambda **_: no_page)
+    monkeypatch.setattr(module, "StaticFiles", lambda **_: no_page, raising=False)
+    monkeypatch.setattr(module, "BRAIN", module.ROOT / "README.md", raising=False) if program == "live" else None
+    monkeypatch.setattr(uvicorn, "run", lambda app, **_: started.append(app))
+    monkeypatch.setattr(uvicorn, "Server", lambda config: N(run=lambda: started.append(config.app)))
+    monkeypatch.setattr(sys, "argv", [program, *words])
+    module.main()
+    assert "on" in TestClient(started[0]).get("/voice").json()

@@ -36,7 +36,7 @@ export function Connect({ onRun }: { onRun: (plant: Plant) => void }) {
       if (kindOf(table)) { bring(name, table); return; }
       if (!r.tags.length) throw new Error("No tags found. The first column has to be the name of the tag.");
       const draft = propose(r.tags.slice(0, 400));
-      setFacts({ ...FACTS, name: sample?.name ?? name.replace(/\.[a-z]+$/i, "").replace(/[_-]+/g, " "), cycleSec: draft.cycleSec ?? FACTS.cycleSec, ...(sample ? { sector: sample.sector, product: sample.product, marginPerUnit: sample.margin } : {}) });
+      setFacts({ ...FACTS, name: sample?.own ?? name.replace(/\.[a-z]+$/i, "").replace(/[_-]+/g, " "), cycleSec: draft.cycleSec ?? FACTS.cycleSec, ...(sample ? { sector: sample.sector, product: sample.product, marginPerUnit: sample.margin } : {}) });
       setSrc({ name, draft, pack: null, error: "" }); setView("tags");
     } catch (e) { setSrc({ name, draft: null, pack: null, error: e instanceof SyntaxError ? "This looks like JSON but cannot be read. Check for a missing bracket or comma." : (e as Error).message }); }
   };
@@ -127,7 +127,7 @@ function Preview({ plant }: { plant: Plant }) {
 }
 
 const Mark = ({ is }: { is: Match["sure"] }) => (is === "no" ? <span className="block w-[13px] text-center text-hmi-dim" role="img" aria-label="left out">–</span> : <Tick ok={is === "sure"} ask={is === "check"} />);
-function Tags({ d, change }: { d: Draft; change: (d: Draft) => void }) {
+export function Tags({ d, change }: { d: Draft; change: (d: Draft) => void }) {
   const set = (m: Match, x: Partial<Match>) => change({ ...d, matches: d.matches.map((k) => (k === m ? { ...k, ...x, sure: "sure", why: "Set by you" } : k)) }), rank = { check: 0, sure: 1, no: 2 };
   const order = useMemo(() => d.matches.map((m, i) => ({ i, r: rank[m.sure] })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.i), [d.matches.length, d.stations.length]);        // eslint-disable-line react-hooks/exhaustive-deps -- rows must not jump while somebody edits them
   return (
@@ -135,7 +135,7 @@ function Tags({ d, change }: { d: Draft; change: (d: Draft) => void }) {
       <tbody>{order.map((i) => { const m = d.matches[i], s = d.stations.find((x) => x.id === m.station); return !m ? null : (
         <tr key={m.tag.tag + i} className={`border-t border-hmi-line align-top ${m.use ? "" : "text-hmi-dim"}`}>
           <td className="py-2 pl-4 pr-2"><Mark is={m.sure} /></td>
-          <td className="max-w-[270px] py-1.5 pr-3"><span className={`block truncate ${m.use ? "text-hmi-text" : ""}`} title={m.tag.tag}>{m.tag.tag}</span><span className="block truncate text-meta text-hmi-dim" title={m.tag.text}>{m.tag.text}</span></td>
+          <td data-as-is className="max-w-[270px] py-1.5 pr-3"><span className={`block truncate ${m.use ? "text-hmi-text" : ""}`} title={m.tag.tag}>{m.tag.tag}</span><span className="block truncate text-meta text-hmi-dim" title={m.tag.text}>{m.tag.text}</span></td>
           <td className="py-1.5 pr-2">{m.use && <select aria-label={`Station of ${m.tag.tag}`} className={`w-[132px] ${field}`} value={m.station} onChange={(e) => set(m, { station: e.target.value, part: null })}>{d.stations.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}</td>
           <td className="py-1.5 pr-2">{m.use && m.measure !== "cycle" && <select aria-label={`Part of ${m.tag.tag}`} className={`w-[118px] ${field}`} value={m.part ?? ""} onChange={(e) => set(m, { part: e.target.value || null })}><option value="">Whole station</option>{s?.parts.filter((p) => p.use).map((p) => <option key={p.id} value={p.id}>{nameOf(s, p.id)}</option>)}</select>}</td>
           <td className="py-1.5 pr-3"><select aria-label={`Measure of ${m.tag.tag}`} className={`w-[118px] ${field}`} value={m.use ? m.measure ?? "" : ""} onChange={(e) => (e.target.value ? set(m, { use: true, measure: e.target.value as Measure }) : change({ ...d, matches: d.matches.map((k) => (k === m ? { ...k, use: false, sure: "no", why: "Left out by you" } : k)) }))}><option value="">Not used</option>{(Object.keys(MEASURE) as Measure[]).map((x) => <option key={x} value={x}>{MEASURE[x].name}</option>)}</select></td>
@@ -145,7 +145,7 @@ function Tags({ d, change }: { d: Draft; change: (d: Draft) => void }) {
 }
 const nameOf = (s: DraftStation, id: string) => { const p = s.parts.find((x) => x.id === id)!; return `${LIBRARY[p.type].name}${id === p.type ? "" : ` ${id.slice(p.type.length)}`}`; };
 
-function Stations({ d, change, plant }: { d: Draft; change: (d: Draft) => void; plant: Plant | null }) {
+export function Stations({ d, change, plant }: { d: Draft; change: (d: Draft) => void; plant: Plant | null }) {
   const put = (i: number, s: DraftStation) => change({ ...d, stations: d.stations.map((x, k) => (k === i ? s : x)) }), move = (i: number, by: number) => { const a = [...d.stations]; [a[i], a[i + by]] = [a[i + by], a[i]]; change({ ...d, stations: a }); };
   const arrow = (up: boolean, off: boolean, on: () => void, label: string): ReactNode => <button className="grid h-[18px] w-6 place-items-center rounded-[3px] text-hmi-muted hover:bg-white/10 hover:text-hmi-text disabled:opacity-25" disabled={off} onClick={on} aria-label={label}><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden><path d={up ? "M1 5 L5 1 L9 5" : "M1 1 L5 5 L9 1"} fill="none" stroke="currentColor" strokeWidth="1.6" /></svg></button>;
   return (

@@ -40,7 +40,7 @@ describe("lists of a company", () => {
   it("a plant with the company's own lists is valid and runs, and who is on duty changes from day to day", async () => {
     const got = { ...list(readTable(stock)), ...list(readTable(orders)), ...list(await sheet()) }, mine = merge(pack, got, 500);
     expect(validate(mine).map((x) => x.text).join()).toMatch(/authorised/);                                                     // nobody may lock out until a person says who
-    mine.crew = mine.crew.map((p) => ({ ...p, authorised: p.skills.includes("mechanical") })); expect(validate(mine)).toEqual([]);
+    mine.crew = mine.crew.map((p) => ({ ...p, authorised: true })); expect(validate(mine)).toEqual([]);
     const full = complete(mine), { cal } = new Session(full, { id: "x", title: "", story: "", lesson: "", plant: mine.id, hours: 72, seed: 1, happenings: [] }).world, first = mine.crew[0];
     expect([1, 25, 49, 73, 81].map((h) => cal.onDuty(first, h * 60))).toEqual([true, true, true, false, true]); expect(mine.about).toMatch(/spares, orders, people/);
     const s = new Session(full, { id: "x", title: "", story: "", lesson: "", plant: mine.id, hours: 72, seed: 1, happenings: [] }); while (!s.over) s.step(); expect(s.world.orders[0].done).not.toBeNull();

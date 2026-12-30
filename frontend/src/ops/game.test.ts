@@ -41,6 +41,17 @@ describe("a shift can be played", () => {
     while (!g.alerts.length) g.advance(1, 50);
     expect(g.pace).toBe(0); expect(g.paused).toBe(false);
   });
+  it("an act that names what does not exist stops nobody's clock", () => {
+    const g = start("quiet-bearing"); for (const a of [{ do: "buy", part: "x" }, { do: "check", who: "amal", comp: 0, tool: "x", case: null }, { do: "check", who: "amal", comp: 999, tool: "pen", case: null }, { do: "backup", station: 99, on: true }, { do: "speed", station: 99, value: 0.5 }]) g.take(a as never, "somebody");
+    g.take({ do: "pace", value: 1 }, "somebody"); g.take({ do: "run", minutes: 120 }, "somebody"); for (let i = 0; i < 400 && g.behind; i++) g.advance(0, 20);
+    expect([g.behind, g.t]).toEqual([0, 120]);
+  });
+  // the prices of these two stories are in the speech, on the slides and in the film: whoever watches the show has to see the same
+  it.each([["quiet-bearing", "10:02", 2300, 0.12, 39700], ["lights-out", "09:47", 1100, 0.02, 12800]] as const)("the show tells the story of the speech: %s", (id, at, cost, risk, nothing) => {
+    const g = start(id, { autopilot: true }); g.show = true; let seen: unknown = null;
+    while (!g.over && !seen && !g.work) for (const a of g.jump()) if (a.kind === "plan") { const x = g.agents.cases.find((c) => c.id === a.caseId)!.options; seen = [g.session.world.cal.label(a.t), Math.round(x[0].cost / 100) * 100, Math.round(x[0].risk * 100) / 100, Math.round(x.find((o) => o.none)!.cost / 100) * 100]; }
+    expect(seen).toEqual([at, cost, risk, nothing]);
+  }, 30_000);
   it("the autopilot needs no player", () => { const g = start("lying-sensor", { autopilot: true }); while (!g.over) g.jump(); expect(g.work).toBeNull(); expect(g.session.world.failures).toBe(0); });
   it("a question that comes at night is asked again when somebody comes in", () => {
     const sc = scenario("lights-out"), g = new Game(plants[sc.plant], { ...sc, happenings: sc.happenings.slice(1) }), asked = () => g.alerts.filter((a) => a.kind === "ask");

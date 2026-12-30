@@ -10,7 +10,7 @@ import type { World } from "./world";
 import type { Shift } from "./game";
 
 export type Question =
-  | { ask: "why" } | { ask: "sure" } | { ask: "left" } | { ask: "who" } | { ask: "blind" } | { ask: "wrong" } | { ask: "alone" } | { ask: "prices" } | { ask: "now" }
+  | { ask: "why" } | { ask: "cost" } | { ask: "sure" } | { ask: "left" } | { ask: "who" } | { ask: "blind" } | { ask: "wrong" } | { ask: "alone" } | { ask: "prices" } | { ask: "now" }
   | { ask: "job" } | { ask: "slower"; speed: number } | { ask: "late"; hours: number } | { ask: "ill" } | { ask: "wait"; hours: number };
 export interface Answer { by: Agent | "Twin"; text: string; rows: [string, string][]; from: string; comp?: number }       // from: where the numbers come from
 /** What makes sense to ask right now: chips above the box, one click each. */
@@ -20,9 +20,12 @@ export function chips(g: Shift, c: Case | undefined): { text: string; q: Questio
   return [{ text: other ? `Why the ${part}, not the ${other}?` : `Why the ${part}?`, q: { ask: "why" } }, { text: "What if you are wrong?", q: { ask: "wrong" } }, { text: "What if we wait a day?", q: { ask: "wait", hours: 24 } }, { text: "What if we run at 70 %?", q: { ask: "slower", speed: 0.7 } }, { text: "What if the spare is 10 hours late?", q: { ask: "late", hours: 10 } }, { text: "What if it breaks now?", q: { ask: "now" } }, { text: "Who can do it?", q: { ask: "who" } }];
 }
 const WORDS: [Question["ask"], RegExp][] = [
-  ["sure", /\b(sure|certain|confident|sûrs?|certains?)\b/], ["job", /(how long|how much time|combien de temps).*(repair|swap|work|job|replac|chang|répar|rempla|travail)|(repair|swap|job|réparation).*(take|last|dure|prend)/],
+  ["sure", /\b(sure|certain|confident|sûrs?|certains?)\b/], ["job", /(how long|how much time|combien de temps).*(repair|swap|work|job|replac|chang|répar|rempla|travail)|(repair|swap|job|réparation).*(take|last|dure|prend)|how long (does|will|would) (it|this|that) take/],
+  ["why", /what('s| is| was) (wrong|the (matter|problem|cause|fault|failure|reason))|quel(le)?s? (est|sont) (le |la |les )?(cause|panne|problème|raison|défaut)|(ne va pas|cloche)|seen (this|it) before|déjà vu/],
+  ["prices", /where.*(price|cost|euro)|(price|cost).*come from|d'où.*(prix|co[uû]t|chiffre)|(prix|co[uû]ts?).*(vien)/],
   ["wrong", /wrong|mistak|false|tromp|erreur|faux/], ["late", /(spare|supplier|part|delivery|piece|pièce|fourniss|livrais).*(late|delay|retard)|(late|delay|retard).*(spare|supplier|part|piece|pièce|fourniss)/], ["slower", /slow|speed|\b(run|at|à)\b.*\d+ ?%|ralent|vitesse/], ["ill", /\bill\b|sick|\baway\b|absent|malade/],
-  ["now", /\b(break|fail|stop)\w*\b.*\bnow\b|\bnow\b.*\b(break|fail)|casse.*maintenant|maintenant.*(casse|panne)/], ["wait", /wait|later|tomorrow|day|attend|demain|plus tard|jour/], ["who", /\bwho\b|\bqui\b|person|technician/], ["left", /how long|time left|when.*(stop|break|fail)|combien de temps|quand/], ["sure", /sure|certain|confiden|probab|s[uû]r/],
+  ["now", /\b(break|fail|stop)\w*\b.*\bnow\b|\bnow\b.*\b(break|fail)|casse.*maintenant|maintenant.*(casse|panne)/], ["left", /(how (many|much)|combien d).*(left|before|until|avant|reste)|dans combien/], ["cost", /(do|doing) nothing|rien faire|(fai\w*|fass\w*) rien|ignor/],
+  ["wait", /wait|later|tomorrow|day|attend|demain|plus tard|jour/], ["who", /\bwho\b|\bqui\b|person|technician/], ["cost", /how much|\bcosts?\b|co[uû]t|combien|\brisk|risque|\borders?\b|deliver|commande|livr|client|customer|worth/], ["left", /how long|time left|when.*(stop|break|fail)|combien de temps|quand/], ["sure", /sure|certain|confiden|probab|s[uû]r/],
   ["blind", /not see|cannot see|blind|miss|sensor|voir|capteur/], ["alone", /alone|without asking|yourself|seul/], ["prices", /price|euro|money|cost come|prix|argent/], ["why", /why|because|reason|unknown|\bknown\b|seen before|pourquoi|raison|inconnu|connu/],
 ];
 /** Free text: English or French key words, numbers taken from the text. Null = not understood. */
@@ -76,6 +79,10 @@ export function* answer(g: Shift, c: Case | undefined, q: Question): Bites<Answe
       const k = f.comp === open.suspects[0].comp ? f.d / Math.max(0.005, open.suspects[0].d) : 1, grown = <T extends Suspect | undefined>(s: T): T => (s ? { ...s, d: Math.min(1, s.d * k) } : s);
       const a = grown(open.suspects[0]), b = grown(open.suspects.find((s) => s.kind === "part" && s.comp !== a.comp) ?? open.suspects[1]), list = b ? decisive(o, a, b).filter((k) => k.says > 0.1).slice(0, 3) : [], first = list[0];
       return { by: "Diagnostician", comp: a.comp, text: `${Math.round(a.p * 100)} % ${nameOf(o, a)}${b ? `, ${Math.round(b.p * 100)} % ${nameOf(o, b)}` : ""}. ${first ? `${MEASURE[o.plant.signals[first.j].measure].name} decides: it changed by ${pc(first.y)}. With the first cause we expect ${pc(first.a)}, with the second ${pc(first.b)}.` : ""}${open.tests.some((t) => t.positive && t.comp === a.comp) ? " And a person measured it on the machine." : ""}`, rows: list.map((k) => [o.plant.signals[k.j].tag, `${pc(k.y)}, expected ${pc(k.a)} or ${pc(k.b)}`]), from: "readings of the last half hour, component library" };
+    }
+    case "cost": {
+      const none = open.options.find((k) => k.none), list = open.options.filter((k) => !k.none).slice(0, 5), first = (k: Option) => `${eur(k.cost)}, ${Math.round(k.risk * 100)} % breaks first`;
+      return { by: "Planner", comp: f.comp, text: `${open.chosen ? "The approved plan" : "The best plan"} costs about ${eur(x.cost)}, with a risk of ${Math.round(x.risk * 100)} % that it breaks first.${none ? ` Doing nothing costs about ${eur(none.cost)}.` : ""} ${x.late < 5 ? "No order would be late." : `Orders would be about ${hours(x.late)} late.`}`, rows: [...list.map((k): [string, string] => [k.label, first(k)]), ...(none ? [[none.label, eur(none.cost)] as [string, string]] : [])], from: `${x.runs} futures of each plan` };
     }
     case "sure": { const l = g.agents.ledger; return { by: "Diagnostician", text: `${Math.round(open.suspects[0].p * 100)} % for ${nameOf(o, open.suspects[0])}. ${open.tests.length ? `${open.tests.length} check by hand${open.tests.length > 1 ? "s" : ""} so far.` : "Nobody has checked it by hand yet."} Record: ${l.right} of ${l.rows.length} calls confirmed.`, rows: open.suspects.slice(0, 3).map((s) => [nameOf(o, s), `${Math.round(s.p * 100)} %`]), from: "Bayes over the signals of the station" }; }
     case "left": return { by: "Forecaster", comp: f.comp, text: `Likely until ${cal.label(f.likely)}. One time in ten it stops before ${cal.label(f.early)}, one time in ten it lasts longer than ${cal.label(f.late)}.`, rows: [["Worn now", `${Math.round(f.d * 100)} %`], ["Likely", hours(f.likely - o.t)], ["Range", `${hours(f.early - o.t)} to ${hours(f.late - o.t)}`]], from: `${f.points} readings` };

@@ -55,8 +55,8 @@ export function conveyor(bays: Bay[]) {
 }
 export const track = (bays: Bay[]) => ({ x0: bays[0].x - PITCH * 0.72, x1: bays[bays.length - 1].x + PITCH * 0.72, y: BELT_Y + 0.11, z: BACK });
 
-/** Water travels in a pipe, not in boxes on a belt. */
-export const piped = (plant: Plant) => plant.stations.some((s) => s.machine === "pumpset");
+/** Water travels in a pipe, not in boxes on a belt. Where a machine fills, packs or forms pieces there is a belt. */
+export const piped = (plant: Plant) => plant.stations.some((s) => s.machine === "pumpset") && !plant.stations.some((s) => ["carousel", "packer", "press", "mill", "robot"].includes(s.machine));
 export function pipeline(bays: Bay[]) {
   const p: Piece[] = [], add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, finish: Finish) => p.push({ id: String(p.length), geometry, matrix, finish }), { x0, x1 } = track(bays), PIPE: Finish = { color: "#2b5c95", rough: 0.4, metal: 0.14, relief: 0.3 }, RING: Finish = { color: "#a4abb4", rough: 0.32, metal: 0.92 };
   add(cyl(0.2, x1 - x0), M((x0 + x1) / 2, BELT_Y, BACK, 0, 0, Math.PI / 2), PIPE);

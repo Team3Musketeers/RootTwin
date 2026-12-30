@@ -19,10 +19,12 @@ export function article(n: Name, form: Form): string {
 }
 /** Numbers and signs as French prints them. */
 export const typeset = (s: string) => s
-  .replace(/€(\d+(?:,\d{3})*(?:\.\d+)?)/g, `$1${NB}€`).replace(/(\d),(?=\d{3}\b)/g, `$1${NARROW}`).replace(/(\d)\.(?=\d)(?!\d+\.\d)/g, "$1,")
+  .replace(/€(\d+(?:,\d{3})*(?:\.\d+)?)/g, `$1${NB}€`).replace(/(\d),(?=\d{3}\b)/g, `$1${NARROW}`).replace(/(?<!\d\.\d*)(\d)\.(?=\d)(?!\d+\.\d)/g, "$1,")          // 2.46, not 192.168.1.20
   .replace(/ ([:;?!%€»])/g, `${NB}$1`).replace(/« /g, `«${NB}`);
 
 const BOX = "\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)", SENTENCE = /(?<=[.?!]) (?=[A-Z0-9"])/;
+/** Somebody's name, or what a plant calls its own things ("Jean Dupont", "Amal B.", "Presse 1"): it stands in the sentence as it is. */
+const NAME = /^\p{Lu}[\p{L}\p{N}_.'’-]*(?: [\p{Lu}\p{N}][\p{L}\p{N}_.'’-]*)*$/u;
 /** What may stand in a hole: brackets always whole; `one`: no more than a part of one sentence. {#} begins with a digit. */
 const hole = (one: boolean, digit: boolean) => `(${digit ? "(?=\\d)" : ""}(?:${one ? '(?![.?!] [A-Z0-9"])' : ""}[^()]|${BOX})+?)`;
 /** Cuts at `sep`, but not inside brackets. */
@@ -66,7 +68,7 @@ export class Translator {
       let lost = false, stop = ""; const raws: string[] = [];
       const out = p.out.replace(/\{(\d)(?::(\w+))?\}/g, (_, n: string, form?: Form) => {
         const raw = m[+n]; if (form && form !== "low") { const w = this.named(raw, deep); if (w) { stop ||= w[1]; return article(w[0], form); } }
-        const t = this.find(raw, deep + 1); if (t === null && !/^[A-Z][\w.-]*$/.test(raw)) { raws.push(raw); if (p.weight < 9) lost = true; }
+        const t = this.find(raw, deep + 1); if (t === null && !NAME.test(raw)) { raws.push(raw); if (p.weight < 9) lost = true; }
         return form === "low" ? lower(t ?? raw) : t ?? raw;
       });
       if (!lost) { raws.forEach((x) => this.missing.add(x)); return stop === "." && /[.?!]$/.test(out) ? out : out + stop; }             // a thin pattern ("{} to {}") does not count when its holes stay English
@@ -76,7 +78,7 @@ export class Translator {
   private whole(s: string, deep: number) { return this.name(s)?.text ?? this.fill(s, deep, "one"); }
   /** null: nobody has translated this. A text without words needs no translation. */
   private find(s: string, deep = 0): string | null {
-    if (!/[A-Za-z]{2}/.test(s) || /^[\w-]+[_/.][\w/.-]*\w$/.test(s) || /^[\d\s.,:%+−-]*(min|h|Hz|kHz|mm|mm\/s|kW|A|V|bar|°C|dB|EUR|s)$/.test(s) || /^\d+ h \d+ min$/.test(s)) return s;
+    if (!/[A-Za-z]{2}/.test(s) || /^(https?:\/\/\S+|"[^"]+")$/.test(s) || /^[\w-]+[_/.][\w/.-]*\w$/.test(s) || /^[\d\s.,:%+−-]*(min|h|s|ms|Hz|kHz|rpm|mm|mm\/s|kW|A|mA|V|bar|mbar|kPa|MPa|psi|°C|°F|dB|ppm|gpm|EUR)$/.test(s) || /^\d+ h \d+ min$/.test(s)) return s;
     const hit = this.whole(s, deep); if (hit !== null) return hit;
     if (deep > 7) return null;
     const said = s.split(SENTENCE);
@@ -94,7 +96,7 @@ export class Translator {
     if (said.length === 1) { const dot = s.endsWith("."), t = dot ? this.find(s.slice(0, -1), deep + 1) : this.words.get(`${s}.`)?.text.slice(0, -1); if (t) return dot ? `${t}.` : t; }
     for (const [sep, join] of [[", ", ", "], [": ", " : "], [" and ", " et "]]) {
       const parts = cut(s, sep); if (parts.length < 2) continue;
-      const done = parts.map((x) => this.find(x, deep + 1)); if (done.every((x) => x !== null)) return done.join(join);
+      const done = parts.map((x) => this.find(x, deep + 1) ?? (NAME.test(x) ? x : null)); if (done.every((x) => x !== null)) return done.join(join);
     }
     const change = /^(.+) ([+−-]\d[\d.,]* %)$/.exec(s); if (change) { const t = this.find(change[1], deep + 1); if (t) return `${t} ${change[2]}`; }
     const count = /^(\d[\d,.]*(?: %)?) (.+)$/.exec(s); if (count) { const t = this.find(count[2], deep + 1); if (t) return `${count[1]} ${lower(t)}${/^[2-9]$|^\d\d+$/.test(count[1]) && /^[a-zà-ÿ]+$/i.test(t) && !/[sx]$/.test(t) ? "s" : ""}`; }
@@ -107,6 +109,7 @@ export class Translator {
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw)!, core = m[2].replace(/\s+/g, " "), t = core && this.find(core);
     if (this.known.size > 6000) this.known.clear();
     const out = t === null ? null : m[1] + typeset(t) + m[3];
+    if (this.missing.size > 2000) this.missing.clear();
     if (out === null) this.missing.add(core);
     this.known.set(raw, out ?? CUT); return out;
   }

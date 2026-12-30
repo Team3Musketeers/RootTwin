@@ -42,7 +42,14 @@ export function validate(json: unknown): Problem[] {
   for (const s of p.signals) if (!places.has(s.on)) say(`signals.${s.tag}`, `"${s.on}" is not in this plant`);
   for (const c of p.crew) if (!p.calendar.shifts.some((x) => x.name === c.shift)) say(`crew.${c.id}`, `there is no shift called "${c.shift}"`);
   if (!p.crew.some((c) => c.authorised)) say("crew", "nobody is authorised to lock a machine out: no repair would be possible");
+  else for (const [skill, part] of unable(p.crew, p.stations.flatMap((s) => s.drive.map((d) => d.type)))) say("crew", `nobody with ${skill} skills may lock out: a ${part} could not be repaired`);
   return out;
+}
+
+/** Skills that a part of the plant needs and nobody who may lock out has, each with such a part. */
+export function unable(crew: Person[], parts: PartType[]): [string, PartType][] {
+  const out = new Map<string, PartType>(); for (const type of parts) for (const m of LIBRARY[type].modes) if (!out.has(m.skill) && !crew.some((c) => c.authorised && c.skills.includes(m.skill))) out.set(m.skill, type);
+  return [...out];
 }
 
 export type Coverage = "direct" | "virtual" | "rounds";

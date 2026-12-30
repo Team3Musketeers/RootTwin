@@ -155,7 +155,7 @@ describe("a plan that was approved", () => {
     let c = s.agents!.open()[0]; while (!s.over && !(c?.state === "proposed" && c.options[0]?.buy !== "stock")) { s.step(); p(); c = s.agents!.open()[0]; }
     expect(s.approve(c, c.options[0], "Lea")).toBe(true); const j = s.jobOf(c)!, x = c.chosen!; for (const d of s.world.deliveries) d.at = j.at + 200;
     const until = s.t + 300; while (s.t < until && c.state === "approved") { s.step(); p(); } expect(c.state).toBe("proposed"); expect(c.late).toBe(true); expect(s.agents!.log.some((l) => /^The spare comes .* too late for/.test(l.text))).toBe(true);
-    s.decline(c, "not now", "Lea"); expect(c.state).toBe("approved"); expect(c.chosen).toBe(x); expect(j.state).toBe("planned"); expect(s.agents!.log.at(-1)!.text).toMatch(/^Lea said no: not now\. It stays with/);
+    s.decline(c, "not now", "Lea"); expect(c.state).toBe("approved"); expect(c.chosen).toBe(x); expect(j.state).toBe("planned"); expect(s.agents!.log.at(-1)!.text).toMatch(/^Lea said no: not now\. The plan stays: /);
     const quiet = s.t + 110; while (s.t < quiet) { s.step(); p(); expect(c.state).toBe("approved"); }
   }, 40_000);
 });

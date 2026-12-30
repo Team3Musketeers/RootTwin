@@ -75,7 +75,7 @@ function coupling(): Model {
     { id: "hubA", name: "Hub, motor side", mat: "graphite", g: P.jawHub(R, S, L, c), away: [-0.13, 0, 0], spin: 1 },
     { id: "spider", name: "Elastic spider", mat: "robotOrange", g: at(P.spider(R * 0.97, c * 0.86), m), away: [0, 0, 0], spin: 1 },
     { id: "hubB", name: "Hub, machine side", mat: "graphite", g: at(P.jawHub(R, S, L, c).rotateX(Math.PI / 3).rotateY(Math.PI), len), away: [0.13, 0, 0], spin: 1 },
-    { id: "guard", name: "Guard", mat: "safetyYellow", away: [0, 0.2, -0.42], housing: true, g: P.join(P.turn([[0.004, R + 0.03], [0.004, R + 0.033], [len - 0.004, R + 0.033], [len - 0.004, R + 0.03]], { from: -92, sweep: 184, seg: 48 }), ...[-1, 1].map((s) => at(box(len - 0.03, AXIS - 0.004, 0.003, 0.001), m, -AXIS / 2, s * (R + 0.0315))), ...[-1, 1].map((s) => at(box(len - 0.03, 0.004, 0.03, 0.001), m, -AXIS + 0.002, s * (R + 0.045)))) },
+    { id: "guard", name: "Coupling guard", mat: "safetyYellow", away: [0, 0.2, -0.42], housing: true, g: P.join(P.turn([[0.004, R + 0.03], [0.004, R + 0.033], [len - 0.004, R + 0.033], [len - 0.004, R + 0.03]], { from: -92, sweep: 184, seg: 48 }), ...[-1, 1].map((s) => at(box(len - 0.03, AXIS - 0.004, 0.003, 0.001), m, -AXIS / 2, s * (R + 0.0315))), ...[-1, 1].map((s) => at(box(len - 0.03, 0.004, 0.03, 0.001), m, -AXIS + 0.002, s * (R + 0.045)))) },
   ] };
 }
 
@@ -102,7 +102,7 @@ function belt(spec: DriveSpec): Model {
     { id: "big", name: "Driven pulley", mat: "graphite", g: P.join(P.pulley(R2, n, S), shaft(-0.055, len - x)), pos: [x, 0, dist], away: [-0.16, 0, 0], spin: R1 / R2 },
     { id: "belts", name: "Set of three V-belts", mat: "rubber", g: P.join(...[-1, 0, 1].map((i) => P.vBelt(R1, R2, dist, x + i * P.BELT.pitch))), away: [0.13, 0, 0] },
     { id: "slide", name: "Tension slide", mat: "castIron", g: P.join(at(pedestal(x - 0.068, 0.03, 0.07, 0.045), 0, 0, dist), at(ring(-0.016, 0.016, S, 0.05, 0.002, { seg: 32 }), x - 0.068, 0, dist), at(box(0.09, 0.02, 0.22), x - 0.05, -AXIS + 0.01, dist)), away: [0, 0, 0] },
-    { id: "guard", name: "Guard", mat: "safetyYellow", g: P.join(...[-0.052, 0.052].map((dx) => P.crease(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.beltPath(R1 + 0.035, R2 + 0.035, dist, 0, 10).map((p) => new THREE.Vector3(x + dx, p.y, p.z)), true), 60, 0.0045, 6, true), 70)), ...P.beltPath(R1 + 0.035, R2 + 0.035, dist, 0, 4).filter((_, i) => i % 3 === 0).map((p) => P.crease(at(new THREE.CylinderGeometry(0.003, 0.003, 0.104, 6), x, p.y, p.z, 0, 0, H), 70)), P.crease(post(-0.03, 0, AXIS), 70), P.crease(post(dist + 0.03, 0, AXIS), 70)), away: [0.32, 0, 0], housing: true },
+    { id: "guard", name: "Belt guard", mat: "safetyYellow", g: P.join(...[-0.052, 0.052].map((dx) => P.crease(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.beltPath(R1 + 0.035, R2 + 0.035, dist, 0, 10).map((p) => new THREE.Vector3(x + dx, p.y, p.z)), true), 60, 0.0045, 6, true), 70)), ...P.beltPath(R1 + 0.035, R2 + 0.035, dist, 0, 4).filter((_, i) => i % 3 === 0).map((p) => P.crease(at(new THREE.CylinderGeometry(0.003, 0.003, 0.104, 6), x, p.y, p.z, 0, 0, H), 70)), P.crease(post(-0.03, 0, AXIS), 70), P.crease(post(dist + 0.03, 0, AXIS), 70)), away: [0.32, 0, 0], housing: true },
   ] };
 }
 

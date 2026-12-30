@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answer, chips } from "../ops/ask";
+import { answer, chips, type Question } from "../ops/ask";
 import { Game } from "../ops/game";
 import { LIBRARY, low, MODES, TOOL } from "../ops/library";
 import { complete, EXAMPLES } from "../ops/pack";
@@ -14,13 +14,14 @@ describe("the French of the control room", () => {
   it.each([
     ["Swap the input bearing", "Remplacer le roulement d'entrée"],
     ["Swap the main motor", "Remplacer le moteur principal"],
-    ["Hold the vibration analyser on the housing at the input bearing.", "Poser l'analyseur de vibrations sur le carter, près du roulement d'entrée."], ["€640, 1 of 24 futures breaks first", "640 €, casse avant dans 1 futur sur 24"],
-    ["Point the thermal camera at the oil cooler.", "Viser le refroidisseur d'huile avec la caméra thermique."], ["Look through the guard at the pump coupling.", "Regarder l'accouplement de pompe à travers le carter."],
-    ["In the cabinet, put the clamp meter on the supply lead of the spindle motor, while the machine runs.", "Dans l'armoire, mettre la pince ampèremétrique sur le câble d'alimentation du moteur de broche, machine en marche."],
+    ["Hold the vibration analyser on the housing at the input bearing.", "Poser l'analyseur de vibrations sur le palier, au plus près du roulement d'entrée."], ["€640, 1 of 24 futures breaks first", "640 €, casse avant dans 1 futur sur 24"],
+    ["Point the thermal camera at the oil cooler.", "Viser le refroidisseur d'huile avec la caméra thermique."], ["Look through the guard at the pump coupling.", "Regarder l'accouplement de pompe sans ouvrir le carter."],
+    ["In the cabinet, put the clamp meter on the supply lead of the spindle motor, while the machine runs.", "Dans l'armoire, mettre la pince ampèremétrique sur les conducteurs d'alimentation du moteur de broche, machine en marche."],
     ["30 min ago", "il y a 30 min"], ["In 2 days", "Dans 2 jours"],
     ["Order the oil cooler", "Commander le refroidisseur d'huile"],
     ["  Nothing to decide ", "  Rien à décider "],
-    ["€48,900", "48 900 €"], ["2.46 mm/s", "2,46 mm/s"], ["Day 2 02:01", "J2 02:01"],
+    ["€48,900", "48 900 €"], ["2.46 mm/s", "2,46 mm/s"], ["QR code: http://192.168.1.20:8026/?ops&room=KRZT", "Code QR : http://192.168.1.20:8026/?ops&room=KRZT"],
+    ["Lea approved: In the night service, Tue 02:00.", "Lea a approuvé : pendant l'entretien de nuit, mar. 02:00."], ["5 h 42 min late", "5 h 42 min de retard"], ["14 Jan 06:00", "14 janv. 06:00"], ["Day 2 02:01", "J2 02:01"],
     ["PRS_BEARING_VIBRATION left its normal at 09:21: +6.7 %. No limit is reached yet.", "PRS_BEARING_VIBRATION a quitté sa normale à 09:21 : +6,7 %. Aucun seuil n'est encore atteint."],
     ["It will probably stop in 3 days, between 15 hours and 8 days from now.", "Arrêt probable dans 3 jours, entre 15 heures et 8 jours à partir de maintenant."],
   ])("%s", (en, out) => expect(plain(t.text(en))).toBe(out));
@@ -41,6 +42,7 @@ describe("the French of the control room", () => {
   });
 });
 
+const TYPED = (["cost", "left", "sure", "job", "ill"] as const).map((ask) => ({ text: ask as string, q: { ask } as Question }));          // questions without a button
 // what the agents say in a whole shift is put together from numbers, names and reasons: no line may stay English
 describe("a shift in French", () => {
   const plants = Object.fromEntries(EXAMPLES.map((p) => [p.id, complete(p)]));
@@ -50,7 +52,7 @@ describe("a shift in French", () => {
       for (const c of g.agents.open()) {
         for (const x of c.checks) { said.add(x.rule); said.add(x.why); }
         for (const o of c.options) said.add(o.label);
-        for (const { text, q } of chips(g, c)) { said.add(text); if (asked.has(text)) continue; asked.add(text); const run = answer(g, c, q); let step = run.next(); while (!step.done) step = run.next(); said.add(step.value.text); for (const [a, b] of step.value.rows) { said.add(a); said.add(b); } said.add(`From: ${step.value.from}.`); }
+        for (const { text, q } of [...chips(g, c), ...TYPED]) { if (/ /.test(text)) said.add(text); if (asked.has(text)) continue; asked.add(text); const run = answer(g, c, q); let step = run.next(); while (!step.done) step = run.next(); said.add(step.value.text); for (const [a, b] of step.value.rows) { said.add(a); said.add(b); } said.add(`From: ${step.value.from}.`); }
       }
     };
     careful(g, 20, look); g.agents.log.forEach((l) => said.add(l.text)); g.alerts.forEach((a) => said.add(a.text));

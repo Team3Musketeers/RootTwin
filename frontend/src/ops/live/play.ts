@@ -73,6 +73,8 @@ export class LivePlay implements Shift {
         const mine = this.me, free = this.hands().filter((p) => p.authorised);                              // who has logged in signs for nobody else; without a login the planned person, or whoever is there and may
         this.who = job.state === "working" ? job.who ?? "" : mine?.id ?? (free.some((p) => p.id === job.who) ? job.who! : free.find((p) => p.skills.includes(MODES[job.mode]?.skill))?.id ?? free[0]?.id ?? job.who ?? "");
         if (!this.who) { this.trouble = "Nobody who may lock out is on duty."; this.version++; return; }
+        const skill = MODES[job.mode]?.skill, able = this.plant.pack.crew.find((p) => p.id === this.who)?.skills;
+        if (job.state === "planned" && skill && able && !able.includes(skill)) { this.trouble = `This work needs ${skill} skills.`; this.version++; return; }            // said before the six steps, not after them
         this.work = { job: { ...job }, stage: job.state === "working" ? "swap" : "lock", done: 0, wrong: 0, order: shuffled(LOCKOUT.length), hurt: false }; this.out = null; this.version++; return;
       }
       case "lock":

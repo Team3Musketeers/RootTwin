@@ -19,7 +19,7 @@ export interface Alert { t: number; kind: AlertKind; text: string; role: Role; s
 export interface Span { station: number; from: number; to: number; kind: "stop" | "repair" | "waiting" }
 
 /** The six steps of a lockout, in the only right order (OSHA 1910.147, (d)). */
-export const LOCKOUT = ["Tell the people at the line, list every energy source", "Stop the machine at its panel, wait until it stands still", "Switch off power, close the valves", "Put on your lock and your tag", "Let out what is left: pressure, capacitors, springs, raised loads", "Try to start it: nothing may move. Then back to off"];
+export const LOCKOUT = ["Tell the people at the line, list every energy source", "Stop the machine at its panel, wait until it stands still", "Switch off power, close the valves", "Put on your lock and your tag", "Make safe what is left: drain pressure and capacitors, ease springs, lower or block raised loads", "Test for voltage and pressure, then try to start it: nothing may move. Back to off"];
 export interface Work { job: Job; stage: "lock" | "swap" | "report"; done: number; wrong: number; order: number[]; hurt: boolean }
 
 /** Everything a person can do in a shift, as plain data. Alone it happens at once. Several devices in one room get the same acts
@@ -128,7 +128,7 @@ export class Game implements Shift {
   /** In a room: where acts go instead of straight into the game, and whether this device gives the clock (shared.ts). */
   link: { send: (a: Act) => void; clock: boolean } | null = null;
   private inbox: { a: Act; who: string }[] = []; private left = 0; private asked = false;             // left: minutes to go of the stretch at the head of the inbox
-  private rest = 0; private pilot: Policy = agents(12); private rng: Rng;
+  private rest = 0; private pilot: Policy = agents(1); private rng: Rng;
 
   constructor(plant: Plant, readonly scenario: Scenario, o: { autopilot?: boolean; handsOn?: boolean } = {}) {
     this.plant = plant; this.session = new Session(plant, scenario); this.session.agents!.patient = true; this.board = new Board(plant, this.session);
@@ -151,8 +151,9 @@ export class Game implements Shift {
       if (performance.now() >= until) return false;
       if (this.agents.busy) { this.session.think(Math.max(1, until - performance.now())); continue; }
       const { a, who } = this.inbox[0];
-      if (a.do === "run") { this.left = this.go(this.left || a.minutes, until); if (this.left >= 1) return false; this.left = 0; } else this.apply(a, who);
-      this.inbox.shift(); this.version++;
+      if (a.do === "run") { this.left = this.go(this.left || a.minutes, until); if (this.left >= 1) return false; this.left = 0; }
+      this.inbox.shift(); this.version++;                    // first: an act that names a part or a tool that does not exist would else be tried for ever
+      if (a.do !== "run") try { this.apply(a, who); } catch (e) { console.warn("this act cannot be carried out", a, e); }                // on every device alike
     }
     return true;
   }

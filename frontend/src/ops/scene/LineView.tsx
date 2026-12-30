@@ -107,11 +107,13 @@ export function LineView({ session, focus, explode, xray, mode, wear, running, o
       <instancedMesh ref={pads} args={[undefined, undefined, parts.length]} raycast={() => undefined} frustumCulled={false}><boxGeometry args={[1, 0.006, 0.05]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
       <instancedMesh ref={boxes} args={[undefined, undefined, BOXES]} raycast={() => undefined} frustumCulled={false} castShadow><boxGeometry args={[0.3, 0.2, 0.3]} /><meshStandardMaterial color="#847d70" roughness={0.85} /></instancedMesh>
       {rig && <primitive object={rig.root} />}
-      {labels && focus === null && bays.map((b) => <Html key={b.station.id} position={[b.x, 3.75, b.units[b.units.length - 1] - 1.9]} center zIndexRange={[5, 0]} pointerEvents="none"><StationTag session={session} i={b.station.index} /></Html>)}
+      {labels && focus === null && bays.map((b) => <Html key={b.station.id} position={[b.x, 3.75, b.units[b.units.length - 1] - 1.9]} center calculatePosition={within} zIndexRange={[5, 0]} pointerEvents="none"><StationTag session={session} i={b.station.index} /></Html>)}
     </group>
   );
 }
-const GROUND: THREE.Vector3Tuple = [0, -0.004, 0];
+const GROUND: THREE.Vector3Tuple = [0, -0.004, 0], AT = new THREE.Vector3();
+/** Above the machine, but never cut by the upper edge of a flat window. */
+const within = (o: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }) => { AT.setFromMatrixPosition(o.matrixWorld).project(camera); return [((AT.x + 1) / 2) * size.width, Math.max(25, ((1 - AT.y) / 2) * size.height)]; };
 /** A model that cannot be fetched must not take the line with it: the machine built in code stands there anyway. */
 class Else extends Component<{ children: ReactNode; other: ReactNode }, { failed: boolean }> {
   state = { failed: false };

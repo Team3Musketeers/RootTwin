@@ -2,12 +2,18 @@
 import { describe, expect, it } from "vitest";
 import schema from "../../../../config/schema/plant.schema.json";
 import { KINDS } from "../adapters";
+import type { MachineKind, Plant } from "../pack";
+import { piped } from "./line";
 import { hall, machine, moved } from "./machines";
 
 const box = (g: ReturnType<typeof hall>) => { g.computeBoundingBox(); return g.boundingBox!; };
 it("knows every kind in the schema of the plant pack", () => {
   const s = schema.properties.stations.items.properties.machine as { enum: string[] };
   expect([...s.enum].sort()).toEqual([...KINDS].sort());
+});
+it("water travels in a pipe, bottles and boxes do not", () => {
+  const of = (machines: MachineKind[]) => piped({ stations: machines.map((machine) => ({ machine })) } as unknown as Plant);
+  expect([of(["conveyor", "pumpset", "tank", "pumpset"]), of(["tank", "pumpset", "carousel", "packer"]), of(["mill", "press"])]).toEqual([true, false, false]);           // a waterworks, a dairy, car parts
 });
 describe.each(KINDS)("%s", (kind) => {
   const m = machine(kind), all = [m.still, ...m.movers.map((x) => x.geometry)];

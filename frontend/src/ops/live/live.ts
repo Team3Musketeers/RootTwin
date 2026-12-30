@@ -7,7 +7,7 @@ import { MONTH } from "../agents/forecaster";
 import { scatter } from "../agents/watcher";
 import type { Level } from "../agents/ledger";
 import { MODES, TOOL, low, mayUse, type Measure, type Tool } from "../library";
-import { shelve, type Order, type Person, type Plant, type Spare } from "../pack";
+import { shelve, unable, type Order, type Person, type Plant, type Spare } from "../pack";
 import { door, normalOf, SAMPLE, type Observation, type Readings } from "../sensors";
 import type { Task } from "../session";
 import { World, type Job } from "../world";
@@ -109,6 +109,8 @@ export class LiveSession {
   get t() { return this.world.t; }
   comp(key: string) { return this.plant.comps.findIndex((c) => c.key === key); }
   name(id: string) { return this.plant.pack.crew.find((p) => p.id === id)?.name ?? id; }
+  /** Somebody of the crew, by id or by name: a login may be either. */
+  private person(who: string) { return this.plant.pack.crew.find((p) => p.id === who || p.name === who); }
   jobOf(c: Case): Job | undefined { const comp = c.suspects[0]?.comp; return this.world.jobs.find((j) => j.comp === comp && j.state !== "done" && j.state !== "cancelled"); }
   /** Has the agent team seen enough of this station to say anything? */
   ready(station: number) { return this.plant.signals.every((s, j) => s.station !== station || s.virtual || this.learned[j] >= this.learn || !this.sensors.r[j].some((v) => !Number.isNaN(v))); }
@@ -286,11 +288,13 @@ export class LiveSession {
         this.errand({ do: "speed", station: i, comp: x?.c.suspects[0]?.comp ?? plant.stations[i].comps[0], case: x?.c.id ?? null, speed, back: !x, why: a.why });
         this.agents.log.push({ t: w.t, agent: "Watcher", station: i, text: `The controller of the ${low(plant.stations[i].name)} did not take the speed. Somebody has to set it by hand.` }); return null;
       }
-      case "send":
+      case "send": {
         if (!TOOL[a.tool] || !plant.comps[a.comp]) return "There is no such check.";
-        { const p = plant.pack.crew.find((x) => x.id === a.who); if (p && !mayUse(p, a.tool)) return "Only an electrician may measure in the cabinet."; }
-        if (this.tasks.some((k) => k.who === a.who || (k.comp === a.comp && k.tool === a.tool))) return "Somebody is on the way already.";
-        this.tasks.push({ id: this.seq++, who: a.who, comp: a.comp, tool: a.tool, left: TOOL[a.tool].minutes + 5, caseId: a.case }); return null;
+        const p = this.person(a.who), id = p?.id ?? a.who;                                      // a login can be the id or the name. Whoever is in no list is no electrician
+        if (!mayUse(p ?? { skills: [] }, a.tool)) return "Only an electrician may measure in the cabinet.";
+        if (this.tasks.some((k) => k.who === id || (k.comp === a.comp && k.tool === a.tool))) return "Somebody is on the way already.";
+        this.tasks.push({ id: this.seq++, who: id, comp: a.comp, tool: a.tool, left: TOOL[a.tool].minutes + 5, caseId: a.case }); return null;
+      }
       case "answer": case "explain": case "settle": {
         const k = this.tasks.find((x) => x.id === a.task); if (!k) return "This check is done already.";
         const c = find(k.caseId), positive = a.do === "explain" || (a.do === "answer" && a.positive), name = this.name(who);                  // signed by who reports, not by who was sent
@@ -301,15 +305,16 @@ export class LiveSession {
         return null;
       }
       case "start": {
-        const j = w.jobs.find((x) => x.id === a.job), part = j && plant.comps[j.comp].spare, p = plant.pack.crew.find((x) => x.id === who || x.name === who);
+        const j = w.jobs.find((x) => x.id === a.job), part = j && plant.comps[j.comp].spare, p = this.person(who), skill = j && MODES[j.mode]?.skill;
         if (!j || !part || j.state !== "planned") return "This work order is not waiting.";
         if (!p?.authorised) return "Only an authorised person of the crew may lock out.";
+        if (skill && !p.skills.includes(skill)) return `This work needs ${skill} skills.`;
         if ((w.stock[part] ?? 0) < 1) return `No ${part} on the shelf.`;
         if (w.jobs.some((x) => x !== j && x.state === "working" && x.who === p.id)) return `${p.name} is at work at another machine.`;
         w.stock[part]--; j.who = p.id; j.state = "working"; j.left = j.minutes; w.money.parts += plant.spares[part].price * (j.kind === "breakdown" ? 1.8 : 1); return null;
       }
       case "takeover": {
-        const j = w.jobs.find((x) => x.id === a.job), p = plant.pack.crew.find((x) => x.id === who || x.name === who);
+        const j = w.jobs.find((x) => x.id === a.job), p = this.person(who);
         if (!j || j.state !== "working") return "This job has not begun.";
         if (!p?.authorised) return "Only an authorised person of the crew may take over a lockout.";
         if (p.id !== j.who) this.agents.log.push({ t: w.t, agent: "Person", station: plant.comps[j.comp].station, text: `${p.name} takes over the lockout from ${this.name(j.who ?? "")}. Both have seen the lock.` });
@@ -342,6 +347,7 @@ export class LiveSession {
     if ((a.spares && !spares) || (a.orders && !orders) || (a.crew && !crew) || !(spares || orders || crew)) return "There is nothing in this list, or too much.";
     if (spares?.some((s) => !num(s.stock, s.price, s.leadHours) || s.stock < 0 || !this.plant.comps.some((c) => c.type === s.part)) || orders?.some((o) => !o.id || !num(o.units, o.dueHour) || o.units <= 0) || crew?.some((p) => !p.id || !p.name || !Array.isArray(p.skills) || !p.duty?.every((d) => num(...d)))) return "This list cannot be read.";
     if (crew && !crew.some((p) => p.authorised)) return "Nobody in this list may lock a machine out. Say who may.";
+    const [miss] = crew ? unable(crew, this.plant.comps.map((c) => c.type)) : []; if (miss) return `Nobody in this list may lock out for ${miss[0]} work. Say who may.`;
     if (crew) this.company.crew = crew.map(({ id, name, skills, shift, authorised, duty }) => ({ id, name, skills, shift, authorised: !!authorised, duty: duty!.map(([p, q]): [number, number] => [p + first, q + first]) }));
     if (spares) this.company.spares = spares;
     this.company.from = who; this.settleIn();

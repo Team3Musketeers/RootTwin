@@ -4,7 +4,7 @@ import type { Translator } from "./translate";
 
 export type Lang = "en" | "fr";
 const KEY = "roottwin.lang", ATTRS = ["title", "aria-label", "placeholder"], SKIP = "script, style, code, textarea, [data-as-is]";
-let lang: Lang = "en", tr: Translator | null = null, watch: MutationObserver | null = null;
+let lang: Lang = "en", wanted: Lang = "en", tr: Translator | null = null, watch: MutationObserver | null = null;
 const original = new WeakMap<Text, { en: string; shown: string }>(), attributes = new WeakMap<Element, Record<string, { en: string; shown: string }>>(), listeners = new Set<() => void>();
 
 const english = (n: Text) => { const o = original.get(n), v = n.nodeValue ?? ""; return o && o.shown === v ? o.en : v; };
@@ -59,8 +59,9 @@ export const language = {
   /** The French texts are fetched the first time somebody asks for them. */
   async set(to: Lang) {
     try { localStorage.setItem(KEY, to); } catch { /* a private window keeps nothing */ }
-    if (to === lang) return;
-    if (to === "fr" && !tr) { const [{ Translator: T }, { default: fr }] = await Promise.all([import("./translate"), import("./fr")]); tr = new T(fr); if (import.meta.env.DEV) (window as unknown as { __missing: Set<string> }).__missing = tr.missing; }
+    wanted = to;
+    if (to === "fr" && !tr) { const [{ Translator: T }, { default: fr }] = await Promise.all([import("./translate"), import("./fr")]); tr ??= new T(fr); if (import.meta.env.DEV) (window as unknown as { __missing: Set<string> }).__missing = tr.missing; }
+    if (to === lang || to !== wanted) return;                    // asked twice, or for the other language, while the texts were on their way
     lang = to; document.documentElement.lang = to;
     if (to === "fr") start(); else stop();
     listeners.forEach((f) => f());

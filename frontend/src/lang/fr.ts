@@ -535,6 +535,7 @@ Only the agents know it. A person would notice nothing. => Seuls les agents le s
 Time machine of the {} => Machine à remonter le temps : {1}
 Now => Maintenant
 In {} => Dans {1}
+{#} ago => il y a {1}
 {} worn => usé à {1}
 {}, {} worn => {1}, usé à {2}
 Time => Temps

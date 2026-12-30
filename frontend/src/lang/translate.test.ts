@@ -15,6 +15,7 @@ describe("the French of the control room", () => {
     ["Swap the input bearing", "Remplacer le roulement d'entrée"],
     ["Swap the main motor", "Remplacer le moteur principal"],
     ["Hold the vibration pen on the input bearing.", "Poser le stylo vibromètre sur le roulement d'entrée."], ["€640, 1 of 24 futures breaks first", "640 €, casse avant dans 1 futur sur 24"],
+    ["30 min ago", "il y a 30 min"], ["In 2 days", "Dans 2 jours"],
     ["Order the oil cooler", "Commander le refroidisseur d'huile"],
     ["  Nothing to decide ", "  Rien à décider "],
     ["€48,900", "48 900 €"], ["2.46 mm/s", "2,46 mm/s"], ["Day 2 02:01", "J2 02:01"],

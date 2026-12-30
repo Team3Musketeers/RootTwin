@@ -89,7 +89,7 @@ Filmer un essai en entier, sans coupure, l'écran et la machine sur la même ima
 6. Avez-vous déjà des capteurs ou des alarmes ? Que faites-vous quand une alarme sonne pour rien ?
 7. Qu'avez-vous déjà essayé pour voir les pannes venir ? Pourquoi cela a-t-il marché, ou non ?
 
-*Maintenant seulement, montrer l'histoire « Le roulement discret » (2 minutes, sans commentaire).*
+*Maintenant seulement, montrer l'histoire « Le roulement silencieux » (2 minutes, sans commentaire).*
 
 8. Qu'est-ce qui est faux ou naïf là-dedans ?
 9. À quel moment auriez-vous refusé le plan des agents ?

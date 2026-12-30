@@ -1,20 +1,21 @@
 # Sixty seconds for the jury
 
-One person speaks, one clicks. Page: `?ops`, scenario **The quiet bearing**, setting chosen before (Eco or Auto), charger plugged in.
+One person speaks, one clicks. Page: `?ops&lang=fr` or `?ops`. It opens with **The quiet bearing** (*Le roulement silencieux*). Graphics chosen before (Eco or Auto), charger plugged in.
 The story is the same every time: same random numbers, same prices. *Next event* is always one step, and it stops before a question
-that waits for an answer. Plan B: `?ops=show` plays the same story by itself.
+that waits for an answer. Plan B: `?ops=show&lang=fr` plays the same story by itself. Plan C: [the film](../presentation/video/RootTwin_demo.mp4).
+The [slides](../presentation/RootTwin_presentation.pptx) take about five minutes, the words are in the notes. The live demo replaces slides 3 and 4.
 
 ## Français (60 secondes)
 
 | Temps | Clic | Texte |
 |---|---|---|
-| 0 s | *Start the shift*, puis *Next event* : une alerte sur la presse | « Vous nous avez dit : un technicien voit la panne et la répare. **C'est vrai. Mais à ce moment-là, la ligne est déjà arrêtée.** |
-| 10 s | *Next event* : le roulement s'ouvre | La presse tourne encore. Aucune alarme. Mais nos agents ont vu un roulement quitter **sa propre normale**. Et ils nomment la pièce. |
-| 20 s | *Go as Amal* (le plan arrive tout seul) | Un seul signal peut mentir. Alors ils posent **une seule question** au technicien : une mesure, machine en marche. C'est confirmé. |
+| 0 s | *Commencer le poste*, puis *Suivant* : une alerte sur la presse | « Vous nous avez dit : un technicien voit la panne et la répare. **C'est vrai. Mais à ce moment-là, la ligne est déjà arrêtée.** |
+| 10 s | *Suivant* : le roulement s'ouvre | La presse tourne encore. Aucune alarme. Mais nos agents ont vu un roulement quitter **sa propre normale**. Et ils nomment la pièce. |
+| 20 s | *Y aller : Amal* (le plan arrive tout seul) | Un seul signal peut mentir. Alors ils posent **une seule question** au technicien : une mesure, machine en marche. C'est confirmé. |
 | 30 s | Tirer le curseur du temps vers la droite | Regardez l'avenir de cette pièce. Ici les agents l'ont vue. Là, un technicien l'entendrait. **Et là, tout s'arrête.** |
 | 40 s | Montrer la liste des plans | 240 futurs calculés. Dans cette simulation, ne rien faire coûte 40 000 euros. Cette nuit, pendant l'arrêt prévu : 2 300, risque compris. Et c'est un humain qui dit oui. |
-| 50 s | *Approve this plan* | Le technicien garde ses mains, son jugement et son cadenas. **L'agent lui donne du temps.** |
-| 56 s | *Connect a plant → Dairy* | Et votre usine ? Donnez-nous la liste de vos capteurs. La voilà. » |
+| 50 s | *Approuver ce plan* | Le technicien garde ses mains, son jugement et son cadenas. **L'agent lui donne du temps.** |
+| 56 s | *Connecter → Laiterie* | Et votre usine ? Donnez-nous la liste de vos capteurs. La voilà. » |
 
 ## English (60 seconds)
 
@@ -54,11 +55,14 @@ Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when so
 | **Will it replace technicians?** | "It needs them: 536 checks by hand in 120 test runs. And only the person who does the work may lock a machine out." | Technician desk |
 | **What if the AI is wrong?** | "It was: seven healthy parts in 120 tests. So a separate Guard checks each plan, a human approves, and the track record is on the screen. Trust is earned." | Manager desk: *What the agents may do alone* |
 | **Is it real AI?** | "Statistics that notice, Bayes that names the cause, simulation that plans, an agent that says no. We chose methods we can test. A language model may explain, it does not decide." | Type a question into *Ask the agents* |
-| **What if it is something new?** | "Then they say: I do not know this pattern, please look. A person names it once, and from then on they look for it at every machine." | Scenario *The stranger* |
+| **What if the language model invents a number?** | "Then nobody sees it. The server compares every number in the sentence with what the agents calculated, and throws the sentence away. The calculated answer is always below." | Slide 5. Only with credentials: [README](../README.md) |
+| **Why no reinforcement learning?** | "We tried. It stopped the line 14 % more than waiting for the failure. So it does not decide." | Slide 14 |
+| **What does it cost?** | "A pilot: one line, six weeks, reading only, €9,900. Then €450 per line and month. Our hypothesis, no customer has seen it. One prevented stop pays for the year if an hour costs you €4,000." | Slide 10, [business model](BUSINESS_MODEL.md) |
+| **What if it is something new?** | "Then they say: I do not know this pattern, please look. A person names it once, and from then on they look for it at every machine." | *More situations*, *The stranger* |
 | **Does it work on real data?** | "Three checks. On really damaged bearings our formula is within 0.7 %, and our ear heard the damage after four seconds. On a real milling tool the watcher noticed the wear in run 3, the edge was gone in run 11. On a second, faster tool it was no better than an ordinary limit. A plant is the next step." | Lab: *Checked on real damaged bearings*. Connect: *Real recordings* |
 | **Is it connected to anything?** | "To a controller over OPC UA, the language of real controllers. Ours is simulated, the connection is not. Break something, the agents are not told." | `Start-Live-Plant.cmd`, or `?ops=live` online |
 | **Our plant is different.** | "The machine is, its parts are not. Twenty parts, twenty-nine ways to fail. Your tag list is enough to start, your stock list and shift plan can come from Excel." | Connect: *Press shop*, in German |
-| **Did you train it on your own plants?** | "On three. Then we wrote a fourth one, injection moulding, with parts that the agents had never met, and changed nothing in them. Of 70 worn parts 55 broke with a good crew, 6 with the agents. Simulated, like all of it." | Scenario *Lights out* |
+| **Did you train it on your own plants?** | "On three. Then we wrote a fourth one, injection moulding, with parts that the agents had never met, and changed nothing in them. Of 70 worn parts 55 broke with a good crew, 6 with the agents. Simulated, like all of it." | *More situations*, *Lights out* |
 | **We have no sensors.** | "Your controller already measures the cycle time. Ford gained 15 % technical availability with that alone, by its own account. And a phone can listen." | Connect: *Next sensor worth its price*. `?ops=listen` |
 | **What is missing for a product?** | "A pilot. The doors to controller, SAP and Excel are built, but only our own stand-ins have gone through them. We wrote it down." | [Limits](PROTOTYPE_LIMITS.md) |
 
@@ -72,8 +76,8 @@ Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when so
 
 ## Before you go on stage
 
-- [ ] Open `?ops` once and click *Start the shift* and *Next event*: everything is loaded then.
+- [ ] Open `?ops&lang=fr` once and click *Commencer le poste* and *Suivant*: everything is loaded then.
 - [ ] Graphics setting chosen. Window full screen (F11). Notifications off.
-- [ ] `?ops=show` open in a second tab as plan B. A hidden tab costs nothing.
+- [ ] `?ops=show&lang=fr` open in a second tab as plan B. A hidden tab costs nothing.
 - [ ] No internet needed: started from `Start-Control-Room.cmd`, everything is local.
 - [ ] The listening page needs the microphone: allow it once before, in the same browser.

@@ -1,5 +1,4 @@
 // Persistent CDP session helpers (one connection for a whole recording).
-import { readFileSync } from "node:fs";
 
 export async function connect(port = 9333) {
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
@@ -33,4 +32,3 @@ export async function connect(port = 9333) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const helpers = (dir) => readFileSync(dir + "/helpers.js", "utf8");

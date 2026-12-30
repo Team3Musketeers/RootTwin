@@ -4,558 +4,359 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RootTwin : présentation au jury</title>
-<meta name="claude:search" content="Diaporama de 11 diapositives en français présentant RootTwin, un jumeau numérique 3D d'une ligne de production avec une IA de maintenance. Il couvre le problème, la solution, l'IA agentique, l'architecture technique et l'impact, avec des captures réelles de l'application et deux graphiques de résultats. Fond graphite sombre, accents jaune signalisation, navigation au clavier et notes de l'orateur. Aussi appelé pitch deck ou présentation de hackathon.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<!-- written by build_pptx.py: change the slides there -->
 <style>
-  /* Same tokens as the RootTwin HMI (frontend/src/index.css) */
-  :root {
-    --bg: #15181d; --panel: #1d2128; --raised: #262b33; --line: rgb(255 255 255 / 0.09);
-    --ink: #e9ecef; --muted: #a0a8b5; --dim: #808999;
-    --brand: #f5c400; --alarm: #f0565b; --warn: #f0a020; --ok: #30a46c;
-    --series-a: #c29200; --series-b: #5b84cc;          /* validated pair (dataviz validator, dark surface) */
-    --sans: "Barlow", "Bahnschrift", "Segoe UI", Arial, sans-serif;
-    --cond: "Barlow Semi Condensed", "Bahnschrift SemiCondensed", "Bahnschrift", "Arial Narrow", sans-serif;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: #0d0f12; color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
-  .num { font-variant-numeric: tabular-nums; }
-
-  /* ---------- stage: fixed 1920 x 1080 canvas, scaled to the window ---------- */
-  #deck { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center center; }
-  .slide { position: absolute; inset: 0; background: var(--bg); overflow: hidden; opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s linear .35s; }
-  .slide.on { opacity: 1; visibility: visible; transition: opacity .35s ease; }
-  @media (prefers-reduced-motion: reduce) { .slide, .slide.on { transition: none; } }
-
-  /* ---------- rail: where we are in the jury's five questions ---------- */
-  .rail { position: absolute; left: 96px; right: 96px; top: 44px; height: 40px; display: flex; align-items: center; gap: 40px; font-family: var(--cond); font-size: 22px; font-weight: 500; z-index: 3; }
-  .rail .mark { display: flex; align-items: center; gap: 12px; margin-right: 24px; font-size: 24px; font-weight: 600; }
-  .rail .mark svg { width: 28px; height: 28px; }
-  .rail .mark i { font-style: normal; color: var(--muted); }
-  .rail ol { display: flex; gap: 36px; list-style: none; }
-  .rail li { color: var(--dim); padding: 6px 0; border-bottom: 3px solid transparent; }
-  .rail li.past { color: var(--muted); }
-  .rail li.now { color: var(--ink); border-bottom-color: var(--brand); }
-  .rail .page { margin-left: auto; color: var(--dim); }
-
-  /* ---------- type ---------- */
-  .headline { position: absolute; left: 96px; top: 140px; width: 1500px; font-family: var(--cond); font-weight: 600; font-size: 64px; line-height: 70px; letter-spacing: -0.005em; text-wrap: balance; }
-  h3 { font-family: var(--cond); font-weight: 600; font-size: 34px; line-height: 40px; }
-  p { font-size: 26px; line-height: 36px; color: var(--muted); }
-  .small { font-size: 21px; line-height: 30px; }
-  .source { font-size: 19px; line-height: 26px; color: var(--dim); }
-  .ink { color: var(--ink); }
-  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 22px; background: var(--raised); color: var(--ink); padding: 4px 10px; border-radius: 4px; }
-
-  img.shot { display: block; width: 100%; height: auto; border-radius: 6px; box-shadow: 0 0 0 1px var(--line), 0 18px 40px rgb(0 0 0 / .45); }
-  .bleed { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-
-  /* ---------- 1 title ---------- */
-  .s-title .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(21 24 29 / .97) 0%, rgb(21 24 29 / .9) 34%, rgb(21 24 29 / .35) 62%, rgb(21 24 29 / 0) 80%); }
-  .s-title .block { position: absolute; left: 120px; top: 230px; width: 860px; }
-  .brand { display: flex; align-items: center; gap: 28px; font-family: var(--cond); font-weight: 600; font-size: 150px; line-height: 1; letter-spacing: -0.01em; }
-  .brand svg { width: 118px; height: 118px; flex: none; }
-  .brand i { font-style: normal; color: var(--muted); }
-  .s-title .tagline { margin-top: 56px; font-family: var(--cond); font-weight: 600; font-size: 56px; line-height: 64px; color: var(--ink); text-wrap: balance; }
-  .s-title .lede { margin-top: 28px; width: 760px; }
-  .s-title .meta { position: absolute; left: 120px; bottom: 84px; font-size: 22px; line-height: 32px; color: var(--muted); }
-
-  /* ---------- 2 problem ---------- */
-  .s-problem .stat-block { position: absolute; left: 96px; top: 330px; width: 560px; }
-  .stat { font-family: var(--cond); font-weight: 600; font-size: 150px; line-height: 1; color: var(--ink); }
-  .stat small { font-size: 0.5em; color: var(--muted); margin-left: 6px; }
-  .s-problem .stat-block p { margin-top: 18px; }
-  .s-problem .stat-block .source { margin-top: 16px; }
-  .pains { position: absolute; left: 760px; top: 330px; width: 1064px; list-style: none; display: grid; gap: 30px; }
-  .pains li { padding-left: 28px; border-left: 3px solid var(--line); }
-  .pains p { margin-top: 6px; font-size: 24px; line-height: 33px; }
-  .line-diagram { position: absolute; left: 96px; top: 790px; width: 1728px; height: 200px; }
-
-  /* ---------- 3 solution ---------- */
-  .steps { position: absolute; left: 96px; top: 330px; width: 540px; list-style: none; counter-reset: s; display: grid; gap: 26px; }
-  .steps li { counter-increment: s; display: grid; grid-template-columns: 56px 1fr; column-gap: 8px; }
-  .steps li::before { content: counter(s); grid-row: span 2; font-family: var(--cond); font-weight: 600; font-size: 40px; line-height: 44px; color: var(--brand); }
-  .steps b { font-family: var(--cond); font-weight: 600; font-size: 38px; line-height: 44px; color: var(--ink); }
-  .steps span { font-size: 24px; line-height: 32px; color: var(--muted); }
-  .s-solution .hero { position: absolute; left: 700px; top: 330px; width: 1124px; }
-  .s-solution .hero p { margin-top: 20px; font-size: 22px; line-height: 31px; }
-
-  /* ---------- 4 alarm to part ---------- */
-  .s-locate .strip { position: absolute; left: 96px; top: 300px; width: 1300px; }
-  .s-locate .strip img { border-radius: 4px; }
-  .s-locate .big { position: absolute; left: 96px; top: 430px; width: 1040px; }
-  .callouts { position: absolute; left: 1210px; top: 440px; width: 604px; list-style: none; display: grid; gap: 34px; counter-reset: c; }
-  .callouts li { counter-increment: c; display: grid; grid-template-columns: 52px 1fr; }
-  .callouts li::before { content: counter(c); font-family: var(--cond); font-weight: 600; font-size: 38px; line-height: 40px; color: var(--brand); }
-  .callouts h3 { font-size: 32px; line-height: 38px; }
-  .callouts p { grid-column: 2; margin-top: 6px; font-size: 23px; line-height: 32px; }
-  .s-locate .strip-cap { position: absolute; left: 1440px; top: 290px; width: 384px; font-size: 21px; line-height: 29px; }
-
-  /* ---------- 5 measure / repair / train ---------- */
-  .fig { position: absolute; }
-  .fig figcaption { margin-top: 14px; font-size: 21px; line-height: 29px; color: var(--muted); }
-  .fig figcaption b { color: var(--ink); font-weight: 600; }
-
-  /* ---------- 6 agents ---------- */
-  .agents { position: absolute; left: 96px; top: 400px; width: 1728px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px; }
-  .agent { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 26px 24px 28px; min-height: 330px; }
-  .agent .n { font-family: var(--cond); font-weight: 600; font-size: 22px; color: var(--brand); }
-  .agent h3 { margin-top: 6px; font-size: 36px; }
-  .agent .does { margin-top: 12px; font-size: 24px; line-height: 33px; color: var(--ink); }
-  .agent .how { margin-top: 16px; font-size: 20px; line-height: 28px; color: var(--dim); }
-  .agent:not(:last-child)::after { content: ""; position: absolute; right: -19px; top: 50px; width: 16px; height: 16px; border-top: 3px solid var(--dim); border-right: 3px solid var(--dim); transform: rotate(45deg); }
-  .flow-in { position: absolute; left: 96px; top: 336px; font-size: 22px; color: var(--muted); }
-  .flow-in b, .flow-out b { color: var(--ink); font-weight: 600; }
-  .flow-out { position: absolute; right: 96px; top: 336px; font-size: 22px; color: var(--muted); text-align: right; }
-  .human { position: absolute; left: 96px; top: 790px; width: 1728px; display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 24px; padding: 26px 30px; border-radius: 6px; background: rgb(245 196 0 / .07); box-shadow: inset 4px 0 0 var(--brand); }
-  .human svg { width: 64px; height: 64px; }
-  .human p { font-size: 25px; line-height: 35px; color: var(--ink); }
-  .human p span { color: var(--muted); }
-
-  /* ---------- 7 / 8 results ---------- */
-  .tiles { position: absolute; left: 96px; top: 320px; width: 560px; display: grid; gap: 36px; }
-  .tile .stat { font-size: 118px; }
-  .tile p { margin-top: 4px; font-size: 24px; line-height: 32px; }
-  .chart { position: absolute; }
-  .chart h3 { font-size: 30px; line-height: 36px; }
-  .chart .legend { display: flex; gap: 28px; margin-top: 12px; font-size: 21px; color: var(--muted); }
-  .chart .legend span { display: inline-flex; align-items: center; gap: 10px; }
-  .chart .legend i { width: 16px; height: 16px; border-radius: 3px; display: inline-block; }
-  .chart svg { display: block; margin-top: 18px; overflow: visible; }
-  .chart svg text { font-family: var(--sans); fill: var(--muted); }
-  .chart svg .val { fill: var(--ink); font-weight: 600; }
-  .chart svg .cat { fill: var(--ink); font-family: var(--cond); font-weight: 500; }
-  .chart svg rect.hit { fill: transparent; cursor: default; }
-  .chart svg g.bar:hover rect.mark { filter: brightness(1.18); }
-  .foot { position: absolute; font-size: 21px; line-height: 30px; color: var(--muted); }
-  .foot b { color: var(--ink); font-weight: 600; }
-  #tip { position: fixed; z-index: 50; pointer-events: none; background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font: 500 14px/1.35 var(--sans); box-shadow: 0 8px 20px rgb(0 0 0 / .4); opacity: 0; transition: opacity .12s; white-space: nowrap; }
-  .table-view { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .bench-text { position: absolute; left: 1180px; top: 330px; width: 644px; display: grid; gap: 30px; }
-  .bench-text p { font-size: 25px; line-height: 35px; }
-  .bench-text p b { color: var(--ink); font-weight: 600; }
-
-  /* ---------- 9 architecture ---------- */
-  .arch { position: absolute; left: 96px; top: 318px; width: 1728px; height: 470px; }
-  .arch text { font-family: var(--sans); }
-  .chips { position: absolute; left: 96px; top: 820px; width: 1728px; display: flex; flex-wrap: wrap; gap: 12px; }
-  .chips span { font-size: 20px; line-height: 26px; padding: 7px 14px; border-radius: 4px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
-  .chips span b { color: var(--ink); font-weight: 600; }
-  .run { position: absolute; left: 96px; top: 946px; width: 1728px; display: flex; gap: 48px; align-items: baseline; font-size: 22px; color: var(--muted); }
-
-  /* ---------- 10 impact ---------- */
-  .offers { position: absolute; left: 96px; top: 320px; width: 1728px; display: grid; grid-template-columns: repeat(3, 1fr); }
-  .offer { padding: 0 44px; border-left: 1px solid var(--line); }
-  .offer:first-child { padding-left: 0; border-left: 0; }
-  .offer h3 { font-size: 54px; line-height: 60px; }
-  .offer h3 small { display: block; margin-top: 4px; font-family: var(--sans); font-weight: 500; font-size: 23px; line-height: 30px; color: var(--dim); }
-  .offer .who { margin-top: 24px; font-size: 24px; line-height: 33px; color: var(--dim); }
-  .offer .who b { color: var(--muted); font-weight: 500; }
-  .offer .gain { margin-top: 14px; font-size: 29px; line-height: 40px; color: var(--ink); }
-  .values { position: absolute; left: 96px; top: 760px; width: 1728px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; padding-top: 34px; border-top: 1px solid var(--line); }
-  .values b { display: block; font-family: var(--cond); font-weight: 600; font-size: 46px; line-height: 52px; color: var(--ink); }
-  .values span { display: block; margin-top: 8px; font-size: 24px; line-height: 33px; color: var(--muted); }
-  .s-impact .price { position: absolute; left: 96px; bottom: 56px; }
-
-  /* ---------- 11 close ---------- */
-  .s-close .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(21 24 29 / .55) 0%, rgb(21 24 29 / .92) 55%, rgb(21 24 29 / .98) 100%); }
-  .s-close .pitch { position: absolute; left: 96px; top: 200px; width: 1500px; color: var(--ink); font-family: var(--cond); font-weight: 600; font-size: 66px; line-height: 74px; text-wrap: balance; }
-  .s-close .next { position: absolute; left: 96px; top: 560px; width: 1300px; }
-  .s-close .next h3 { color: var(--muted); font-size: 30px; }
-  .s-close .next ol { margin-top: 18px; list-style: none; counter-reset: n; display: grid; gap: 16px; }
-  .s-close .next ol li { counter-increment: n; display: grid; grid-template-columns: 52px 1fr; font-size: 29px; line-height: 38px; color: var(--ink); }
-  .s-close .next ol li::before { content: counter(n); font-family: var(--cond); font-weight: 600; color: var(--brand); }
-  .s-close .thanks { position: absolute; left: 96px; bottom: 90px; color: var(--ink); font-family: var(--cond); font-weight: 600; font-size: 56px; }
-  .s-close .thanks span { color: var(--muted); font-weight: 500; }
-
-  /* ---------- presenter notes (N) and help ---------- */
-  .notes { display: none; }
-  #notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; z-index: 40; background: rgb(13 15 18 / .96); border-top: 1px solid var(--line); padding: 18px 28px 22px; font-size: 17px; line-height: 1.5; color: var(--ink); display: none; }
-  #notes.show { display: block; }
-  #notes h4 { font: 600 13px var(--sans); color: var(--dim); margin-bottom: 6px; }
-  #hint { position: fixed; right: 16px; bottom: 12px; z-index: 41; font: 500 13px var(--sans); color: var(--dim); background: rgb(13 15 18 / .8); padding: 6px 10px; border-radius: 4px; transition: opacity .6s; }
-  #hint kbd { font: inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; }
-
-  @media print {
-    @page { size: 1920px 1080px; margin: 0; }
-    html, body { overflow: visible; height: auto; background: var(--bg); }
-    #deck { position: static; transform: none !important; width: 1920px; height: auto; }
-    .slide { position: relative; width: 1920px; height: 1080px; opacity: 1; visibility: visible; break-after: page; }
-    #notes, #hint, #tip { display: none !important; }
-  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: #0d0f12; overflow: hidden; }
+  section { position: absolute; left: 50%; top: 50%; width: 960px; height: 540px; background: #15181d; overflow: hidden; visibility: hidden; transform-origin: 0 0; }
+  section.on { visibility: visible; }
+  section > div { position: absolute; }
+  .t { white-space: pre-wrap; }
+  img, svg { display: block; width: 100%; height: 100%; }
+  #notes { position: fixed; inset: auto 0 0; max-height: 40vh; overflow: auto; background: rgb(13 15 18 / .96); border-top: 1px solid #3a4049; padding: 18px 28px 22px; color: #e9ecef; font: 17px/1.5 Bahnschrift, "Segoe UI", Arial, sans-serif; }
+  #hint { position: fixed; right: 14px; bottom: 10px; margin: 0; font: 13px Bahnschrift, "Segoe UI", Arial, sans-serif; color: #808999; transition: opacity .6s; }
+  @media print { @page { size: 960px 540px; margin: 0; } html, body { overflow: visible; height: auto; } section { position: relative; left: 0; top: 0; transform: none !important; visibility: visible; break-after: page; } #notes, #hint { display: none !important; } }
 </style>
 </head>
 <body>
-<div id="deck">
-
-<!-- 1 ─ Title -->
-<section class="slide s-title" data-step="0" aria-label="Titre">
-  <img class="bleed" src="img/hero3_clean.jpg" alt="Vue 3D de la ligne dans RootTwin : convoyeur, centre d'usinage CNC, presse à engrenages et cellule de soudage robotisée">
-  <div class="shade"></div>
-  <div class="block">
-    <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="t1"><rect width="40" height="40" rx="5"/></clipPath></defs><g clip-path="url(#t1)"><rect width="40" height="40" fill="#f5c400"/><path d="M-6 14 14 -6h9L-6 23zM-6 32 32 -6h9L-6 41zM6 46 46 6v9L15 46zM24 46l22-22v9L33 46z" fill="#15181d"/></g></svg><span>Root<i>Twin</i></span></div>
-    <p class="tagline">Voir la panne venir, la comprendre, la réparer en sécurité.</p>
-    <p class="lede">Le jumeau numérique 3D d'une ligne de production, avec une IA de maintenance qui détecte, explique et guide la réparation.</p>
-  </div>
-  <p class="meta">Hackathon Capgemini, décembre 2026<br>Équipe Team3Musketeers : 3 personnes, 13 jours</p>
-  <div class="notes">Bonjour. Nous sommes Team3Musketeers. En une phrase : RootTwin permet à une usine de voir une panne arriver, de comprendre d'où elle vient et de la réparer en sécurité, et permet aux techniciens de s'y entraîner avant qu'elle n'arrive. Tout ce que vous allez voir est une vraie capture de notre application.</div>
+<section aria-label="RootTwin">
+<div style="left:258.00px;top:0.00px;width:702.00px;height:540.00px;" ><img src="img/ops_hall.jpg" alt="La salle de contrôle de RootTwin : cinq postes d&#x27;une ligne de production dans un hall, tous en marche"></div>
+<div style="left:258.00px;top:0.00px;width:340.00px;height:540.00px;background:linear-gradient(90deg,rgb(21 24 29 / 1) 0%,rgb(21 24 29 / 0) 100%)" ></div>
+<div style="left:60.00px;top:120.00px;width:59.00px;height:59.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:134.00px;top:106.00px;width:420.00px;height:90.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:75px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:75px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:75px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:60.00px;top:220.00px;width:420.00px;height:70.00px;" class="t"><p style="margin:0 0 0px;line-height:1.140;font-size:30px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:30px;color:rgb(233 236 239 / 1)">La meilleure panne est celle qui n&#x27;arrive pas.</span></p></div>
+<div style="left:60.00px;top:304.00px;width:360.00px;height:60.00px;" class="t"><p style="margin:0 0 0px;line-height:1.320;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:14px;color:rgb(160 168 181 / 1)">Des agents remarquent la pièce qui s&#x27;use, préparent le remplacement et demandent votre accord. Avant l&#x27;arrêt.</span></p></div>
+<div style="left:60.00px;top:462.00px;width:400.00px;height:34.00px;" class="t"><p style="margin:0 0 0px;line-height:1.320;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Techathon Capgemini 2026, finale</span></p><p style="margin:0 0 0px;line-height:1.320;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Équipe Team3Musketeers</span></p></div>
 </section>
-
-<!-- 2 ─ Problem -->
-<section class="slide s-problem" data-step="1" aria-label="Le problème">
-  <h2 class="headline">Une machine tombe en panne, toute la ligne s'arrête.</h2>
-  <div class="stat-block">
-    <div class="stat num">11<small>%</small></div>
-    <p class="ink">du chiffre d'affaires des 500 plus grands industriels part en arrêts non planifiés, soit près de 1 400 milliards de dollars par an.</p>
-    <p class="source">Source : Siemens, The True Cost of Downtime 2024</p>
-  </div>
-  <ul class="pains">
-    <li><h3>La panne se propage</h3><p>Sur une ligne en série, l'amont se bloque et l'aval manque de pièces : on perd la production de toute la ligne, pas d'une seule machine.</p></li>
-    <li><h3>Une alerte ne dit pas quoi faire</h3><p>Le technicien doit encore trouver la cause racine, choisir qui intervient et appliquer la consignation avant de toucher la machine.</p></li>
-    <li><h3>On ne s'entraîne pas sur une vraie panne</h3><p>Impossible de casser une machine pour former les nouveaux techniciens.</p></li>
-  </ul>
-  <svg class="line-diagram" viewBox="0 0 1728 200" role="img" aria-label="Ligne en série : la presse est en panne, la vision et le CNC en amont sont bloqués, le soudage et la palettisation en aval attendent des pièces">
-    <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10z" fill="#808999"/></marker></defs>
-    <g font-family="Barlow, Bahnschrift, sans-serif">
-      <g transform="translate(0 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Vision</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Bloquée</text></g>
-      <g transform="translate(363 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Usinage CNC</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Bloquée</text></g>
-      <g transform="translate(726 30)"><rect width="276" height="120" rx="6" fill="rgb(240 86 91 / .14)" stroke="#f0565b" stroke-width="3"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Presse</text><rect x="23" y="75" width="16" height="16" fill="#f0565b"/><text x="54" y="92" font-size="22" fill="#e9ecef" font-weight="600">En panne</text></g>
-      <g transform="translate(1089 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Soudage</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Attend des pièces</text></g>
-      <g transform="translate(1452 30)"><rect width="276" height="120" rx="6" fill="#1d2128" stroke="#f0a020" stroke-width="2"/><text x="24" y="52" font-size="32" font-weight="600" fill="#e9ecef" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif">Palettisation</text><path d="M32 74l10 18h-20z" fill="#f0a020"/><text x="54" y="92" font-size="22" fill="#a0a8b5">Attend des pièces</text></g>
-      <g stroke="#808999" stroke-width="3" marker-end="url(#ar)"><path d="M284 90h68"/><path d="M647 90h68"/><path d="M1010 90h68"/><path d="M1373 90h68"/></g>
-      <text x="0" y="190" font-size="20" fill="#808999">Sens des pièces</text>
-    </g>
-  </svg>
-  <div class="notes">Le problème. Une ligne de production est en série : quand la presse tombe en panne, la vision et le CNC en amont se bloquent, le soudage et la palettisation en aval n'ont plus de pièces. Selon Siemens, les arrêts non planifiés coûtent 11 % du chiffre d'affaires des 500 plus grands industriels. Les outils de maintenance prédictive lèvent des alertes, mais ne disent pas d'où vient la panne, qui doit intervenir, ni comment le faire en sécurité. Et on ne peut pas casser une machine pour former les gens.</div>
+<section aria-label="« Un technicien voit la panne et la répare. À quoi servent vos agents ? »">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:55.32px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">La question</span></p></div>
+<div style="left:150.00px;top:41.00px;width:49.32px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:219.32px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Les agents</span></p></div>
+<div style="left:293.31px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">La preuve</span></p></div>
+<div style="left:362.01px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Votre usine</span></p></div>
+<div style="left:437.63px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">2 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">« Un technicien voit la panne et la répare. À quoi servent vos agents ? »</span></p></div>
+<div style="left:48.00px;top:104.00px;width:864.00px;height:30.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:17px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:17px;color:rgb(233 236 239 / 1)">Vous avez raison, il la répare. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:17px;color:rgb(160 168 181 / 1)">Mais quand il la voit, il est déjà trop tard pour commander la pièce.</span></p></div>
+<div style="left:0.00px;top:0.00px;width:960.00px;height:540.00px;" ><svg viewBox="0 0 960 540" role="img" aria-label="L&#x27;usure d&#x27;une pièce, du premier dommage à l&#x27;arrêt. Les agents la remarquent après 8 % du chemin, un seuil d&#x27;alarme après 89 %, une personne en ronde après 94 %"><polygon points="48.0,404.0 91.2,404.0 134.4,403.9 177.6,403.5 220.8,402.9 264.0,401.7 307.2,399.8 350.4,397.1 393.6,393.4 436.8,388.6 480.0,382.5 523.2,374.8 566.4,365.4 609.6,354.1 652.8,340.8 696.0,325.1 739.2,307.0 782.4,286.3 825.6,262.7 868.8,236.0 912.0,206.0 912.0,404.0" fill="rgb(240 160 32 / 0.28)"/></svg></div>
+<div style="left:48.00px;top:404.00px;width:864.00px;height:1.00px;background:rgb(58 64 73 / 1);border-radius:0px" ></div>
+<div style="left:117.12px;top:268.00px;width:699.84px;height:38.00px;background:rgb(245 196 0 / 0.12);border-radius:0px" ></div>
+<div style="left:129.12px;top:278.00px;width:675.84px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Le temps que l&#x27;agent vous donne : </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:14px;color:rgb(233 236 239 / 1)">commander, choisir la personne, attendre la pause</span></p></div>
+<div style="left:116.37px;top:212.00px;width:1.50px;height:192.00px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:117.12px;top:168.00px;width:140.00px;height:42.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:21px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:21px;color:rgb(245 196 0 / 1)">8 %</span></p><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Les agents</span></p></div>
+<div style="left:816.21px;top:212.00px;width:1.50px;height:192.00px;background:rgb(76 143 245 / 1);border-radius:0px" ></div>
+<div style="left:676.96px;top:168.00px;width:140.00px;height:42.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:21px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:21px;color:rgb(76 143 245 / 1)">89 %</span></p><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Seuil d&#x27;alarme</span></p></div>
+<div style="left:859.41px;top:206.00px;width:1.50px;height:212.00px;background:rgb(233 236 239 / 1);border-radius:0px" ></div>
+<div style="left:700.16px;top:420.00px;width:154.00px;height:42.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:21px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:21px;color:rgb(233 236 239 / 1)">94 %</span></p><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Personne en ronde</span></p></div>
+<div style="left:48.00px;top:412.00px;width:200.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Premier dommage</span></p></div>
+<div style="left:852.00px;top:412.00px;width:60.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(240 86 91 / 1)">Arrêt</span></p></div>
+<div style="left:48.00px;top:474.00px;width:864.00px;height:30.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Moment où chacun remarque la panne, médiane sur 261 pannes simulées. 15 n&#x27;ont pas été vues par les agents : ces pièces n&#x27;avaient aucun capteur proche.</span></p></div>
 </section>
-
-<!-- 3 ─ Solution -->
-<section class="slide s-solution" data-step="2" aria-label="La solution">
-  <h2 class="headline">RootTwin : toute la ligne en 3D, surveillée par une IA de maintenance.</h2>
-  <ol class="steps">
-    <li><b>Détecter</b><span>l'anomalie, avant l'arrêt</span></li>
-    <li><b>Expliquer</b><span>quels capteurs, quelle panne probable</span></li>
-    <li><b>Diagnostiquer</b><span>la cause racine, sur toute la ligne</span></li>
-    <li><b>Décider</b><span>qui intervient, et quand</span></li>
-    <li><b>Réparer</b><span>guidé pas à pas, consignation comprise</span></li>
-  </ol>
-  <div class="hero">
-    <img class="shot" src="img/hero2_clean.jpg" alt="Vue d'ensemble de la ligne : vision, CNC, presse, cellule de soudage, palettisation, robots mobiles et passerelle">
-    <p>Le jumeau tourne en temps réel : 11 machines, 3 robots mobiles, pièces et opérateurs. Le même modèle de ligne sert à la démo, à l'entraînement de l'IA et au mode jeu.</p>
-  </div>
-  <div class="notes">La solution : RootTwin, un jumeau numérique 3D de toute la ligne, branché sur une chaîne d'IA de maintenance. Cinq étapes : détecter l'anomalie avant l'arrêt, expliquer quels capteurs la déclenchent, trouver la cause racine sur toute la ligne, décider qui intervient et quand, puis guider la réparation pas à pas, consignation comprise. Le même modèle sert à la démo, à l'IA et à la formation.</div>
+<section aria-label="09 h 41. La presse tourne bien. Les agents ont déjà un doute.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:52.23px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">Les agents</span></p></div>
+<div style="left:227.25px;top:41.00px;width:46.23px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:293.48px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">La preuve</span></p></div>
+<div style="left:362.18px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Votre usine</span></p></div>
+<div style="left:437.80px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">3 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">09 h 41. La presse tourne bien. Les agents ont déjà un doute.</span></p></div>
+<div style="left:48.00px;top:128.00px;width:640.00px;height:342.16px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/ops_seen.jpg" alt="Le roulement d&#x27;entrée de la presse, éclaté en 3D. Au-dessus, la courbe de son usure : vu par les agents tout à gauche, une personne le remarquerait loin à droite, puis l&#x27;arrêt"></div>
+<div style="left:712.00px;top:136.00px;width:200.00px;height:74.00px;" class="t"><p style="margin:0 0 2px;line-height:1.260;font-size:16.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16.5px;color:rgb(233 236 239 / 1)">Aucune alarme</span></p><p style="margin:0 0 2px;line-height:1.260;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(160 168 181 / 1)">La vibration a bougé de 6,7 %. Le seuil habituel est encore loin.</span></p></div>
+<div style="left:712.00px;top:236.00px;width:200.00px;height:74.00px;" class="t"><p style="margin:0 0 2px;line-height:1.260;font-size:16.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16.5px;color:rgb(233 236 239 / 1)">Une pièce nommée</span></p><p style="margin:0 0 2px;line-height:1.260;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(160 168 181 / 1)">Pas « vibration haute », mais « roulement d&#x27;entrée, bague extérieure ».</span></p></div>
+<div style="left:712.00px;top:336.00px;width:200.00px;height:74.00px;" class="t"><p style="margin:0 0 2px;line-height:1.260;font-size:16.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16.5px;color:rgb(233 236 239 / 1)">Un avenir visible</span></p><p style="margin:0 0 2px;line-height:1.260;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(160 168 181 / 1)">La courbe montre quand une personne l&#x27;entendrait, et quand tout s&#x27;arrête.</span></p></div>
+<div style="left:48.00px;top:486.00px;width:864.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Histoire « Le roulement silencieux », dans la salle de contrôle. Usine, personnes et prix inventés.</span></p></div>
 </section>
-
-<!-- 4 ─ Alarm to part -->
-<section class="slide s-locate" data-step="2" aria-label="De l'alarme à la pièce">
-  <h2 class="headline">De l'alarme à la pièce fautive, en un clic.</h2>
-  <div class="strip"><img class="shot" src="img/annunciator.jpg" alt="Barre d'état : 1 alarme, 1 nouvelle ; le poste PRS (presse) est allumé en rouge"></div>
-  <p class="strip-cap">L'annonciateur reprend les codes des salles de contrôle (ISA-101, ISA-18.2) : seul l'anormal est en couleur.</p>
-  <div class="big"><img class="shot" src="img/locate.jpg" alt="La presse isolée et éclatée ; le roulement d'entrée PRS-0270 est entouré en rouge"></div>
-  <ol class="callouts">
-    <li><h3>L'alarme s'allume</h3><p>Le poste PRS clignote en rouge tant que personne ne l'a acquittée.</p></li>
-    <li><h3>« Localiser »</h3><p>La caméra vole jusqu'à la presse, l'isole du reste de l'usine et l'éclate pièce par pièce.</p></li>
-    <li><h3>La pièce fautive en rouge</h3><p>Roulement d'entrée PRS-0270, avec ses mesures en direct et la consigne de maintenance.</p></li>
-  </ol>
-  <div class="notes">Ce que voit l'opérateur. En haut, l'annonciateur : comme dans une salle de contrôle, seul ce qui est anormal est en couleur. La presse clignote en rouge. Un clic sur « Localiser » : la caméra vole jusqu'à la presse, l'isole, l'éclate, et le roulement fautif apparaît en rouge avec ses mesures.</div>
+<section aria-label="Une question, un plan avec son prix, et un humain qui dit oui.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:52.23px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">Les agents</span></p></div>
+<div style="left:227.25px;top:41.00px;width:46.23px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:293.48px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">La preuve</span></p></div>
+<div style="left:362.18px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Votre usine</span></p></div>
+<div style="left:437.80px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">4 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Une question, un plan avec son prix, et un humain qui dit oui.</span></p></div>
+<div style="left:48.00px;top:128.00px;width:280.00px;height:66.00px;" class="t"><p style="margin:0 0 3px;line-height:1.260;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(245 196 0 / 1)">1  </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Ils demandent</span></p><p style="margin:0 0 3px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Un signal peut mentir. Une seule mesure, machine en marche : confirmé.</span></p></div>
+<div style="left:352.00px;top:128.00px;width:256.00px;height:66.00px;" class="t"><p style="margin:0 0 3px;line-height:1.260;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(245 196 0 / 1)">2  </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Ils calculent</span></p><p style="margin:0 0 3px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">240 futurs essayés. Ne rien faire : 39 700 €. Cette nuit : 2 300 €, risque compris.</span></p></div>
+<div style="left:632.00px;top:128.00px;width:280.00px;height:66.00px;" class="t"><p style="margin:0 0 3px;line-height:1.260;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(245 196 0 / 1)">3  </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Vous décidez</span></p><p style="margin:0 0 3px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Le Gardien signale 12 % de risque. Vous approuvez, puis le technicien consigne.</span></p></div>
+<div style="left:48.00px;top:206.00px;width:280.00px;height:105.87px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/ops_ask.jpg" alt="Carte du technicien : poser le stylo vibromètre sur le roulement d&#x27;entrée. Boutons : y aller, Amal ou Noor"></div>
+<div style="left:352.00px;top:206.00px;width:218.00px;height:279.10px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/ops_plan.jpg" alt="Liste des plans avec leur prix et leur risque. Le premier : pendant l&#x27;entretien de nuit, 2 300 €"></div>
+<div style="left:632.00px;top:206.00px;width:280.00px;height:245.17px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/ops_lock.jpg" alt="Consignation : six étapes à mettre dans le bon ordre avant de toucher la machine"></div>
+<div style="left:48.00px;top:330.00px;width:280.00px;height:150.00px;" class="t"><p style="margin:0 0 4px;line-height:1.200;font-size:30px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:30px;color:rgb(233 236 239 / 1)">0 panne</span></p><p style="margin:0 0 4px;line-height:1.200;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:14px;color:rgb(233 236 239 / 1)">420 € avec les agents</span></p><p style="margin:0 0 4px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Le même poste sans eux : 1 panne, 48 900 €</span></p><p style="margin:0 0 4px;line-height:1.200;font-size:10px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px;color:rgb(128 137 153 / 1)">Simulé, prix inventés, mêmes pannes et mêmes personnes</span></p></div>
 </section>
-
-<!-- 5 ─ Measure, repair, train -->
-<section class="slide s-repair" data-step="2" aria-label="Mesurer, réparer, s'entraîner">
-  <h2 class="headline">Mesurer, réparer en sécurité, et s'entraîner.</h2>
-  <figure class="fig" style="left:96px; top:290px; width:1040px">
-    <img class="shot" src="img/bench.jpg" alt="Banc de réparation : capots et engrenages posés sur le chariot, bac à rebut rouge, caisse de pièces neuves">
-    <figcaption><b>Banc de réparation.</b> Consignation en 4 étapes, puis démontage : les capots vont sur le chariot, la pièce usée à la benne, la neuve sort de la caisse.</figcaption>
-  </figure>
-  <figure class="fig" style="left:1184px; top:290px; width:640px">
-    <img class="shot" src="img/thermal_crop.jpg" alt="Caméra thermique : le roulement apparaît orange, plus chaud que les pièces voisines">
-    <figcaption><b>Diagnostic par la mesure.</b> Caméra thermique, vibromètre, multimètre : le roulement chauffe à 104 °C.</figcaption>
-  </figure>
-  <figure class="fig" style="left:1184px; top:652px; width:640px">
-    <img class="shot" src="img/game_crop.jpg" alt="Mode jeu : ordre de travail WO-0001 issu d'une alerte précoce de l'IA, budget de 1 000 euros">
-    <figcaption><b>Mode jeu.</b> 8 h de poste en 8 min : les alertes précoces de l'IA deviennent des ordres de travail, avec budget et score.</figcaption>
-  </figure>
-  <div class="notes">Ensuite, le technicien mesure : caméra thermique, vibromètre, multimètre. Ici le roulement chauffe à 104 degrés. Le banc de réparation impose la consignation en quatre étapes avant le démontage ; sauter la consignation coûte 500 euros dans le jeu. Et en mode jeu, un poste de 8 heures dure 8 minutes : les alertes précoces de l'IA deviennent des ordres de travail, avec un budget et un score comparé à celui de l'IA.</div>
+<section aria-label="Six agents, un métier chacun. L&#x27;un d&#x27;eux a le droit de dire non.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:52.23px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">Les agents</span></p></div>
+<div style="left:227.25px;top:41.00px;width:46.23px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:293.48px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">La preuve</span></p></div>
+<div style="left:362.18px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Votre usine</span></p></div>
+<div style="left:437.80px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">5 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Six agents, un métier chacun. L&#x27;un d&#x27;eux a le droit de dire non.</span></p></div>
+<div style="left:48.00px;top:132.00px;width:278.67px;height:110.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:62.00px;top:143.00px;width:250.67px;height:94.00px;" class="t"><p style="margin:0 0 4px;line-height:1.236;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Veilleur</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Compare chaque signal à sa propre normale, toutes les cinq minutes.</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Statistique cumulée, pas de seuil fixe</span></p></div>
+<div style="left:340.67px;top:132.00px;width:278.67px;height:110.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:354.67px;top:143.00px;width:250.67px;height:94.00px;" class="t"><p style="margin:0 0 4px;line-height:1.236;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Diagnosticien</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Nomme la pièce et la panne, ou avoue qu&#x27;il ne connaît pas ce motif.</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Bayes, 20 pièces, 29 façons de casser</span></p></div>
+<div style="left:633.33px;top:132.00px;width:278.67px;height:110.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:647.33px;top:143.00px;width:250.67px;height:94.00px;" class="t"><p style="margin:0 0 4px;line-height:1.236;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Prévisionniste</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Dit combien de temps il reste, avec une fourchette.</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">120 versions de l&#x27;avenir</span></p></div>
+<div style="left:48.00px;top:254.00px;width:278.67px;height:110.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:62.00px;top:265.00px;width:250.67px;height:94.00px;" class="t"><p style="margin:0 0 4px;line-height:1.236;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Planificateur</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Cherche la pièce, la personne et la pause, et chiffre chaque option.</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">24 futurs simulés par option</span></p></div>
+<div style="left:340.67px;top:254.00px;width:278.67px;height:110.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(245 196 0 / 1);border-radius:3px" ></div>
+<div style="left:354.67px;top:265.00px;width:250.67px;height:94.00px;" class="t"><p style="margin:0 0 4px;line-height:1.236;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Gardien</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Vérifie chaque plan contre sept règles. Il peut refuser.</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Risque, preuve, habilitation, coût</span></p></div>
+<div style="left:633.33px;top:254.00px;width:278.67px;height:110.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:647.33px;top:265.00px;width:250.67px;height:94.00px;" class="t"><p style="margin:0 0 4px;line-height:1.236;font-size:18px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:18px;color:rgb(233 236 239 / 1)">Apprenti</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Compare la prévision à la pièce démontée et corrige.</span></p><p style="margin:0 0 4px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Bilan affiché, autonomie méritée</span></p></div>
+<div style="left:48.00px;top:386.00px;width:864.00px;height:84.00px;background:rgb(245 196 0 / 0.07);border-radius:3px" ></div>
+<div style="left:66.00px;top:411.00px;width:32.00px;height:32.00px;" ><img src="img/person.png" alt="Icône : une personne"></div>
+<div style="left:118.00px;top:398.00px;width:780.00px;height:66.00px;" class="t"><p style="margin:0 0 3px;line-height:1.260;font-size:15px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:15px;color:rgb(233 236 239 / 1)">La personne approuve, mesure et consigne. </span></p><p style="margin:0 0 3px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Aucun modèle de langue ne décide. Il peut choisir quelle question calculer et mettre la réponse en mots. Une phrase avec un chiffre que les agents n&#x27;ont pas calculé est jetée.</span></p></div>
+<div style="left:48.00px;top:484.00px;width:864.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Pourquoi des « agents » ? Un but, des outils, le choix de la prochaine mesure, un plan qui change quand la réalité change.</span></p></div>
 </section>
-
-<!-- 6 ─ Agentic AI -->
-<section class="slide s-agents" data-step="3" aria-label="L'IA agentique">
-  <h2 class="headline">Des agents IA qui perçoivent, raisonnent et agissent, sous le contrôle du technicien.</h2>
-  <p class="flow-in">Entrée : <b>capteurs de la ligne</b> (vibration, température, courant, pression) via MQTT</p>
-  <p class="flow-out">Sortie : <b>commandes sur la ligne</b></p>
-  <div class="agents">
-    <div class="agent"><div class="n">Agent 1</div><h3>Détecteur</h3><p class="does">Repère l'anomalie avant l'arrêt et estime la durée de vie restante.</p><p class="how">Isolation Forest, autoencodeur, LSTM et TCN</p></div>
-    <div class="agent"><div class="n">Agent 2</div><h3>Explicateur</h3><p class="does">Dit quels capteurs ont déclenché l'alerte et quelles pannes sont candidates.</p><p class="how">SHAP, signatures de pannes, classifieur TCN</p></div>
-    <div class="agent"><div class="n">Agent 3</div><h3>Diagnostic</h3><p class="does">Trouve la cause racine et sépare la panne de ses conséquences.</p><p class="how">Graphe de propagation, réseau bayésien</p></div>
-    <div class="agent"><div class="n">Agent 4</div><h3>Copilote</h3><p class="does">Donne la procédure de réparation, consignation en premier, avec ses sources.</p><p class="how">LLM Claude et RAG sur 11 manuels ; « pas de source, pas de réponse »</p></div>
-    <div class="agent"><div class="n">Agent 5</div><h3>Planificateur</h3><p class="does">Choisit qui intervient et quand, puis envoie l'ordre sur la ligne.</p><p class="how">Règles, OR-Tools CP-SAT, apprentissage par renforcement (PPO)</p></div>
-  </div>
-  <div class="human">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="20" r="11" fill="none" stroke="#f5c400" stroke-width="4"/><path d="M12 56c2-12 10-18 20-18s18 6 20 18" fill="none" stroke="#f5c400" stroke-width="4" stroke-linecap="round"/></svg>
-    <p>Humain dans la boucle : le technicien voit pourquoi l'IA alerte, valide chaque intervention et applique la consignation. <span>Chaque agent publie un résultat expliqué que le suivant réutilise ; le planificateur agit avec les mêmes commandes que l'opérateur.</span></p>
-  </div>
-  <div class="notes">L'IA. Nous avons construit une chaîne de cinq agents. Le détecteur lit le flux des capteurs et repère l'anomalie avant l'arrêt. L'explicateur dit, avec SHAP, quels capteurs ont déclenché l'alerte. Le diagnostic utilise un graphe de propagation et un réseau bayésien pour trouver la cause racine. Le copilote, un LLM avec RAG sur nos manuels, donne la procédure, consignation d'abord, et refuse de répondre sans source. Le planificateur décide qui intervient et envoie l'ordre, avec les mêmes commandes que l'opérateur. L'humain garde la main à chaque étape.</div>
+<section aria-label="Bien moins de pièces cassent, même dans une usine jamais vue.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:48.08px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">La preuve</span></p></div>
+<div style="left:301.24px;top:41.00px;width:42.08px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:363.32px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Votre usine</span></p></div>
+<div style="left:438.94px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">6 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Bien moins de pièces cassent, même dans une usine jamais vue.</span></p></div>
+<div style="left:40.00px;top:140.00px;width:590.00px;height:316.00px;" ><svg viewBox="0 0 590 316" role="img" aria-label="Part des pièces usées qui cassent. Trois usines connues : bonne équipe 74 %, seuils d&#x27;alarme 70 %, agents 10 %. Conditions difficiles : 80, 79, 31 %. Usine jamais vue : 79, 80, 9 %"><text x="295.0" y="18.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:15px" fill="rgb(233 236 239 / 1)">Part des pièces usées qui cassent (%)</text><rect x="119.6" y="33" width="10" height="10" rx="1.5" fill="rgb(128 137 153 / 1)"/><text x="135.6" y="42.0" text-anchor="start" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(160 168 181 / 1)">Bonne équipe</text><rect x="226.5" y="33" width="10" height="10" rx="1.5" fill="rgb(91 132 204 / 1)"/><text x="242.5" y="42.0" text-anchor="start" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(160 168 181 / 1)">Avec seuils d&#x27;alarme</text><rect x="371.1" y="33" width="10" height="10" rx="1.5" fill="rgb(245 196 0 / 1)"/><text x="387.1" y="42.0" text-anchor="start" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(160 168 181 / 1)">Avec agents</text><path d="M34 292.0H584" stroke="rgb(58 64 73 / 1)" stroke-width=".75"/><text x="27.0" y="295.5" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">0</text><path d="M34 235.5H584" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="239.0" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">25</text><path d="M34 179.0H584" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="182.5" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">50</text><path d="M34 122.5H584" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="126.0" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">75</text><path d="M34 66.0H584" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="69.5" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">100</text><text x="125.7" y="309.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">Nos trois usines</text><rect x="48.7" y="124.8" width="48.9" height="167.2" fill="rgb(128 137 153 / 1)"/><text x="73.1" y="119.8" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">74</text><rect x="100.0" y="133.8" width="48.9" height="158.2" fill="rgb(91 132 204 / 1)"/><text x="124.4" y="128.8" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">70</text><rect x="151.3" y="269.4" width="48.9" height="22.6" fill="rgb(245 196 0 / 1)"/><text x="175.8" y="264.4" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">10</text><text x="309.0" y="309.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">Conditions difficiles</text><rect x="232.0" y="111.2" width="48.9" height="180.8" fill="rgb(128 137 153 / 1)"/><text x="256.4" y="106.2" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">80</text><rect x="283.3" y="113.5" width="48.9" height="178.5" fill="rgb(91 132 204 / 1)"/><text x="307.8" y="108.5" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">79</text><rect x="334.7" y="221.9" width="48.9" height="70.1" fill="rgb(245 196 0 / 1)"/><text x="359.1" y="216.9" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">31</text><text x="492.3" y="309.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">Usine jamais vue</text><rect x="415.3" y="113.5" width="48.9" height="178.5" fill="rgb(128 137 153 / 1)"/><text x="439.8" y="108.5" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">79</text><rect x="466.7" y="111.2" width="48.9" height="180.8" fill="rgb(91 132 204 / 1)"/><text x="491.1" y="106.2" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">80</text><rect x="518.0" y="271.7" width="48.9" height="20.3" fill="rgb(245 196 0 / 1)"/><text x="542.4" y="266.7" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">9</text></svg></div>
+<div style="left:664.00px;top:146.00px;width:248.00px;height:46.00px;" class="t"><p style="margin:0 0 0px;line-height:1.080;font-size:42px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:42px;color:rgb(233 236 239 / 1)">66</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:20px;color:rgb(160 168 181 / 1)"> min</span></p></div>
+<div style="left:664.00px;top:192.00px;width:248.00px;height:40.00px;" class="t"><p style="margin:0 0 0px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">d&#x27;arrêt imprévu en trois jours, contre 306 avec une bonne équipe seule</span></p></div>
+<div style="left:664.00px;top:250.00px;width:248.00px;height:46.00px;" class="t"><p style="margin:0 0 0px;line-height:1.080;font-size:42px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:42px;color:rgb(233 236 239 / 1)">65</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:20px;color:rgb(160 168 181 / 1)"> min</span></p></div>
+<div style="left:664.00px;top:296.00px;width:248.00px;height:40.00px;" class="t"><p style="margin:0 0 0px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">de retard de livraison en trois jours, contre 251</span></p></div>
+<div style="left:664.00px;top:354.00px;width:248.00px;height:46.00px;" class="t"><p style="margin:0 0 0px;line-height:1.080;font-size:42px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:42px;color:rgb(233 236 239 / 1)">7</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:20px;color:rgb(160 168 181 / 1)"></span></p></div>
+<div style="left:664.00px;top:400.00px;width:248.00px;height:40.00px;" class="t"><p style="margin:0 0 0px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">pièces saines remplacées par erreur en 120 essais. Les agents se trompent aussi</span></p></div>
+<div style="left:48.00px;top:466.00px;width:864.00px;height:44.00px;" class="t"><p style="margin:0 0 0px;line-height:1.260;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Simulation : 207 pièces usées (70 dans l&#x27;usine jamais vue), 120 essais de trois jours, l&#x27;usure de plusieurs semaines tient en quelques heures, prix inventés. « Conditions difficiles » : bruit, mesures perdues, plusieurs produits, chaleur, usure irrégulière. Ce n&#x27;est pas une promesse d&#x27;économies.</span></p></div>
 </section>
-
-<!-- 7 ─ Measured results -->
-<section class="slide s-results" data-step="3" aria-label="Résultats mesurés">
-  <h2 class="headline">Mesuré sur des données que les modèles n'avaient jamais vues.</h2>
-  <div class="tiles">
-    <div class="tile"><div class="stat num">97<small>%</small></div><p>des pannes bloquantes signalées avant l'arrêt</p></div>
-    <div class="tile"><div class="stat num">29<small>min</small></div><p>d'avance médiane pour planifier l'intervention</p></div>
-    <div class="tile"><div class="stat num">0,98</div><p>fausse alarme par machine et par jour (objectif : 1 au plus)</p></div>
-  </div>
-  <div class="chart" id="chart-vs" style="left:760px; top:320px; width:1064px">
-    <h3>Nos modèles face à une référence simple (%)</h3>
-    <div class="legend"><span><i style="background:var(--series-a)"></i>Notre modèle</span><span><i style="background:var(--series-b)"></i>Référence</span></div>
-  </div>
-  <p class="foot" style="left:760px; top:870px; width:1064px">Aussi validé sur données publiques réelles : <b>roulements CWRU</b>, ROC-AUC 1,00 ; <b>moteurs NASA C-MAPSS</b>, durée de vie restante à 13,5 cycles près (40,5 en prédisant la moyenne) ; <b>copilote</b>, bon manuel 11 fois sur 11.</p>
-  <div class="notes">Les résultats, mesurés sur des jeux de test jamais vus. 97 % des pannes bloquantes sont signalées avant l'arrêt, avec 29 minutes d'avance médiane, et moins d'une fausse alarme par machine et par jour. Le graphe de propagation trouve la bonne cause racine 87 fois sur 100, contre 41 avec un raccourci simple. Et nous avons validé sur des données publiques réelles : roulements CWRU et moteurs d'avion NASA.</div>
+<section aria-label="« Un bon technicien la trouve. » Oui, s&#x27;il regarde chaque pièce chaque jour.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:48.08px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">La preuve</span></p></div>
+<div style="left:301.24px;top:41.00px;width:42.08px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:363.32px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Votre usine</span></p></div>
+<div style="left:438.94px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">7 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">« Un bon technicien la trouve. » Oui, s&#x27;il regarde chaque pièce chaque jour.</span></p></div>
+<div style="left:338.00px;top:176.00px;width:0.75px;height:232.00px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:308.00px;top:412.00px;width:60.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:center"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">0</span></p></div>
+<div style="left:463.60px;top:176.00px;width:0.75px;height:232.00px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:433.60px;top:412.00px;width:60.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:center"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">50</span></p></div>
+<div style="left:589.21px;top:176.00px;width:0.75px;height:232.00px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:559.21px;top:412.00px;width:60.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:center"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">100</span></p></div>
+<div style="left:714.81px;top:176.00px;width:0.75px;height:232.00px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:684.81px;top:412.00px;width:60.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:center"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">150</span></p></div>
+<div style="left:858.00px;top:176.00px;width:0.75px;height:232.00px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:828.00px;top:412.00px;width:60.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:center"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">207</span></p></div>
+<div style="left:338.00px;top:150.00px;width:520.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">Pannes sur 207 pièces usées, en 72 jours</span></p></div>
+<div style="left:48.00px;top:188.00px;width:276.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13.5px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Chaque pièce regardée chaque jour</span></p></div>
+<div style="left:360.61px;top:187.00px;width:12.56px;height:20.00px;background:rgb(128 137 153 / 1);border-radius:3px" role="img" aria-label="Chaque pièce regardée chaque jour : entre 9 et 14 pannes sur 207"></div>
+<div style="left:383.17px;top:188.00px;width:90.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">9 à 14</span></p></div>
+<div style="left:48.00px;top:233.00px;width:276.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13.5px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Chaque pièce regardée chaque semaine</span></p></div>
+<div style="left:471.14px;top:232.00px;width:236.14px;height:20.00px;background:rgb(128 137 153 / 1);border-radius:3px" role="img" aria-label="Chaque pièce regardée chaque semaine : entre 53 et 147 pannes sur 207"></div>
+<div style="left:717.28px;top:233.00px;width:90.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">53 à 147</span></p></div>
+<div style="left:48.00px;top:278.00px;width:276.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13.5px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Chaque pièce toutes les quatre semaines</span></p></div>
+<div style="left:483.70px;top:277.00px;width:296.43px;height:20.00px;background:rgb(128 137 153 / 1);border-radius:3px" role="img" aria-label="Chaque pièce toutes les quatre semaines : entre 58 et 176 pannes sur 207"></div>
+<div style="left:790.13px;top:278.00px;width:90.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">58 à 176</span></p></div>
+<div style="left:48.00px;top:323.00px;width:276.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13.5px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Seuils d&#x27;alarme et un regard par semaine</span></p></div>
+<div style="left:375.68px;top:322.00px;width:40.19px;height:20.00px;background:rgb(91 132 204 / 1);border-radius:3px" role="img" aria-label="Seuils d&#x27;alarme et un regard par semaine : entre 15 et 31 pannes sur 207"></div>
+<div style="left:425.87px;top:323.00px;width:90.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">15 à 31</span></p></div>
+<div style="left:48.00px;top:368.00px;width:276.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13.5px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13.5px;color:rgb(233 236 239 / 1)">Agents et un regard par semaine</span></p></div>
+<div style="left:345.54px;top:367.00px;width:6.00px;height:20.00px;background:rgb(245 196 0 / 1);border-radius:3px" role="img" aria-label="Agents et un regard par semaine : entre 3 et 4 pannes sur 207"></div>
+<div style="left:360.05px;top:368.00px;width:90.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">3 à 4</span></p></div>
+<div style="left:48.00px;top:444.00px;width:864.00px;height:24.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:14.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14.5px;color:rgb(233 236 239 / 1)">Une usine a des milliers de pièces. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:14.5px;color:rgb(233 236 239 / 1)">Les agents regardent toutes les cinq minutes et ont appelé une personne 2 à 3 fois en dix semaines.</span></p></div>
+<div style="left:48.00px;top:480.00px;width:864.00px;height:30.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Simulation en temps réel d&#x27;usure (un roulement dure 30 à 46 jours), conditions difficiles. Premier chiffre : quelqu&#x27;un entend toujours le dernier jour de la pièce. Second : personne ne l&#x27;entend.</span></p></div>
 </section>
-
-<!-- 8 ─ Honest benchmark -->
-<section class="slide s-bench" data-step="3" aria-label="Benchmark des stratégies">
-  <h2 class="headline">Nous montrons aussi ce que l'IA ne gagne pas encore.</h2>
-  <div class="chart" id="chart-down" style="left:96px; top:330px; width:1000px">
-    <h3>Arrêt moyen de la ligne par poste de 8 h (minutes)</h3>
-    <p class="source" style="margin-top:6px">100 postes identiques pour chaque stratégie, jamais vus à l'entraînement ; plus bas = mieux</p>
-  </div>
-  <div class="bench-text">
-    <p><b>La maintenance conditionnelle gagne.</b> Déclenchée par les capteurs, elle arrête le moins la ligne : 157 min par poste.</p>
-    <p><b>L'agent PPO ne bat pas encore les règles :</b> +14 % d'arrêt. Le planning OR-Tools prévoit trop d'arrêts préventifs pour une ligne en série.</p>
-    <p><b>Suite :</b> masquage des actions impossibles, plus d'entraînement, et des observations issues du détecteur.</p>
-  </div>
-  <div class="notes">Nous voulons être honnêtes : sur 100 postes de 8 heures, la règle simple conditionnelle reste la meilleure. Notre agent d'apprentissage par renforcement ne la bat pas encore : 14 % d'arrêt en plus. Nous savons pourquoi et ce qu'il faut faire : masquer les actions impossibles, entraîner plus longtemps, et lui donner les sorties du détecteur.</div>
+<section aria-label="Ce qui est vérifié sur de vraies mesures, et ce qui ne l&#x27;est pas encore.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:48.08px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">La preuve</span></p></div>
+<div style="left:301.24px;top:41.00px;width:42.08px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:363.32px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Votre usine</span></p></div>
+<div style="left:438.94px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">8 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Ce qui est vérifié sur de vraies mesures, et ce qui ne l&#x27;est pas encore.</span></p></div>
+<div style="left:48.00px;top:136.00px;width:500.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(233 236 239 / 1)">Vérifié sur des mesures publiques</span></p></div>
+<div style="left:48.00px;top:162.00px;width:500.00px;height:1.50px;background:rgb(48 164 108 / 1);border-radius:0px" ></div>
+<div style="left:48.00px;top:178.00px;width:150.00px;height:50.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:32px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:32px;color:rgb(233 236 239 / 1)">0,7 %</span></p></div>
+<div style="left:206.00px;top:182.00px;width:342.00px;height:66.00px;" class="t"><p style="margin:0 0 0px;line-height:1.296;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(233 236 239 / 1)">d&#x27;écart entre notre formule et de vrais roulements abîmés (université Case Western)</span></p></div>
+<div style="left:48.00px;top:266.00px;width:150.00px;height:50.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:32px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:32px;color:rgb(233 236 239 / 1)">4 s</span></p></div>
+<div style="left:206.00px;top:270.00px;width:342.00px;height:66.00px;" class="t"><p style="margin:0 0 0px;line-height:1.296;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(233 236 239 / 1)">pour entendre la différence entre un bon roulement et un roulement abîmé, trois fois sur trois</span></p></div>
+<div style="left:48.00px;top:354.00px;width:150.00px;height:50.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:32px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:32px;color:rgb(233 236 239 / 1)">3ᵉ passe</span></p></div>
+<div style="left:206.00px;top:358.00px;width:342.00px;height:66.00px;" class="t"><p style="margin:0 0 0px;line-height:1.296;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(233 236 239 / 1)">sur une vraie fraiseuse (UC Berkeley) : usure remarquée, l&#x27;outil était usé à la 11ᵉ. Sur un second outil : pas mieux qu&#x27;un seuil</span></p></div>
+<div style="left:592.00px;top:136.00px;width:320.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(233 236 239 / 1)">Pas encore</span></p></div>
+<div style="left:592.00px;top:162.00px;width:320.00px;height:1.50px;background:rgb(240 160 32 / 1);border-radius:0px" ></div>
+<div style="left:592.00px;top:178.00px;width:320.00px;height:270.00px;" class="t"><p style="margin:0 0 12px;line-height:1.296;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13.5px;color:rgb(233 236 239 / 1)">Un vrai automate. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">La liaison OPC UA est réelle, l&#x27;automate de l&#x27;autre côté est simulé.</span></p><p style="margin:0 0 12px;line-height:1.296;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13.5px;color:rgb(233 236 239 / 1)">Un vrai SAP. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Les ordres de travail sont partis vers notre propre imitation.</span></p><p style="margin:0 0 12px;line-height:1.296;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13.5px;color:rgb(233 236 239 / 1)">Une vraie usine. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Les économies ne sont pas prouvées.</span></p></div>
+<div style="left:48.00px;top:452.00px;width:864.00px;height:44.00px;background:rgb(245 196 0 / 0.07);border-radius:3px" ></div>
+<div style="left:64.00px;top:465.00px;width:832.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">C&#x27;est exactement ce que le pilote doit mesurer. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:14px;color:rgb(233 236 239 / 1)">Pendant le pilote, RootTwin lit et ne commande rien.</span></p></div>
 </section>
-
-<!-- 9 ─ Technical approach -->
-<section class="slide s-tech" data-step="4" aria-label="L'approche technique">
-  <h2 class="headline">Une architecture industrielle standard, lancée en une commande.</h2>
-  <svg class="arch" viewBox="0 0 1728 470" role="img" aria-label="Architecture : terrain, données, intelligence, interfaces">
-    <defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10z" fill="#808999"/></marker></defs>
-    <g font-family="Barlow Semi Condensed, Bahnschrift, sans-serif" font-weight="600" font-size="26" fill="#a0a8b5">
-      <text x="0" y="24">Terrain</text><text x="448" y="24">Données</text><text x="896" y="24">Intelligence</text><text x="1344" y="24">Interfaces</text>
-    </g>
-    <g font-family="Barlow, Bahnschrift, sans-serif">
-      <!-- column 1 -->
-      <rect x="0" y="50" width="384" height="150" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="24" y="92" font-size="27" font-weight="600" fill="#e9ecef">Simulateur de ligne</text>
-      <text x="24" y="128" font-size="20" fill="#a0a8b5">6 machines, stocks, opérateurs, usure</text>
-      <text x="24" y="158" font-size="20" fill="#a0a8b5">11 pannes calibrées sur NASA et CWRU</text>
-      <rect x="0" y="230" width="384" height="110" rx="6" fill="none" stroke="#808999" stroke-dasharray="7 6"/>
-      <text x="24" y="272" font-size="27" font-weight="600" fill="#e9ecef">Machines réelles</text>
-      <text x="24" y="306" font-size="20" fill="#a0a8b5">Demain : OPC UA, MQTT, CSV</text>
-      <!-- column 2 -->
-      <rect x="448" y="50" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="472" y="92" font-size="27" font-weight="600" fill="#e9ecef">Broker MQTT</text><text x="472" y="124" font-size="20" fill="#a0a8b5">Mosquitto</text>
-      <rect x="448" y="170" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="472" y="212" font-size="27" font-weight="600" fill="#e9ecef">Ingestor</text><text x="472" y="244" font-size="20" fill="#a0a8b5">relance les écritures échouées</text>
-      <rect x="448" y="290" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="472" y="332" font-size="27" font-weight="600" fill="#e9ecef">TimescaleDB</text><text x="472" y="364" font-size="20" fill="#a0a8b5">séries temporelles, vues KPI</text>
-      <!-- column 3 -->
-      <rect x="896" y="50" width="384" height="336" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="920" y="92" font-size="27" font-weight="600" fill="#e9ecef">Détecteur temps réel</text>
-      <text x="920" y="124" font-size="20" fill="#a0a8b5">alarmes expliquées, cause racine</text>
-      <line x1="920" y1="148" x2="1256" y2="148" stroke="rgb(255 255 255 / .09)"/>
-      <text x="920" y="188" font-size="27" font-weight="600" fill="#e9ecef">Copilote RAG</text>
-      <text x="920" y="220" font-size="20" fill="#a0a8b5">manuels, citations obligatoires</text>
-      <line x1="920" y1="244" x2="1256" y2="244" stroke="rgb(255 255 255 / .09)"/>
-      <text x="920" y="284" font-size="27" font-weight="600" fill="#e9ecef">Agent de décision</text>
-      <text x="920" y="316" font-size="20" fill="#a0a8b5">environnement Gymnasium, PPO,</text>
-      <text x="920" y="344" font-size="20" fill="#a0a8b5">OR-Tools, suivi MLflow</text>
-      <!-- column 4 -->
-      <rect x="1344" y="50" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="1368" y="92" font-size="27" font-weight="600" fill="#e9ecef">API FastAPI</text><text x="1368" y="124" font-size="20" fill="#a0a8b5">REST, WebSocket, historique</text>
-      <rect x="1344" y="170" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="1368" y="212" font-size="27" font-weight="600" fill="#e9ecef">Jumeau 3D</text><text x="1368" y="244" font-size="20" fill="#a0a8b5">React, Three.js, multijoueur</text>
-      <rect x="1344" y="290" width="384" height="96" rx="6" fill="#1d2128" stroke="rgb(255 255 255 / .12)"/>
-      <text x="1368" y="332" font-size="27" font-weight="600" fill="#e9ecef">Mode Play</text><text x="1368" y="364" font-size="20" fill="#a0a8b5">score face aux stratégies d'IA</text>
-      <!-- flows -->
-      <g stroke="#808999" stroke-width="3" fill="none" marker-end="url(#ar2)">
-        <path d="M388 98h54"/><path d="M836 98h54"/><path d="M1284 98h54"/>
-        <path d="M640 150v14"/><path d="M640 270v14"/>
-      </g>
-      <path d="M1536 392v42H192v-90" stroke="#f5c400" stroke-width="3" fill="none" marker-end="url(#ar2)"/>
-      <text x="420" y="458" font-size="21" fill="#e9ecef">Commandes vers la ligne : 14 commandes typées, les mêmes en simulation et sur machines réelles</text>
-    </g>
-  </svg>
-  <div class="chips">
-    <span><b>Python</b> FastAPI, PyTorch, scikit-learn, SHAP, networkx</span>
-    <span><b>Décision</b> Stable-Baselines3, OR-Tools</span>
-    <span><b>Données</b> Mosquitto, TimescaleDB, MLflow</span>
-    <span><b>Front</b> React, TypeScript, Three.js</span>
-    <span><b>Jeux de données</b> AI4I 2020, NASA C-MAPSS, CWRU : 523 000 mesures</span>
-  </div>
-  <div class="run"><code>docker compose up -d --build</code><span>65 tests back-end et 30 tests front-end automatisés</span></div>
-  <div class="notes">L'approche technique. Une architecture standard de l'industrie : la ligne publie ses capteurs en MQTT, un ingestor les écrit dans TimescaleDB, un détecteur temps réel publie des alarmes expliquées, une API FastAPI les relaie en WebSocket vers le jumeau 3D. Les commandes repartent vers la ligne par le même contrat MQTT : demain, on remplace le simulateur par de vraies machines en OPC UA sans toucher à l'IA. Tout se lance avec une seule commande Docker, et c'est couvert par des tests automatisés.</div>
+<section aria-label="Vos machines sont différentes. Leurs pièces, non.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La preuve</span></p></div>
+<div style="left:369.93px;top:23.50px;width:53.76px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">Votre usine</span></p></div>
+<div style="left:369.93px;top:41.00px;width:47.76px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:437.69px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">9 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Vos machines sont différentes. Leurs pièces, non.</span></p></div>
+<div style="left:48.00px;top:128.00px;width:570.00px;height:320.47px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/ops_connect.jpg" alt="Page Connecter : la liste de signaux d&#x27;un atelier de presses, en allemand, est devenue une ligne en 3D avec ses pièces reconnues"></div>
+<div style="left:644.00px;top:130.00px;width:268.00px;height:74.00px;" class="t"><p style="margin:0 0 2px;line-height:1.260;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(233 236 239 / 1)">Une liste de signaux suffit</span></p><p style="margin:0 0 2px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Ici un atelier de presses, en allemand : 17 signaux lus, 14 compris sans aide.</span></p></div>
+<div style="left:644.00px;top:212.00px;width:268.00px;height:74.00px;" class="t"><p style="margin:0 0 2px;line-height:1.260;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(233 236 239 / 1)">L&#x27;usine se construit seule</span></p><p style="margin:0 0 2px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Postes, pièces, modèle 3D et agents. 20 pièces standard et leur physique.</span></p></div>
+<div style="left:644.00px;top:294.00px;width:268.00px;height:74.00px;" class="t"><p style="margin:0 0 2px;line-height:1.260;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(233 236 239 / 1)">Le reste vient d&#x27;Excel</span></p><p style="margin:0 0 2px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Stock, commandes, plan des équipes : les listes que vous avez déjà.</span></p></div>
+<div style="left:644.00px;top:376.00px;width:268.00px;height:74.00px;" class="t"><p style="margin:0 0 2px;line-height:1.260;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(233 236 239 / 1)">Rien à démonter</span></p><p style="margin:0 0 2px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">OPC UA ou MQTT, en lecture. Tout peut rester sur site.</span></p></div>
+<div style="left:48.00px;top:470.00px;width:864.00px;height:30.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Seule écriture possible vers un automate : une vitesse plus basse, si l&#x27;usine l&#x27;autorise. RootTwin reste hors de la chaîne de sécurité. Essayé avec nos propres automates et ERP simulés.</span></p></div>
 </section>
-
-<!-- 10 ─ Impact -->
-<section class="slide s-impact" data-step="5" aria-label="Impact et valeur">
-  <h2 class="headline">Un même produit, trois usages.</h2>
-  <div class="offers">
-    <div class="offer"><h3>Formation<small>Observer et Play</small></h3><p class="who"><b>Pour</b> écoles, centres de formation, nouveaux techniciens</p><p class="gain">S'entraîner aux pannes et à la consignation sans risque, avec un score comparé à l'IA.</p></div>
-    <div class="offer"><h3>Pro<small>Avant d'investir</small></h3><p class="who"><b>Pour</b> usines qui préparent un projet de maintenance prédictive</p><p class="gain">Leur ligne modélisée, leurs scénarios rejoués, les stratégies comparées avant d'acheter.</p></div>
-    <div class="offer"><h3>Entreprise<small>Après le hackathon</small></h3><p class="who"><b>Pour</b> sites industriels</p><p class="gain">Machines réelles connectées, alertes expliquées, cause racine et consignes de réparation ; données gardées sur site.</p></div>
-  </div>
-  <div class="values">
-    <div><b class="num">29 min</b><span>pour planifier l'intervention au lieu de la subir</span></div>
-    <div><b>Diagnostic court</b><span>la cause racine et la pièce sont montrées, pas seulement l'alerte</span></div>
-    <div><b>Sécurité</b><span>la consignation est imposée avant toute intervention</span></div>
-    <div><b>Ouvert</b><span>contrat MQTT standard, pas de dépendance à un fournisseur</span></div>
-  </div>
-  <p class="source price">Tarifs : pilote sur demande ; prix fixés après une étude de marché.</p>
-  <div class="notes">L'impact. Le même produit sert trois publics : la formation, sans risque ; les usines qui veulent chiffrer un projet de maintenance prédictive avant d'investir ; et à terme les sites industriels, avec de vraies machines connectées. La valeur : 29 minutes d'avance pour planifier au lieu de subir, un diagnostic plus court parce que la cause et la pièce sont montrées, la sécurité imposée, et un contrat ouvert sans dépendance à un fournisseur.</div>
+<section aria-label="Six semaines sur une ligne. Si nous ne trouvons rien, pas d&#x27;abonnement.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La preuve</span></p></div>
+<div style="left:369.93px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Votre usine</span></p></div>
+<div style="left:445.56px;top:23.50px;width:50.35px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:11px;color:rgb(233 236 239 / 1)">Le modèle</span></p></div>
+<div style="left:445.56px;top:41.00px;width:44.35px;height:1.50px;background:rgb(245 196 0 / 1);border-radius:0px" ></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">10 / 11</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Six semaines sur une ligne. Si nous ne trouvons rien, pas d&#x27;abonnement.</span></p></div>
+<div style="left:48.00px;top:134.00px;width:250.00px;height:180.00px;" class="t"><p style="margin:0 0 4px;line-height:1.260;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(245 196 0 / 1)">Pilote</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:36px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:36px;color:rgb(233 236 239 / 1)">9 900 €</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">une fois</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(233 236 239 / 1)">Une ligne, six semaines, en lecture seule. Les agents travaillent en silence à côté de l&#x27;équipe, puis on compare avec le journal.</span></p></div>
+<div style="left:336.00px;top:136.00px;width:0.75px;height:176.00px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:358.00px;top:134.00px;width:250.00px;height:180.00px;" class="t"><p style="margin:0 0 4px;line-height:1.260;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(245 196 0 / 1)">Ligne</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:36px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:36px;color:rgb(233 236 239 / 1)">450 €</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">par ligne et par mois</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(233 236 239 / 1)">Les agents jour et nuit, des plans à approuver, des ordres de travail dans votre système.</span></p></div>
+<div style="left:624.00px;top:136.00px;width:0.75px;height:176.00px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:646.00px;top:134.00px;width:250.00px;height:180.00px;" class="t"><p style="margin:0 0 4px;line-height:1.260;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:16px;color:rgb(245 196 0 / 1)">Formation</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:36px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:36px;color:rgb(233 236 239 / 1)">120 €</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">par place et par an</span></p><p style="margin:0 0 4px;line-height:1.260;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(233 236 239 / 1)">Chercher la panne, consigner, et jouer le même poste contre les agents. Sans machine à connecter.</span></p></div>
+<div style="left:48.00px;top:328.00px;width:864.00px;height:0.75px;background:rgb(42 47 55 / 1);border-radius:0px" ></div>
+<div style="left:48.00px;top:342.00px;width:420.00px;height:20.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:15px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:15px;color:rgb(233 236 239 / 1)">Quand la ligne est-elle payée ? Arrêt à éviter par an</span></p></div>
+<div style="left:48.00px;top:370.00px;width:160.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13px;color:rgb(160 168 181 / 1)">300 € l&#x27;heure</span></p></div>
+<div style="left:214.00px;top:370.00px;width:230.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">18 h : trop cher pour vous</span></p></div>
+<div style="left:48.00px;top:395.00px;width:160.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13px;color:rgb(160 168 181 / 1)">1 000 € l&#x27;heure</span></p></div>
+<div style="left:214.00px;top:395.00px;width:230.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">5 h 24</span></p></div>
+<div style="left:48.00px;top:420.00px;width:160.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13px;color:rgb(160 168 181 / 1)">5 000 € l&#x27;heure</span></p></div>
+<div style="left:214.00px;top:420.00px;width:230.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">65 min</span></p></div>
+<div style="left:48.00px;top:445.00px;width:160.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13px;color:rgb(160 168 181 / 1)">36 000 € l&#x27;heure</span></p></div>
+<div style="left:214.00px;top:445.00px;width:230.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13px;color:rgb(233 236 239 / 1)">9 min</span></p></div>
+<div style="left:500.00px;top:342.00px;width:412.00px;height:110.00px;" class="t"><p style="margin:0 0 4px;line-height:1.320;font-size:15px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:15px;color:rgb(233 236 239 / 1)">Avec un intégrateur</span></p><p style="margin:0 0 4px;line-height:1.320;font-size:13px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13px;color:rgb(160 168 181 / 1)">Il est déjà dans l&#x27;usine, il connaît les automates et il a la confiance du client. Le pilote est petit. La connexion, la sécurité, SAP et la formation viennent après.</span></p></div>
+<div style="left:48.00px;top:480.00px;width:864.00px;height:30.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">Prix : nos hypothèses, entre les prix publics de produits voisins (capteurs, suivi de machines, logiciels de maintenance). Aucun client ne les a encore vus. Un arrêt moyen dure 81 min (Siemens 2024). Détails : docs/BUSINESS_MODEL.md</span></p></div>
 </section>
-
-<!-- 11 ─ Close -->
-<section class="slide s-close" data-step="6" aria-label="Conclusion">
-  <img class="bleed" src="img/hero2_clean.jpg" alt="">
-  <div class="shade"></div>
-  <p class="pitch">RootTwin voit la panne venir, montre d'où elle vient et guide la réparation. Et on peut s'y entraîner avant qu'elle n'arrive.</p>
-  <div class="next">
-    <h3>Prochaines étapes</h3>
-    <ol>
-      <li>Connecter de vraies machines (OPC UA, MQTT) sur un site pilote</li>
-      <li>Lancer un pilote avec un centre de formation</li>
-      <li>Améliorer l'agent de décision et ajouter un modèle supervisé sur AI4I</li>
-    </ol>
-  </div>
-  <p class="thanks">Merci. <span>Vos questions ?</span></p>
-  <div class="notes">Pour conclure : RootTwin voit la panne venir, montre d'où elle vient, guide la réparation, et permet de s'y entraîner. Nos prochaines étapes : connecter de vraies machines sur un site pilote, lancer un pilote avec un centre de formation, et améliorer l'agent de décision. Merci, nous attendons vos questions.</div>
+<section aria-label="Le technicien garde ses mains, son jugement et son cadenas. L&#x27;agent lui donne du temps.">
+<div style="left:0.00px;top:-120.00px;width:960.00px;height:738.46px;" ><img src="img/ops_hall.jpg" alt=""></div>
+<div style="left:0.00px;top:0.00px;width:960.00px;height:540.00px;background:linear-gradient(180deg,rgb(21 24 29 / 0.72) 0%,rgb(21 24 29 / 0.9) 50%,rgb(21 24 29 / 0.98) 100%)" ></div>
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La preuve</span></p></div>
+<div style="left:369.93px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Votre usine</span></p></div>
+<div style="left:445.56px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">11 / 11</span></p></div>
+<div style="left:48.00px;top:120.00px;width:820.00px;height:120.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:40px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:40px;color:rgb(233 236 239 / 1)">Le technicien garde ses mains, son jugement et son cadenas. L&#x27;agent lui donne du temps.</span></p></div>
+<div style="left:48.00px;top:300.00px;width:560.00px;height:90.00px;" class="t"><p style="margin:0 0 4px;line-height:1.200;font-size:24px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:24px;color:rgb(245 196 0 / 1)">Une ligne, une équipe, six semaines.</span></p><p style="margin:0 0 4px;line-height:1.200;font-size:16px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:16px;color:rgb(233 236 239 / 1)">C&#x27;est tout ce qu&#x27;il nous faut pour savoir si cela marche chez vous.</span></p></div>
+<div style="left:48.00px;top:452.00px;width:500.00px;height:40.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:28px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:28px;color:rgb(233 236 239 / 1)">Merci. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:28px;color:rgb(160 168 181 / 1)">Vos questions ?</span></p></div>
+<div style="left:772.00px;top:340.00px;width:140.00px;height:140.00px;" ><img src="img/qr.png" alt="Code QR vers la salle de contrôle en ligne : team3musketeers.github.io/RootTwin/?ops&amp;lang=fr"></div>
+<div style="left:712.00px;top:486.00px;width:200.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(233 236 239 / 1)">Prenez un poste vous-même</span></p></div>
 </section>
-
-</div>
-
-<div id="notes" aria-live="polite"><h4>Notes de l'orateur</h4><div id="notes-body"></div></div>
-<div id="hint"><kbd>←</kbd> <kbd>→</kbd> naviguer, <kbd>F</kbd> plein écran, <kbd>N</kbd> notes</div>
-<div id="tip" role="tooltip"></div>
-
+<section aria-label="Se former : l&#x27;usine 3D, où l&#x27;on peut casser sans rien casser.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La preuve</span></p></div>
+<div style="left:369.93px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Votre usine</span></p></div>
+<div style="left:445.56px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Annexe</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Se former : l&#x27;usine 3D, où l&#x27;on peut casser sans rien casser.</span></p></div>
+<div style="left:48.00px;top:128.00px;width:520.00px;height:269.01px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/bench.jpg" alt="Banc de réparation : capots et engrenages posés sur le chariot, bac à rebut rouge, caisse de pièces neuves"></div>
+<div style="left:48.00px;top:428.00px;width:520.00px;height:40.00px;" class="t"><p style="margin:0 0 0px;line-height:1.320;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Banc de réparation. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Consignation d&#x27;abord, puis démontage, pièce neuve, remontage dans l&#x27;ordre et essai.</span></p></div>
+<div style="left:592.00px;top:128.00px;width:320.00px;height:133.33px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/thermal_crop.jpg" alt="Caméra thermique : le roulement apparaît orange, plus chaud que les pièces voisines"></div>
+<div style="left:592.00px;top:268.00px;width:320.00px;height:34.00px;" class="t"><p style="margin:0 0 0px;line-height:1.320;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Mesurer. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Caméra thermique, vibromètre, multimètre.</span></p></div>
+<div style="left:592.00px;top:306.00px;width:320.00px;height:133.33px;border-radius:3px;overflow:hidden;box-shadow:0 0 0 .75px rgb(58 64 73 / 1)" ><img src="img/game_crop.jpg" alt="Mode jeu : ordre de travail issu d&#x27;une alerte précoce, budget de 1 000 euros"></div>
+<div style="left:592.00px;top:446.00px;width:320.00px;height:40.00px;" class="t"><p style="margin:0 0 0px;line-height:1.320;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Jouer. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px;color:rgb(160 168 181 / 1)">Un poste de 8 h en 8 min, avec budget et score.</span></p></div>
+</section>
+<section aria-label="Comment c&#x27;est construit.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La preuve</span></p></div>
+<div style="left:369.93px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Votre usine</span></p></div>
+<div style="left:445.56px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Annexe</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Comment c&#x27;est construit.</span></p></div>
+<div style="left:48.00px;top:134.00px;width:204.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(160 168 181 / 1)">L&#x27;usine</span></p></div>
+<div style="left:48.00px;top:162.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:60.00px;top:171.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Automate</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">OPC UA ou MQTT, en lecture</span></p></div>
+<div style="left:48.00px;top:238.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:60.00px;top:247.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Listes</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">stock, commandes, équipes : Excel, CSV</span></p></div>
+<div style="left:48.00px;top:314.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:60.00px;top:323.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Fichier d&#x27;usine</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">postes, pièces, signaux : JSON</span></p></div>
+<div style="left:0.00px;top:0.00px;width:960.00px;height:540.00px;" ><svg viewBox="0 0 960 540" aria-hidden="true"><path d="M254 270H262" stroke="rgb(128 137 153 / 1)" stroke-width="1.5"/><path d="M266 270l-6 -3.5v7z" fill="rgb(128 137 153 / 1)"/></svg></div>
+<div style="left:268.00px;top:134.00px;width:204.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(160 168 181 / 1)">Le serveur, sur site</span></p></div>
+<div style="left:268.00px;top:162.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:280.00px;top:171.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Six agents</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">TypeScript, les mêmes dans le jeu et en direct</span></p></div>
+<div style="left:268.00px;top:238.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:280.00px;top:247.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Jumeau</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">le même simulateur essaie les plans</span></p></div>
+<div style="left:268.00px;top:314.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:280.00px;top:323.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Journal</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">chaque décision ; une modification se voit</span></p></div>
+<div style="left:0.00px;top:0.00px;width:960.00px;height:540.00px;" ><svg viewBox="0 0 960 540" aria-hidden="true"><path d="M474 270H482" stroke="rgb(128 137 153 / 1)" stroke-width="1.5"/><path d="M486 270l-6 -3.5v7z" fill="rgb(128 137 153 / 1)"/></svg></div>
+<div style="left:488.00px;top:134.00px;width:204.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(160 168 181 / 1)">Les personnes</span></p></div>
+<div style="left:488.00px;top:162.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:500.00px;top:171.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Directeur</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">autonomie des agents, bilan</span></p></div>
+<div style="left:488.00px;top:238.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:500.00px;top:247.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Responsable</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">plans, prix, approbation</span></p></div>
+<div style="left:488.00px;top:314.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:500.00px;top:323.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Technicien</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">mesure, consignation, rapport, sur téléphone</span></p></div>
+<div style="left:0.00px;top:0.00px;width:960.00px;height:540.00px;" ><svg viewBox="0 0 960 540" aria-hidden="true"><path d="M694 270H702" stroke="rgb(128 137 153 / 1)" stroke-width="1.5"/><path d="M706 270l-6 -3.5v7z" fill="rgb(128 137 153 / 1)"/></svg></div>
+<div style="left:708.00px;top:134.00px;width:204.00px;height:18.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(160 168 181 / 1)">Ce qui repart</span></p></div>
+<div style="left:708.00px;top:162.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:720.00px;top:171.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Ordre de travail</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">SAP, Maximo, MaintainX, Limble, Atlas</span></p></div>
+<div style="left:708.00px;top:238.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:720.00px;top:247.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Vitesse réduite</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">seulement si l&#x27;usine l&#x27;autorise</span></p></div>
+<div style="left:708.00px;top:314.00px;width:204.00px;height:64.00px;background:rgb(29 33 40 / 1);box-shadow:inset 0 0 0 .75px rgb(42 47 55 / 1);border-radius:3px" ></div>
+<div style="left:720.00px;top:323.00px;width:182.00px;height:50.00px;" class="t"><p style="margin:0 0 1px;line-height:1.236;font-size:14px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:14px;color:rgb(233 236 239 / 1)">Mots</span></p><p style="margin:0 0 1px;line-height:1.236;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(160 168 181 / 1)">un modèle de langue, si on le veut</span></p></div>
+<div style="left:48.00px;top:404.00px;width:864.00px;height:80.00px;" class="t"><p style="margin:0 0 8px;line-height:1.320;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12.5px;color:rgb(233 236 239 / 1)">Tourne sur un portable, sans internet. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(160 168 181 / 1)">Même code dans la page, en ligne et sur le serveur, donc les mêmes chiffres. Après chaque changement, GitHub rejoue les tests, recalcule les chiffres de la simulation, ouvre chaque page dans un vrai navigateur et lance le programme sur un ordinateur neuf.</span></p><p style="margin:0 0 8px;line-height:1.320;font-size:12.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12.5px;color:rgb(160 168 181 / 1)">React, Three.js, TypeScript ; Python, FastAPI, asyncua, TimescaleDB pour l&#x27;usine 3D.</span></p></div>
+</section>
+<section aria-label="Apprentissage par renforcement : essayé, battu, écarté.">
+<div style="left:48.00px;top:24.00px;width:14.00px;height:14.00px;" ><img src="img/tile.png" alt="Logo RootTwin"></div>
+<div style="left:67.00px;top:22.50px;width:74.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:12px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(233 236 239 / 1)">Root</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px;color:rgb(160 168 181 / 1)">Twin</span></p></div>
+<div style="left:150.00px;top:23.50px;width:63.25px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La question</span></p></div>
+<div style="left:227.25px;top:23.50px;width:59.98px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Les agents</span></p></div>
+<div style="left:301.24px;top:23.50px;width:54.70px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">La preuve</span></p></div>
+<div style="left:369.93px;top:23.50px;width:61.62px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Votre usine</span></p></div>
+<div style="left:445.56px;top:23.50px;width:57.48px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(160 168 181 / 1)">Le modèle</span></p></div>
+<div style="left:812.00px;top:23.50px;width:100.00px;height:14.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:11px;text-align:right"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:11px;color:rgb(128 137 153 / 1)">Annexe</span></p></div>
+<div style="left:48.00px;top:58.00px;width:864.00px;height:60.00px;" class="t" role="heading" aria-level="1"><p style="margin:0 0 0px;line-height:1.140;font-size:27px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:27px;color:rgb(233 236 239 / 1)">Apprentissage par renforcement : essayé, battu, écarté.</span></p></div>
+<div style="left:40.00px;top:140.00px;width:530.00px;height:326.00px;" ><svg viewBox="0 0 530 326" role="img" aria-label="Arrêt moyen par poste en minutes, dans l&#x27;usine 3D. Conditionnelle 157,0 ; préventive 158,5 ; corrective 159,6 ; agent PPO 181,7 ; planning OR-Tools 181,9"><text x="265.0" y="18.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:15px" fill="rgb(233 236 239 / 1)">Arrêt moyen de la ligne par poste de 8 h (minutes)</text><path d="M34 302.0H524" stroke="rgb(58 64 73 / 1)" stroke-width=".75"/><text x="27.0" y="305.5" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">0</text><path d="M34 236.5H524" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="240.0" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">50</text><path d="M34 171.0H524" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="174.5" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">100</text><path d="M34 105.5H524" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="109.0" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">150</text><path d="M34 40.0H524" stroke="rgb(42 47 55 / 1)" stroke-width=".75"/><text x="27.0" y="43.5" text-anchor="end" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10px" fill="rgb(128 137 153 / 1)">200</text><text x="83.0" y="319.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">Conditionnelle</text><rect x="55.2" y="96.3" width="53.0" height="205.7" fill="rgb(128 137 153 / 1)"/><text x="81.7" y="91.3" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">157</text><text x="181.0" y="319.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">Préventive</text><rect x="153.2" y="94.4" width="53.0" height="207.6" fill="rgb(128 137 153 / 1)"/><text x="179.7" y="89.4" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">158,5</text><text x="279.0" y="319.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">Corrective</text><rect x="251.2" y="92.9" width="53.0" height="209.1" fill="rgb(128 137 153 / 1)"/><text x="277.7" y="87.9" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">159,6</text><text x="377.0" y="319.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">Agent PPO</text><rect x="349.2" y="64.0" width="53.0" height="238.0" fill="rgb(128 137 153 / 1)"/><text x="375.7" y="59.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">181,7</text><text x="475.0" y="319.0" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:12px" fill="rgb(233 236 239 / 1)">OR-Tools</text><rect x="447.2" y="63.7" width="53.0" height="238.3" fill="rgb(128 137 153 / 1)"/><text x="473.7" y="58.7" text-anchor="middle" style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:12px" fill="rgb(233 236 239 / 1)">181,9</text></svg></div>
+<div style="left:590.00px;top:150.00px;width:322.00px;height:300.00px;" class="t"><p style="margin:0 0 12px;line-height:1.320;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13.5px;color:rgb(233 236 239 / 1)">L&#x27;agent PPO</span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)"> arrête la ligne 14 % de plus qu&#x27;une équipe qui attend la panne. Une règle simple, déclenchée par les capteurs, fait mieux que lui.</span></p><p style="margin:0 0 12px;line-height:1.320;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13.5px;color:rgb(233 236 239 / 1)">Notre conclusion. </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Une décision dans une usine doit pouvoir s&#x27;expliquer et se vérifier. Les agents de la salle de contrôle simulent chaque plan, montrent son prix, et une personne approuve.</span></p><p style="margin:0 0 12px;line-height:1.320;font-size:13.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:600;font-stretch:87.5%;font-size:13.5px;color:rgb(233 236 239 / 1)">Pourquoi le montrer ? </span><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:13.5px;color:rgb(160 168 181 / 1)">Parce que nous avons mesuré avant de choisir.</span></p></div>
+<div style="left:48.00px;top:476.00px;width:864.00px;height:16.00px;" class="t"><p style="margin:0 0 0px;line-height:1.200;font-size:10.5px;text-align:left"><span style="font-family:Bahnschrift,'Segoe UI',Arial,sans-serif;font-weight:400;font-stretch:100%;font-size:10.5px;color:rgb(128 137 153 / 1)">100 postes simulés identiques par stratégie, jamais vus à l&#x27;entraînement, dans l&#x27;usine 3D. Ce n&#x27;est pas la même simulation que la diapositive 6.</span></p></div>
+</section>
+<div id="notes" hidden></div>
+<p id="hint">Flèches : diapositives. N : notes. F : plein écran.</p>
 <script>
-(() => {
-  const STEPS = ["Problème", "Solution", "IA", "Technique", "Impact"];
-  const TILE = (k) => '<svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="tc' + k + '"><rect width="40" height="40" rx="5"/></clipPath></defs><g clip-path="url(#tc' + k + ')"><rect width="40" height="40" fill="#f5c400"/><path d="M-6 14 14 -6h9L-6 23zM-6 32 32 -6h9L-6 41zM6 46 46 6v9L15 46zM24 46l22-22v9L33 46z" fill="#15181d"/></g></svg>';
-  const deck = document.getElementById("deck");
-  const slides = [...document.querySelectorAll(".slide")];
-  const notes = document.getElementById("notes"), notesBody = document.getElementById("notes-body");
-
-  // rail on every content slide (not on the title)
-  slides.forEach((s, i) => {
-    const step = +s.dataset.step;
-    if (step === 0) return;
-    const rail = document.createElement("nav");
-    rail.className = "rail";
-    rail.setAttribute("aria-label", "Plan de la présentation");
-    rail.innerHTML = `<span class="mark">${TILE(i)}<span>Root<i>Twin</i></span></span><ol>${STEPS.map((t, k) =>
-      `<li class="${k + 1 === step ? "now" : k + 1 < step ? "past" : ""}"${k + 1 === step ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol><span class="page num">${i + 1} / ${slides.length}</span>`;
-    s.prepend(rail);
-  });
-
-  // ---------- charts (SVG, hover tooltips, hidden table view) ----------
-  const tip = document.getElementById("tip");
-  const showTip = (e, html) => { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 14 + "px"; };
-  const hideTip = () => { tip.style.opacity = 0; };
-  const NS = "http://www.w3.org/2000/svg";
-  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };
-  const fr = (v, d = 0) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
-  // bar with a 4px rounded data-end, square at the baseline
-  const hbar = (x, y, w, h, r = 4) => w <= r ? `M${x} ${y}h${w}v${h}h${-w}z` : `M${x} ${y}h${w - r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - r)}z`;
-  const vbar = (x, y0, w, h, r = 4) => `M${x} ${y0}v${-(h - r)}a${r} ${r} 0 0 1 ${r} ${-r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - r}z`;
-
-  // 1. grouped horizontal bars: model vs reference
-  {
-    const data = [
-      { cat: "Cause racine trouvée", sub: "graphe de propagation / raccourci simple", a: 87, b: 41.5 },
-      { cat: "Vraie panne citée en premier", sub: "explications SHAP / signature seule", a: 78, b: 41 },
-      { cat: "Épisodes de panne détectés", sub: "Isolation Forest / seuils z-score", a: 97, b: 82 },
-    ];
-    const host = document.getElementById("chart-vs");
-    const W = 1064, labelW = 0, top = 0, groupH = 140, barH = 30, gap = 2, plotW = 900;
-    const svg = el("svg", { width: W, height: data.length * groupH + 30, viewBox: `0 0 ${W} ${data.length * groupH + 30}`, role: "img", "aria-label": "Nos modèles face à une référence simple" }, host);
-    const x = (v) => (v / 100) * plotW;
-    [0, 25, 50, 75, 100].forEach((t) => {
-      el("line", { x1: x(t), x2: x(t), y1: 0, y2: data.length * groupH - 6, stroke: "rgb(255 255 255 / .07)" }, svg);
-      const tx = el("text", { x: x(t), y: data.length * groupH + 20, "font-size": 17, "text-anchor": "middle" }, svg); tx.textContent = t;
-    });
-    data.forEach((d, i) => {
-      const y0 = top + i * groupH;
-      const c = el("text", { x: 0, y: y0 + 24, "font-size": 25, class: "cat" }, svg); c.textContent = d.cat;
-      const s = el("text", { x: 0, y: y0 + 48, "font-size": 18 }, svg); s.textContent = d.sub;
-      [["a", "var(--series-a)", "Notre modèle"], ["b", "var(--series-b)", "Référence"]].forEach(([k, col, name], j) => {
-        const y = y0 + 62 + j * (barH + gap);
-        const g = el("g", { class: "bar" }, svg);
-        el("path", { d: hbar(0, y, x(d[k]), barH), fill: col, class: "mark" }, g);
-        const v = el("text", { x: x(d[k]) + 10, y: y + barH / 2 + 7, "font-size": 21, class: "val" }, g); v.textContent = fr(d[k], d[k] % 1 ? 1 : 0) + " %";
-        const hit = el("rect", { x: 0, y: y - 1, width: W, height: barH + 2, class: "hit" }, g);
-        hit.addEventListener("mousemove", (e) => showTip(e, `<b>${d.cat}</b><br>${name} : ${fr(d[k], d[k] % 1 ? 1 : 0)} %`));
-        hit.addEventListener("mouseleave", hideTip);
-      });
-    });
-    const t = document.createElement("table"); t.className = "table-view";
-    t.innerHTML = "<caption>Nos modèles face à une référence simple (%)</caption><tr><th>Mesure</th><th>Notre modèle</th><th>Référence</th></tr>" + data.map((d) => `<tr><td>${d.cat}</td><td>${d.a}</td><td>${d.b}</td></tr>`).join("");
-    host.appendChild(t);
-  }
-
-  // 2. vertical bars: line downtime per strategy (single series)
-  {
-    const data = [
-      { k: "Corrective", sub: "on répare quand ça casse", v: 159.6 },
-      { k: "Préventive", sub: "seuil d'usure", v: 158.5 },
-      { k: "Conditionnelle", sub: "seuils capteurs", v: 157.0 },
-      { k: "Planning OR-Tools", sub: "créneaux préventifs", v: 181.9 },
-      { k: "Agent PPO", sub: "renforcement", v: 181.7 },
-    ];
-    const host = document.getElementById("chart-down");
-    const W = 1000, H = 470, base = 400, max = 200, colW = W / data.length, bw = 112;
-    const svg = el("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Arrêt moyen de la ligne par stratégie, en minutes" }, host);
-    const y = (v) => (v / max) * 330;
-    [0, 50, 100, 150, 200].forEach((t) => {
-      el("line", { x1: 0, x2: W, y1: base - y(t), y2: base - y(t), stroke: t ? "rgb(255 255 255 / .07)" : "rgb(255 255 255 / .25)" }, svg);
-      const tx = el("text", { x: -12, y: base - y(t) + 6, "font-size": 17, "text-anchor": "end" }, svg); tx.textContent = t;
-    });
-    data.forEach((d, i) => {
-      const cx = i * colW + colW / 2;
-      const g = el("g", { class: "bar" }, svg);
-      el("path", { d: vbar(cx - bw / 2, base, bw, y(d.v)), fill: "var(--series-a)", class: "mark" }, g);
-      const v = el("text", { x: cx, y: base - y(d.v) - 12, "font-size": 23, "text-anchor": "middle", class: "val" }, g); v.textContent = fr(d.v, 1);
-      const c = el("text", { x: cx, y: base + 32, "font-size": 22, "text-anchor": "middle", class: "cat" }, g); c.textContent = d.k;
-      const s = el("text", { x: cx, y: base + 56, "font-size": 17, "text-anchor": "middle" }, g); s.textContent = d.sub;
-      const hit = el("rect", { x: i * colW, y: 0, width: colW, height: base, class: "hit" }, g);
-      hit.addEventListener("mousemove", (e) => showTip(e, `<b>${d.k}</b><br>${fr(d.v, 1)} min d'arrêt par poste`));
-      hit.addEventListener("mouseleave", hideTip);
-    });
-    const t = document.createElement("table"); t.className = "table-view";
-    t.innerHTML = "<caption>Arrêt moyen de la ligne par poste (min)</caption><tr><th>Stratégie</th><th>Minutes</th></tr>" + data.map((d) => `<tr><td>${d.k}</td><td>${d.v}</td></tr>`).join("");
-    host.appendChild(t);
-  }
-
-  // ---------- navigation ----------
-  let cur = 0;
-  const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); deck.style.transform = `translate(-50%, -50%) scale(${s})`; };
-  const go = (i) => {
-    cur = Math.max(0, Math.min(slides.length - 1, i));
-    slides.forEach((s, k) => { s.classList.toggle("on", k === cur); s.setAttribute("aria-hidden", k === cur ? "false" : "true"); });
-    notesBody.textContent = slides[cur].querySelector(".notes")?.textContent.trim() || "";
-    history.replaceState(null, "", "#" + (cur + 1));
-  };
+  const notes = ["Bonjour, nous sommes Team3Musketeers. En demi-finale, vous nous avez posé une question. Nous avons construit la réponse. (10 secondes)", "Vous nous avez dit : un technicien voit la panne et la répare. C'est vrai. Mais regardez quand. Voici la vie d'une pièce qui s'use, du premier dommage jusqu'à l'arrêt. Une personne en ronde la remarque après 94 % du chemin. Un seuil d'alarme, après 89 %. Nos agents, après 8 %. Tout ce qui est entre les deux, c'est le temps que l'agent donne au technicien : commander la pièce, choisir la personne, attendre la pause. C'est une simulation, et nous le dirons chaque fois. (35 secondes)", "DÉMO EN DIRECT ICI si tout va bien : page ?ops&lang=fr, les 60 secondes du script (docs/JUDGES_SCRIPT.md), puis reprendre à la diapositive 5. Sinon, raconter : Il est 9 h 41. La presse tourne, aucune alarme. Mais la vibration d'un roulement a quitté sa propre normale, de 6,7 %. Les agents ouvrent la machine en 3D et nomment la pièce. En haut, son avenir : ici les agents l'ont vue, là une personne l'entendrait, et là tout s'arrête. (25 secondes)", "Un signal peut mentir. Alors les agents posent une seule question au technicien : une mesure, machine en marche. C'est confirmé. Ils essaient 240 futurs. Ne rien faire coûterait environ 40 000 euros. Cette nuit, pendant l'entretien prévu : 2 300, risque compris. Un autre agent, le Gardien, prévient : 12 % de risque de casse avant, la limite est 8. Et c'est un humain qui dit oui. Le technicien garde ses mains, son jugement et son cadenas. À la fin du poste : 420 euros. Le même poste sans agents : une panne, 48 900. (35 secondes)", "Pourquoi six agents, et pas un tableau de bord ? Parce qu'un tableau montre une valeur, et que personne ne commande la pièce. Le Veilleur remarque. Le Diagnosticien nomme la cause, ou dit qu'il ne la connaît pas. Le Prévisionniste donne le temps qui reste. Le Planificateur cherche la pièce, la personne et la pause. Le Gardien peut refuser. L'Apprenti compare avec la pièce démontée. Et aucun modèle de langue ne décide : il explique, et une phrase avec un chiffre inventé est jetée. (30 secondes)", "Est-ce que cela change quelque chose ? Nous avons fait jouer les mêmes pannes à trois équipes. Avec une bonne équipe, 74 % des pièces usées cassent. Avec des seuils d'alarme, 70. Avec les agents, 10. Dans des conditions difficiles, 31 : c'est ce chiffre-là que nous retenons. Et dans une usine écrite après les agents, avec des pièces qu'ils n'avaient jamais vues : 9. Ils se trompent aussi : sept pièces saines remplacées pour rien. Tout cela est simulé, ce n'est pas une promesse d'économies. (35 secondes)", "L'objection la plus juste : un bon technicien la trouve quand même. Vous avez raison, et nous l'avons calculé. Celui qui regarde chaque pièce chaque jour en rate très peu : 9 à 14 sur 207. Mais une fois par semaine : 53 à 147. Avec nos agents et un seul regard par semaine : 3 à 4. Une usine a des milliers de pièces, et personne ne les regarde toutes chaque jour. (25 secondes)", "Ce que nous avons vérifié sur de vraies mesures : la formule des roulements, à 0,7 % près. Notre oreille entend un roulement abîmé en quatre secondes. Sur une vraie fraiseuse, l'usure est remarquée à la troisième passe, l'outil était usé à la onzième. Sur un deuxième outil, nous n'étions pas meilleurs qu'un seuil, et nous le disons. Ce qui manque : un vrai automate, un vrai SAP, une vraie usine. C'est le rôle du pilote. SI L'ESSAI SUR UNE VRAIE MACHINE EST FAIT (docs/FIELD_KIT.md) : donner le résultat ici, bon ou mauvais. (30 secondes)", "Et votre usine ? Vos machines sont différentes, leurs pièces, non : des roulements, des moteurs, des pompes. Donnez-nous la liste de vos signaux. Ici, un atelier de presses, en allemand. L'usine se construit : les postes, les pièces, la 3D, les agents. Le stock et le plan des équipes viennent d'Excel. En direct si le temps le permet : page Connecter, Atelier de presses. (25 secondes)", "Le modèle est simple. Un pilote : une ligne, six semaines, en lecture seule, 9 900 euros. Ensuite 450 euros par ligne et par mois. Si une heure d'arrêt vous coûte 4 000 euros, un seul arrêt évité paie l'année. Si elle vous coûte 300 euros, nous sommes trop chers, et nous le dirons. Ces prix sont des hypothèses, placées entre ceux de produits voisins. Et si le pilote ne trouve rien, pas d'abonnement. Pour un intégrateur comme Capgemini, c'est une porte d'entrée : petite, mesurable, et tout le reste suit. (30 secondes)", "Le technicien garde ses mains, son jugement et son cadenas. L'agent lui donne du temps. Donnez-nous une ligne, une équipe et six semaines. Le code ouvre la salle de contrôle : prenez un poste vous-même. Merci. (15 secondes)", "Annexe, si l'on demande la formation ou l'usine 3D de la demi-finale. Page d'accueil sans paramètre : l'usine complète, le banc de réparation, le mode jeu.", "Annexe technique. Le point important : les agents du jeu et ceux de la page en direct sont le même code. Les ordres de travail et l'automate ont été essayés avec nos propres imitations seulement.", "Annexe, si l'on demande pourquoi pas de reinforcement learning. Nous l'avons entraîné et mesuré : 14 % d'arrêt en plus que la stratégie corrective. Alors il ne décide pas. Attention : cette simulation est celle de l'usine 3D, les chiffres ne se comparent pas à ceux de la diapositive 6."], all = [...document.querySelectorAll("section")], box = document.getElementById("notes"), hint = document.getElementById("hint");
+  let at = 0;
+  const show = (n) => { at = Math.min(all.length - 1, Math.max(0, n)); all.forEach((s, i) => s.classList.toggle("on", i === at)); box.textContent = notes[at]; history.replaceState(null, "", "#" + (at + 1)); };
+  const fit = () => { const k = Math.min(innerWidth / 960, innerHeight / 540); all.forEach((s) => { s.style.transform = `scale(${k}) translate(-50%, -50%)`; }); };
   addEventListener("resize", fit);
   addEventListener("keydown", (e) => {
-    if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); go(cur + 1); }
-    else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); go(cur - 1); }
-    else if (e.key === "Home") go(0);
-    else if (e.key === "End") go(slides.length - 1);
-    else if (e.key.toLowerCase() === "f") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
-    else if (e.key.toLowerCase() === "n") notes.classList.toggle("show");
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) show(at + 1); else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) show(at - 1);
+    else if (e.key === "Home") show(0); else if (e.key === "End") show(all.length - 1); else if (e.key.toLowerCase() === "n") box.hidden = !box.hidden;
+    else if (e.key.toLowerCase() === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); else return;
+    e.preventDefault(); hint.style.opacity = 0;
   });
-  deck.addEventListener("click", (e) => {
-    if (getSelection().toString()) return;
-    go(cur + (e.clientX > innerWidth / 3 ? 1 : -1));
-  });
-  setTimeout(() => { document.getElementById("hint").style.opacity = 0; }, 5000);
-  fit();
-  go((parseInt(location.hash.slice(1), 10) || 1) - 1);
-})();
+  addEventListener("click", (e) => { if (!box.contains(e.target)) show(at + (e.clientX < innerWidth / 3 ? -1 : 1)); });
+  fit(); show((+location.hash.slice(1) || 1) - 1);
 </script>
 </body>
 </html>

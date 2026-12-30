@@ -562,6 +562,7 @@ def main() -> None:
     from fastapi.staticfiles import StaticFiles
 
     from roottwin.rooms import router as rooms_router
+    from roottwin.voice import router as voice_router
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--simulate", action="store_true", help="a simulated PLC on this computer instead of the plant in config/enterprise.yaml")
     p.add_argument("--pack", help="plant file for --simulate (default: config/plants/roottwin-line.json)")
@@ -596,6 +597,7 @@ def main() -> None:
         app.include_router(standin)
     app.include_router(auth.router)
     app.include_router(rooms_router)
+    app.include_router(voice_router)
     app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True))
     host = os.environ["ROOTTWIN_HOST"] = "0.0.0.0" if a.network else "127.0.0.1"
     url = f"http{'s' if a.certificate else ''}://127.0.0.1:{a.port}/?ops=live"

@@ -12,10 +12,10 @@ const alone = (sc: Scenario) => { const s = new Session(plants[sc.plant], sc, fa
 /** How often this player had to say yes to the same plan twice in a row. */
 export const asked = { twice: 0 };
 /** A careful player: answers questions, approves what the Guard accepts, locks out in the right order, reports what is on the bench. */
-export function careful(g: Game, every = 20) {
+export function careful(g: Game, every = 20, look?: () => void) {
   const last = new Map<number, string>(); asked.twice = 0;
   while (!g.over) {
-    g.jump(every);
+    g.jump(every); look?.();
     if (g.work) { for (let i = 0; i < LOCKOUT.length; i++) g.lock(i); g.swapped(); g.report(g.bench(), g.strange()?.name); }
     for (const c of g.agents.open()) {
       if (c.ask && g.hands()[0]) g.check(g.hands()[0].id, c.ask.comp, c.ask.tool, c.id);

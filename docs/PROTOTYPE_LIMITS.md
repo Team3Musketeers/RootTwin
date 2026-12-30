@@ -17,6 +17,7 @@ customer.
 | **Agents that act alone** | They may write one thing to a controller: a lower speed, if the plant names the node for it, the manager has allowed it and the record of the agents is good enough. Back up only when a person says so. Everything else is an errand for a person | The plant's approval, and limits that the PLC enforces |
 | **Security** | Login with roles that may do as little as their work needs, encrypted OPC UA with certificates, a journal in which a changed entry shows. A second agent that had not written the code reviewed it and found fifteen faults, all repaired | Certificates for the web page, the user directory of the company, a zone model such as IEC 62443, a test by outsiders |
 | **Availability** | One program that starts again by itself and goes on where it stopped | Redundancy, monitoring, updates without a stop |
+| **Languages** | English and French on all pages of the control room. A test looks for gaps in what the agents say during nine whole shifts. Buttons and panels were only checked by clicking through the pages: what was missed there stays English. No maintenance professional has read the wording | A review by the people who use it, more languages |
 | **Rules** | No certification of any kind | Machinery Regulation (EU) 2023/1230, AI Act, works council, legal advice |
 
 RootTwin stays **outside the safety chain** on purpose. It reads, calculates and advises. It never reads or writes a safety signal.
@@ -98,8 +99,11 @@ every five minutes and called a person 2.3 times in 72 days per line. In the fir
 - The live page on a phone in a real Wi-Fi, a GitHub Codespace, a microphone at a real machine.
 - The start files do work on a computer that has never seen the project: GitHub starts `Start-Live-Plant.cmd` on a fresh Windows computer after every change
   ([fresh-computer.yml](../.github/workflows/fresh-computer.yml)), and after about a minute the page, the agents and the simulated controller were there.
-- A language model in the control room. All sentences there come from templates, all decisions from tested code. The maintenance copilot of the 3D factory
-  can use one, see the README.
+- **The real language model in the control room.** Without credentials all sentences come from templates. With them a model may pick the question and put the answer into words, never
+  decide. That was tested with a stand-in that answers in the same format, not with the real model. The guard compares numbers, times and shares with the facts. **It does not check the
+  meaning of a sentence:** a right number in a wrong sentence would pass. That is why the calculated answer always stays below.
+- A test at a real machine and a talk with a technician. Both are prepared in [FIELD_KIT.md](FIELD_KIT.md).
+- The prices. No customer has seen them ([BUSINESS_MODEL.md](BUSINESS_MODEL.md)).
 - More than one line per server.
 - Branches, rework loops and machines that two lines share.
 

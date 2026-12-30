@@ -1,19 +1,9 @@
-# RootTwin — 3D factory digital twin: AI fault detection, diagnosis & guided repair
+# RootTwin: agents that prevent the breakdown, people who decide
 
-Capgemini hackathon · team of 3 · 13 working days (23 Nov → 9 Dec 2026).
+Capgemini Techathon 2026, final · Team3Musketeers, three people
 
-A simulated 6-machine production line streams sensor data over MQTT. You **run the production from a
-3D factory** (orders, speed, buffers, workers, faults) while AI modules detect anomalies, find the root
-cause, decide which worker repairs what (RL), and an LLM copilot explains *why* and *what to do*.
-
-```
-            ┌──────────── commands (cmd topic) ◄────────── API :8000 ◄── 3D UI (Observer / Play) · RL agent · scenarios
-            ▼                                                  ▲  WebSocket /ws (snapshot ~5/s + alarms)
-line engine (run_line.py) ──MQTT telemetry/event/snapshot──► Mosquitto ──► ingestor ──► TimescaleDB
- stand-in for A's SimPy                                         │
-                                                                └──► live detector ──► explained alarms (event topic)
-                     public datasets (AI4I, C-MAPSS, CWRU) ── loaders ──► TimescaleDB / data/processed
-```
+[Slides](presentation/RootTwin_presentation.pptx) · [film, a minute and a half](presentation/video/RootTwin_demo.mp4) · [try it online](https://team3musketeers.github.io/RootTwin/?ops) ·
+[en français](https://team3musketeers.github.io/RootTwin/?ops&lang=fr)
 
 ## The answer to the jury: the Control room
 
@@ -24,7 +14,7 @@ leaves its own normal, name it, ask the technician for one measurement, try ever
 
 | Page | What it shows |
 |---|---|
-| `?ops` **Control room** | A shift to play as plant manager, maintenance lead and technician, alone or with others on their phones. Nine stories in four plants, your own trouble, or a surprise. A score, and beside it the same shift without agents |
+| `?ops` **Control room** | A shift to play as plant manager, maintenance lead and technician, alone or with others on their phones. It opens with one story, *The quiet bearing*. Behind *More situations*: eight others in four plants, your own trouble, or a surprise. A score, and beside it the same shift without agents |
 | `?ops=show` | The same story by itself, in under a minute |
 | `?ops=live` **Live plant** | Not a game: the same agents listen to a controller, over OPC UA or inside the page. Break a part, they are not told |
 | `?ops=listen` **Listen** | The microphone as a sensor: the watcher learns the sound of a real machine and says when it changes |
@@ -33,8 +23,10 @@ leaves its own normal, name it, ask the technician for one measurement, try ever
 
 - **Start:** `Start-Control-Room.cmd`, or `npm run dev` in `frontend` and open `http://localhost:5173/?ops`. No server needed.
   `Start-Live-Plant.cmd` starts the live plant with a simulated controller that speaks OPC UA.
+- **French or English:** the switch is at the top right, or add `&lang=fr` to the address.
 - **For the jury:** [sixty-second script, French and English](docs/JUDGES_SCRIPT.md) · [research and value](docs/RESEARCH_AND_VALUE_BRIEF.md) ·
-  [what is real and what is not](docs/PROTOTYPE_LIMITS.md)
+  [what is real and what is not](docs/PROTOTYPE_LIMITS.md) · [business model](docs/BUSINESS_MODEL.md)
+- **Still to do by hand:** a test at a real machine and a talk with a technician, [both prepared, in French](docs/FIELD_KIT.md)
 - **For the team:** [how it fits any company](docs/ADAPTABILITY_ARCHITECTURE.md) · [adding a component](docs/COMPONENT_CHECKLIST.md) ·
   [cool laptop and free hosting](docs/HOSTING_AND_PERFORMANCE.md)
 
@@ -42,6 +34,22 @@ In our simulation (207 worn parts, invented prices, weeks squeezed into hours): 
 not keep to our library: 166, 164 and **65**. In a fourth plant that the agents had never met: 55, 56 and **6** of 70. In real time spans it depends on how often somebody looks at every single part: every day 0 of 207, every four weeks 19 to 168,
 agents and a look every week **0 to 3**. On measured data of two other laboratories: the bearing formula is within 0.7 %, the watcher warned in time for one
 milling tool and was no better than an ordinary limit for a second.
+
+### Let the agents talk (optional)
+
+*Ask the agents* works without any language model: it recognises common questions and calculates the answer. With credentials for Claude on **your own server**, people may ask
+in their own words. The model picks which of the tested questions is meant and puts the answer into words. **It decides nothing and calculates nothing:** the server throws a sentence away when it
+contains a number that the agents did not calculate, and the calculated answer always stays below it.
+
+```powershell
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+$env:ANTHROPIC_PROFILE = "default"   # only after ant auth login: tells RootTwin that it may use this sign-in
+.\Start-Control-Room.cmd
+```
+
+- The question and the facts of the shift, first names of the crew included, go to Anthropic. With real names ask the company first. The model needs an account that allows data to be kept for 30 days.
+- At most 30 requests a minute, two per question. Estimated two to three cents a question. The online version never has it.
+- Code and limits: [voice.py](roottwin/voice.py), tests with a stand-in for the model: [test_voice.py](tests/test_voice.py). **The real model has not been asked yet:** try it before you show it.
 
 How it is built: `config/plants/*.json` (one file per plant) → `frontend/src/ops` (`world.ts` engine, `sensors.ts`, `agents/` watcher, diagnostician,
 forecaster, planner, guard, ledger, `library.ts` components, `live/` the night watch, `scene/` 3D, `ui/` pages) and on the server `roottwin/live.py` (night watch, login, journal),
@@ -59,7 +67,22 @@ After updating an existing checkout, restart the launcher to rebuild. In **The L
 
 Keep the terminal open. The [replay](http://127.0.0.1:8026/?warning) and [dispatch demo](http://127.0.0.1:8026/?demo) share one local server when started with Last Warning. Both can run offline after setup. See [the rehearsal guide](docs/LAST_WARNING.md) for test cases, limits and troubleshooting. The standalone server covers both jury demos. Use the full stack below for live MQTT, Twin and Play.
 
-## Run the whole product
+## The 3D factory of the first rounds
+
+A simulated 6-machine production line streams sensor data over MQTT. You **run the production from a
+3D factory** (orders, speed, buffers, workers, faults) while AI modules detect anomalies, find the root
+cause, decide which worker repairs what (RL), and an LLM copilot explains *why* and *what to do*.
+
+```
+            ┌──────────── commands (cmd topic) ◄────────── API :8000 ◄── 3D UI (Observer / Play) · RL agent · scenarios
+            ▼                                                  ▲  WebSocket /ws (snapshot ~5/s + alarms)
+line engine (run_line.py) ──MQTT telemetry/event/snapshot──► Mosquitto ──► ingestor ──► TimescaleDB
+ stand-in for A's SimPy                                         │
+                                                                └──► live detector ──► explained alarms (event topic)
+                     public datasets (AI4I, C-MAPSS, CWRU) ── loaders ──► TimescaleDB / data/processed
+```
+
+### Run the whole product
 
 ```powershell
 docker compose up -d --build        # broker, DB, ingestor, API + 3D app, line, live detector
@@ -448,7 +471,7 @@ calibration; re-run `train_detector.py`, `train_ppo.py` and `benchmark.py` to re
 | **T20** LSTM / TCN | Remaining useful life on C-MAPSS FD001 + fault-type classification (11 faults + healthy) on simulated windows | [roottwin/detection/temporal.py](roottwin/detection/temporal.py), [scripts/train_temporal.py](scripts/train_temporal.py) |
 | **T22** SHAP explanations | Per-alert text: sensors driving the anomaly (SHAP), deviation from normal, candidate faults (signature match re-ranked by the T20 classifier); accuracy of the explanations measured | [roottwin/detection/explain.py](roottwin/detection/explain.py), [scripts/explain_alerts.py](scripts/explain_alerts.py) |
 | **T24** Copilot + RAG | 11 fictional repair manuals (symptoms, diagnosis, LOTO, procedure, restart, parts); BM25 retrieval; Claude Opus 5.5 answers with mandatory citations, or offline extractive mode; guardrail "no source, no answer" | [docs/manuals/](docs/manuals/), [roottwin/copilot.py](roottwin/copilot.py), [scripts/eval_copilot.py](scripts/eval_copilot.py) |
-| **T29** Business model (draft) | 3 offers, measured claims vs claims still to measure, competition, jury Q&A, pitch outline — prices left as placeholders | [docs/BUSINESS_MODEL.md](docs/BUSINESS_MODEL.md) |
+| **T29** Business model | Pilot, line and training with prices as hypotheses between public prices of other products, stopped time that pays for them, what would prove us wrong | [docs/BUSINESS_MODEL.md](docs/BUSINESS_MODEL.md) |
 | Tests | 53 unit tests | [tests/](tests/) |
 
 ## What is done (Person C's tasks + the rest of B's, 27/11)

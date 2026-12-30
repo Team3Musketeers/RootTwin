@@ -1,0 +1,2 @@
+# Only when credentials for Claude are set (ANTHROPIC_API_KEY or ANTHROPIC_PROFILE): the voice of the agents, roottwin/voice.py.
+anthropic==2.25.0

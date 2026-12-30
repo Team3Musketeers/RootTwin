@@ -16,6 +16,7 @@ WEB = ROOT / "frontend"
 DIST = WEB / "dist"
 REQUIREMENTS = ROOT / "requirements-demo.txt"
 LIVE = ROOT / "requirements-live.txt"
+VOICE = ROOT / "requirements-voice.txt"
 
 
 def run(*args, cwd=ROOT):
@@ -51,6 +52,16 @@ def prepare(live=False):
         run(PYTHON, "-m", "pip", "install", "--disable-pip-version-check",
             "--only-binary=:all:", "-r", REQUIREMENTS, "-r", LIVE)
         stamp.write_text(digest([REQUIREMENTS, LIVE]))
+    # a language model may put the answers of the agents into words. Without credentials nobody needs the package, and without the
+    # package everything else runs
+    stamp = ENV / "voice.txt"
+    if any(os.getenv(v) for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE")) and not matches(stamp, digest([VOICE])):
+        print("Installing what the voice of the agents needs...", flush=True)
+        try:
+            run(PYTHON, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", "-r", REQUIREMENTS, "-r", VOICE)
+            stamp.write_text(digest([VOICE]))
+        except subprocess.CalledProcessError:
+            print("That did not work. The agents answer without a language model.", flush=True)
     manifests = [WEB / "package-lock.json", WEB / "package.json"]
     files = [p for folder in (WEB / "src", WEB / "public", ROOT / "config") for p in folder.rglob("*") if p.is_file()]       # config: the plant packs
     key = digest(files + manifests + [WEB / "index.html", WEB / "vite.config.ts", WEB / "tsconfig.json"])

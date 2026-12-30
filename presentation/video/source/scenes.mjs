@@ -1,198 +1,87 @@
-// The 2-minute jury demo, shot in the live twin: node scenes.mjs <dir>. Writes demo_video.mp4 (no audio) + cues.json.
+// The demo video, shot in the Control room: node scenes.mjs <folder>. Writes demo_video.mp4 (no sound) and cues.json.
+// DRY=1 SNAPDIR=<folder> plays everything without filming and takes a few pictures: a minute instead of ten.
 import { readFileSync, writeFileSync } from "node:fs";
-import { open, recorder, encoder, FPS } from "./rec.mjs";
+import { encoder, FPS, go, open, recorder } from "./rec.mjs";
 
-const dir = process.argv[2];
-const DUR = JSON.parse(readFileSync(dir + "/durations.json", "utf8"));
-const LINE = Object.fromEntries(JSON.parse(readFileSync(dir + "/lines.json", "utf8")).map((l) => [l.id, l]));
-const J = JSON.stringify;
+const dir = process.argv[2], J = JSON.stringify, at = process.env.URL ?? "http://localhost:5199/";
+const DUR = JSON.parse(readFileSync(dir + "/durations.json", "utf8")), LINE = Object.fromEntries(JSON.parse(readFileSync(dir + "/lines.json", "utf8")).map((l) => [l.id, l]));
+const c = await open(dir, at + "?ops&lang=fr"), ev = (js) => c.evaluate(js);
+const enc = process.env.DRY ? { write: async () => {}, end: async () => {} } : encoder(dir + "/demo_video.mp4"), rec = recorder(c, enc), t0 = Date.now();
+const log = (m) => console.log(`[${rec.t.toFixed(1)}s in the film, ${((Date.now() - t0) / 1000).toFixed(0)}s of work] ${m}`);
 
-const c = await open(dir);
-const ev = (js) => c.evaluate(js);
-await ev("__gfx.set('high'); 1");
-console.log(await ev(readFileSync(dir + "/overlay.js", "utf8")));
-const enc = process.env.DRY ? { write: async () => {}, end: async () => {} } : encoder(dir + "/demo_video.mp4");
-const rec = recorder(c, enc);
-const t0 = Date.now();
-const log = (m) => console.log(`[${rec.t.toFixed(1)}s v / ${((Date.now() - t0) / 1000).toFixed(0)}s real] ${m}`);
-
-// ---- camera tween (per-frame hook) ----
-const easeIO = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-const easeSine = (u) => -(Math.cos(Math.PI * u) - 1) / 2;
-let tween = null;
-const camNow = async () => J(await ev(`(() => { const C = __camera.controls, V = C.camera.position.constructor, p = C.getPosition(new V()), t = C.getTarget(new V()); return [p.x, p.y, p.z, t.x, t.y, t.z]; })()`));
-async function cam(from, to, sec, ease = easeSine) {
-  const a = from ?? JSON.parse(await camNow());
-  if (from) await ev(`__camera.controls.setLookAt(${a.join(",")}, false); 1`);
-  tween = { a, b: to, n: Math.max(1, Math.round(sec * FPS)), i: 0, ease };
-}
-rec.hooks.add(async () => {
-  if (!tween) return;
-  const u = Math.min(1, ++tween.i / tween.n), e = tween.ease(u);
-  const v = tween.a.map((x, k) => x + (tween.b[k] - x) * e);
-  await ev(`__camera.controls.setLookAt(${v.join(",")}, false); 1`);
-  if (u >= 1) tween = null;
-});
-
-// ---- captions + narration cues ----
-const cues = [];
-let capOff = null;
+// ---- captions and spoken lines
+const cues = []; let off = null;
 function say(id, chap) {
-  if (process.env.DRY) rec.snapAt(rec.t + 2.5, "dry_" + id);
-  cues.push({ id, t: rec.t, dur: DUR[id], cap: LINE[id].cap, chap });
-  log("say " + id);
-  if (chap !== false) { ev(`__ov.caption(${J(chap)}, ${J(LINE[id].cap)})`); capOff = rec.t + DUR[id] + 0.5; }
+  if (process.env.DRY) rec.snapAt(rec.t + DUR[id] * 0.8, id);
+  cues.push({ id, t: rec.t, dur: DUR[id], cap: LINE[id].cap, say: LINE[id].say, chap }); log("say " + id);
+  if (LINE[id].cap && chap) { ev(`__ov.caption(${J(chap)}, ${J(LINE[id].cap)})`); off = rec.t + DUR[id] + 0.5; }
 }
-rec.hooks.add(async () => { if (capOff !== null && rec.t >= capOff) { capOff = null; await ev("__ov.caption(null)"); } });
-const until = async (tEnd) => { while (rec.t < tEnd) await rec.frame(); };
+rec.hooks.add(async () => { if (off !== null && rec.t >= off) { off = null; await ev("__ov.caption(null)"); } });
+const until = async (t) => { while (rec.t < t) await rec.frame(); };
+const when = async (js, sec, what) => { const end = rec.t + sec; while (rec.t < end) { if (await ev(js)) return true; await rec.frame(); } log("still waiting for " + what); return false; };
 
-// ---- cursor ----
-const cur = { x: 1280, y: 820, shown: false };
-async function moveTo(text, sec = 0.8, exact = false) {
-  const r = await ev(`__ov.rect(${J(text)}, ${exact})`);
-  if (!r) throw new Error("no element: " + text);
+// ---- the cursor
+const cur = { x: 900, y: 600, shown: false }, ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2), mouse = (type, more = {}) => c.send("Input.dispatchMouseEvent", { type, x: cur.x, y: cur.y, ...more });
+async function glide(x, y, sec, more) {
   if (!cur.shown) { await ev(`__ov.cursor(${cur.x}, ${cur.y}); __ov.cursorShow(true)`); cur.shown = true; }
-  const [x0, y0] = [cur.x, cur.y], n = Math.max(1, Math.round(sec * FPS));
-  for (let i = 1; i <= n; i++) {
-    const e = easeIO(i / n);
-    cur.x = x0 + (r[0] - x0) * e; cur.y = y0 + (r[1] - y0) * e;
-    await ev(`__ov.cursor(${cur.x}, ${cur.y})`);
-    await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cur.x, y: cur.y });
-    await rec.frame();
-  }
+  const x0 = cur.x, y0 = cur.y, n = Math.max(1, Math.round(sec * FPS));
+  for (let i = 1; i <= n; i++) { const e = ease(i / n); cur.x = x0 + (x - x0) * e; cur.y = y0 + (y - y0) * e; await ev(`__ov.cursor(${cur.x}, ${cur.y})`); await mouse("mouseMoved", more); await rec.frame(); }
 }
-async function click() {
-  await ev(`__ov.ripple(${cur.x}, ${cur.y})`);
-  for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, x: cur.x, y: cur.y, button: "left", clickCount: 1 });
-}
-const hideCursor = async () => { await ev("__ov.cursorShow(false)"); cur.shown = false; };
-const park = async () => { await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1919, y: 600 }); };
+async function to(text, sec = 0.8) { const r = await ev(`__ov.rect(${J(text)}, false)`); if (!r) throw new Error("no such button: " + text); await glide(r[0], r[1], sec); }
+async function click() { await ev(`__ov.ripple(${cur.x}, ${cur.y})`); await mouse("mousePressed", { button: "left", clickCount: 1 }); await mouse("mouseReleased", { button: "left", clickCount: 1 }); }
+const hide = async () => { await ev("__ov.cursorShow(false)"); cur.shown = false; }, there = (text) => `!!__ov.rect(${J(text)}, false)`, reads = (text) => `document.body.innerText.includes(${J(text)})`;
 
-// ================= off camera: set the stage =================
-await ev("__btn('Hide the hierarchy panel'); __btn('Hide the inspector panel'); 1");
-await park();
-await ev("__ov.fade(1, 0)");
-await ev("__camera.controls.setLookAt(-36, 16, 31, 2, 0.5, -1, false); 1");
-await rec.skip(2, 33);
-
-// S1 intro: title card over a slow push-in
-let s = rec.t;
-await ev("__ov.layer('title', true)");
-await cam([-36, 16, 31, 2, 0.5, -1], [-22, 10, 20, 2, 0.5, -1], 9.2);
-await ev("__ov.fade(0, 1.4)");
-await until(s + 0.9); say("intro", false);
-await until(s + 7.9); await ev("__ov.layer('title', false)");
-await until(s + 8.8);
-
-// S2 the line: glide from the infeed to the welding cell
-s = rec.t;
-await cam([-31, 6.2, 12.5, -20, 1.1, 0], [9, 4.6, 10.5, 17.5, 1.3, 0], 13.2);
-await until(s + 0.5); say("line", "La ligne");
-await until(s + 13.2);
-
-// S3 alarm: wide view, inject the bearing wear, the press lights up
-s = rec.t;
-await cam([-2, 14, 24, 0, 0.5, -1.5], [-1, 12.6, 21.6, 1, 0.5, -1.5], 9.5);
-await until(s + 0.4); say("alarm", "Détecter");
-await until(s + 3.4); await ev("__S().injectFault('PRS','PRS-INBRG'); 1"); log("fault injected");
-await until(s + 6.4);
-await moveTo("Locate", 1.3);
-await until(s + 8.3);
-
-// S4 locate: one click isolates and explodes the press, the bearing in red
-s = rec.t;
-tween = null;
-await click(); log("locate clicked");
-await until(s + 0.3); say("locate", "Localiser");
-await until(s + 2.0); await hideCursor(); await park();
-await until(s + 7.8);
-
-// S5 measure: thermal camera, part card, copilot from the manuals
-s = rec.t;
-await ev("__btn('Show the inspector panel'); 1");
-await until(s + 0.4);
-await moveTo("Thermal", 1.0);
-await click(); log("thermal");
-await until(s + 1.6); say("measure", "Diagnostiquer");
-await until(s + 6.2);
-await moveTo("Ask the maintenance copilot", 1.1);
-await click(); log("copilot asked");
-await until(s + 1.6 + DUR.measure + 1.0);
-
-// S6 lockout: the repair starts with LOTO, four checks in order
-s = rec.t;
-await moveTo("Repair", 0.9, true);
-await click(); log("repair");
-await until(s + 1.3); say("loto", "Sécuriser");
-for (const step of ["Stop the machine", "Lock and tag", "Release stored energy", "Verify zero energy"]) {
-  await rec.hold(0.45);
-  await moveTo(step, 0.65);
-  await click(); log(step);
-}
-await rec.hold(0.6);
-await moveTo("Locked out: take it apart", 0.7);
-await until(Math.max(rec.t, s + 1.3 + DUR.loto + 0.3));
-await click(); log("take apart");
-
-// S7 bench: teardown to the cart, worn part to scrap, new part from the crate, refit in order, test run
-s = rec.t;
-await rec.hold(0.3);
-await hideCursor(); await park();
-await cam(null, [6.8, 5.2, 9.2, 3.6, 1.6, 2.6], 2.4, easeIO);
-await until(s + 0.6); say("bench", "Réparer");
-for (let i = 0; i < 600 && (await ev("__bench.s ? __bench.s.phase : 'none'")) === "teardown"; i++) await rec.frame();
-log("phase " + (await ev("__bench.s ? __bench.s.phase : 'none'")));
-await rec.hold(0.5);
-let first = true;
-for (let i = 0; i < 30 && (await ev("__bench.s ? __bench.s.phase : 'none'")) === "assemble"; i++) {
-  await moveTo("Auto-place next", first ? 0.8 : 0.25); first = false;     // the button moves as the step text changes
-  await click();
-  await rec.hold(0.7);
-}
-log("phase " + (await ev("__bench.s ? __bench.s.phase : 'none'")));
-await rec.hold(0.4);
-await moveTo("Remove the lock and test run", 0.8);
-await click(); log("test run");
-await until(Math.max(rec.t + 1.6, s + 0.6 + DUR.bench + 0.6));
-await hideCursor();
-
-// S8 game: off camera reset + start a shift, fast-forward to the first AI early warnings
-await ev("__ov.fade(1, .45)"); await rec.hold(0.5);
-await c.key("Escape"); await c.key("Escape");
-log(await ev("__btn('Reset', true)"));
-await rec.skip(0.5, 33);
-log(await ev("__btn('Start shift')"));
-await rec.skip(14, 100);
-await ev("__camera.controls.setLookAt(-12, 7.5, 13, -2, 1, -1, false); 1");
-log(await ev("[__btn('Show the inspector panel'), __btn('Jobs')].join(' | ')"));
-await park();
-await rec.skip(0.6, 33);
-s = rec.t;
-await cam(null, [-10.5, 6.6, 11.2, -1.5, 1, -1], 5.2);
-await ev("__ov.fade(0, .5)");
-await until(s + 0.6); say("game", "S'entraîner");
-await until(s + 4.2);
-await moveTo("Accept & go", 1.1);
-tween = null;                                                        // let the app fly the camera to the job's machine
-await click(); log("job accepted");
-await until(s + 6.6); await hideCursor(); await park();
-await until(s + 0.6 + DUR.game + 0.8);
-
-// S9 results: the numbers over the running line
-s = rec.t;
-await ev("__camera.spin = true; __ov.layer('stats', true); 1");
-await until(s + 0.7); say("results", false);
-await until(s + 0.7 + DUR.results + 1.0);
-
-// S10 end card
-s = rec.t;
-await ev("__ov.layer('stats', false); __ov.layer('outro', true); 1");
-await until(s + 0.8); say("outro", false);
-await until(s + 0.8 + DUR.outro + 0.9);
-await ev("__ov.fade(1, 1.1)");
-await rec.hold(1.4);
+// ================= the film
+let s;
+await ev("__ov.fade(1, 0); __ov.layer('title', true)"); await rec.skip(1.5, 33);
+await ev("__ov.fade(0, 1)");
+// 1 the question
+s = rec.t; await until(s + 0.8); say("intro");
+await until(s + 0.8 + 5.4); await ev("__ov.late('title')");
+await until(s + 0.8 + DUR.intro + 0.7); await ev("__ov.layer('title', false)");
+// 2 the agents notice
+await rec.hold(0.7); await to("Commencer le poste", 0.9); await click(); await rec.hold(1.2);
+s = rec.t; say("seen", "Voir");
+await to("Suivant", 1.0); await click(); log("next");
+await until(s + 4.6); await click(); log("next");
+await when(there("Y aller"), 6, "the question"); await hide();
+await until(s + DUR.seen + 0.8);
+// 3 one question to a person
+s = rec.t; say("ask", "Vérifier"); await until(s + 3.2);
+await to("Y aller", 1.0); await until(s + 5.6); await click(); log("sent");
+await until(s + DUR.ask + 0.4);
+if (!(await when(there("Approuver"), 3, "the plan"))) { await to("Suivant", 0.6); await click(); await when(there("Approuver"), 6, "the plan"); }
+await rec.hold(0.8);
+// 4 the future of the part
+s = rec.t; say("future", "Prévoir");
+const marks = await ev(`(() => { const i = document.querySelector('input.cursor-ew-resize'), r = i.getBoundingClientRect(), L = [...i.parentElement.querySelectorAll('svg line')].map((l) => l.getBoundingClientRect().x); return { y: r.y + r.height * .6, now: L[L.length - 1], marks: L.slice(0, -1).sort((a, b) => a - b) }; })()`); log(J(marks));
+await glide(marks.now + 1, marks.y, 1.0); await mouse("mousePressed", { button: "left", clickCount: 1 });
+const held = { button: "left", buttons: 1 }, person = marks.marks[marks.marks.length - 2], end = marks.marks[marks.marks.length - 1];
+await until(s + 4.2); await glide(person, marks.y, 2.2, held); await until(s + 7.4); await glide(end, marks.y, 1.0, held);
+await until(s + DUR.future + 0.5); await glide(marks.now + 5, marks.y, 0.8, held); await mouse("mouseReleased", { button: "left", clickCount: 1 });
+// 5 the plan, its price, a yes
+if (!(await ev(there("Approuver")))) { await to("Responsable", 0.6); await click(); await rec.hold(0.4); }
+s = rec.t; say("plan", "Décider");
+await until(s + 1.6); await to("si rien n'est fait", 1.0); await until(s + 5.4); await to("entretien de nuit", 0.9);
+await until(s + 9.8); await to("Approuver", 0.9); await until(s + 11.4); await click(); log("approved");
+await until(s + DUR.plan + 0.8);
+// 6 the night: lockout and swap
+await to("Suivant", 0.7); await click();
+for (let i = 0; i < 4 && !(await when(there("Prévenir les personnes"), 4, "the lockout")); i++) { await to("Suivant", 0.3); await click(); }
+await rec.hold(0.4); s = rec.t; say("lock", "Réparer");
+for (const step of ["Prévenir les personnes", "Arrêter la machine", "Couper l'alimentation", "Poser votre cadenas", "Libérer ce qui reste", "Essayer de démarrer"]) { await to(step, 0.65); await click(); await rec.hold(0.25); }
+log("locked"); await when(there("Commencer le remplacement"), 2, "the swap"); await to("Commencer le remplacement", 0.6); await click(); await hide(); await rec.hold(5.5); await until(s + DUR.lock + 0.6); log("swapped");
+// 7 what it was worth
+s = rec.t; await ev("__ov.layer('stats', true)"); await until(s + 0.6); say("results");
+await until(s + 0.6 + 5.0); await ev("__ov.late('stats')");
+await until(s + 0.6 + DUR.results + 0.7); await ev("__ov.fade(1, .5)"); await rec.hold(0.6);
+// 8 another plant
+await go(c, dir, at + "?ops=connect&lang=fr"); await ev("__ov.fade(1, 0)"); await rec.skip(1, 33); await ev("__ov.fade(0, .6)"); cur.shown = false;
+s = rec.t; await until(s + 0.4); say("plant", "Connecter");
+await to("Atelier de presses", 1.3); await until(s + 2.6); await click(); await rec.hold(0.4); await hide();
+await until(s + 0.4 + DUR.plant + 1.2);
+// 9 the end
+s = rec.t; await ev("__ov.layer('outro', true)"); await until(s + 0.8); say("outro"); await until(s + 0.8 + DUR.outro + 2.2); await ev("__ov.fade(1, .9)"); await rec.hold(1.1);
 
 await enc.end();
-writeFileSync(dir + "/cues.json", J({ total: rec.t, cues }, null, 1));
-log("done, frames " + rec.n);
-c.close();
+writeFileSync(dir + "/cues.json", J({ total: rec.t, cues }, null, 1)); log("done, " + rec.n + " pictures"); c.close();

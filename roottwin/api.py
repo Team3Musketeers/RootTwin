@@ -202,6 +202,10 @@ app.include_router(floor_router)
 from roottwin.rooms import router as rooms_router  # noqa: E402
 
 app.include_router(rooms_router)
+
+from roottwin.voice import router as voice_router  # noqa: E402
+
+app.include_router(voice_router)
 app.include_router(live_router)
 app.include_router(auth.router)
 

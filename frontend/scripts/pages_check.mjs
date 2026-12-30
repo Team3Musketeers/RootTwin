@@ -51,11 +51,12 @@ try {
 
   await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("roottwin.gfx", "eco") } catch {}` });
-  const story = (name) => async () => { await click(name); await click("Start the shift"); await click("Next event"); await see("Open cases"); await drawn(); };
+  const story = (name, more) => async () => { if (more) await click(more); await click(name); await click("Start the shift"); await click("Next event"); await see("Open cases"); await drawn(); };
   const pages = [
     ["3D factory", "", async () => { await see("Preparing the view"); await gone("Preparing the view"); await sleep(1000); }],
     ["control room", "?ops", story("The quiet bearing")],
-    ["a night without people", "?ops", story("Lights out")],
+    ["a night without people", "?ops", story("Lights out", "More situations")],
+    ["control room in French", "?ops&lang=fr", async () => { await click("Commencer le poste"); await click("Suivant"); await see("Dossiers ouverts"); await click("EN"); await see("Open cases"); }],
     ["the show", "?ops=show", async () => { await see("The agents at work"); await drawn(); }],
     ["live plant", "?ops=live", async () => { await click("Start it in this page"); await click("Break something"); await see("signals watched"); await drawn(); }],
     ["listen", "?ops=listen", async () => { await click("No machine here"); await click("Stop"); }],

@@ -125,7 +125,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
     <div className="flex min-h-0 flex-1 flex-col" data-tick={tick}>
       <div className="flex min-h-0 flex-1 max-[820px]:flex-col">
         <Window className="min-w-0 flex-1 max-[820px]:h-[32vh] max-[820px]:flex-none">
-          <Scene far={46}>{scene}</Scene>
+          <Scene far={90}>{scene}</Scene>
           {covered && mine && data && <TimeMachine data={data} value={future ?? data.now} onChange={(t) => setFuture(Math.abs(t - data.now) < 8 ? null : t)} name={low(comp!.name)} />}
           {note && note.kind !== "end" && !covered && <div role="alert" className="rt-drop absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-[4px] border border-hmi-line bg-hmi-bg/95 px-4 py-2 text-title text-hmi-text" style={{ boxShadow: `inset 3px 0 0 var(--color-${note.kind === "stop" || note.kind === "late" ? "alarm" : "sel"})` }}>{note.text}</div>}
           <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">

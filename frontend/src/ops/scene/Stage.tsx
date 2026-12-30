@@ -32,13 +32,16 @@ export function frame(target: THREE.Vector3Tuple, span: number, dir: THREE.Vecto
 export const ROOM = "#1a1e24";
 // One canvas for all tabs: a page puts its scene in (<Scene>), and says where on the page it is seen (<Window>). Changing
 // tabs then costs nothing: no new graphics context, no shaders built twice.
-const stage = { node: null as ReactNode, far: 26, el: null as HTMLElement | null, listeners: new Set<() => void>() }, tell = () => stage.listeners.forEach((l) => l());
+const TABLE = { at: [0, 0, 0] as THREE.Vector3Tuple, half: 1.6 };                                  // what the sun has to light on the component table
+const stage = { node: null as ReactNode, far: 26, sun: TABLE, el: null as HTMLElement | null, listeners: new Set<() => void>() }, tell = () => stage.listeners.forEach((l) => l());
 const useStage = <T,>(read: () => T) => useSyncExternalStore((l) => { stage.listeners.add(l); return () => stage.listeners.delete(l); }, read);
 /** `far`: how far the eye reaches before the room goes dark (m). */
 export function Scene({ children, far = 26 }: { children: ReactNode; far?: number }) {
   useLayoutEffect(() => { stage.node = children; stage.far = far; tell(); return () => { if (stage.node === children) { stage.node = null; tell(); } }; }, [children, far]);
   return null;
 }
+/** The sun throws shadows around `at`, `half` metres to every side. Returns the undo. */
+export function sunAt(at: THREE.Vector3Tuple, half: number) { const mine = (stage.sun = { at, half }); tell(); return () => { if (stage.sun === mine) { stage.sun = TABLE; tell(); } }; }
 export function Window({ children, className = "" }: { children?: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { const el = ref.current; stage.el = el; tell(); return () => { if (stage.el === el) { stage.el = null; tell(); } }; }, []);
@@ -68,8 +71,7 @@ function OpsCanvas({ children, far }: { children: ReactNode; far: number }) {
         <fog attach="fog" args={[ROOM, far * 0.42, far]} />
         <hemisphereLight args={["#e8f0fa", "#565d68", 1.15]} />
         <SoftLight />
-        <directionalLight position={[3.5, 7, 4]} intensity={3.1} color="#fff1dc" castShadow={g.shadows} shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.012}
-                          shadow-camera-left={-1.6} shadow-camera-right={1.6} shadow-camera-top={1.6} shadow-camera-bottom={-1.6} shadow-camera-far={20} />
+        <Sun />
         <Suspense fallback={null}><Environment files={asset("hdri/industrial_pipe_and_valve_01_1k.hdr")} environmentIntensity={ENVIRONMENT * 1.35} /></Suspense>
         {children}
         <Aspect />
@@ -81,6 +83,19 @@ function OpsCanvas({ children, far }: { children: ReactNode; far: number }) {
   );
 }
 
+const SUN = new THREE.Vector3(3.5, 7, 4);
+function Sun() {
+  const g = useGfx(), { at, half } = useStage(() => stage.sun), ref = useRef<THREE.DirectionalLight>(null), size = half > 4 ? 2048 : 1024;
+  useLayoutEffect(() => {
+    const l = ref.current!, c = l.shadow.camera, away = Math.max(1, half / 5);
+    l.position.copy(SUN).multiplyScalar(away).add(l.target.position.set(...at)); l.target.updateMatrixWorld();
+    Object.assign(c, { left: -half, right: half, top: Math.min(half, 7), bottom: -Math.min(half, 7), near: 0.5, far: 20 * away }); c.updateProjectionMatrix();
+    l.shadow.normalBias = 0.012 * Math.max(1, half / 4); l.shadow.bias = -0.0004;
+    if (l.shadow.mapSize.x !== size) { l.shadow.mapSize.set(size, size); l.shadow.map?.dispose(); l.shadow.map = null; }
+    markActive(300);
+  }, [at, half, size]);
+  return <directionalLight ref={ref} intensity={3.1} color="#fff1dc" castShadow={g.shadows} />;
+}
 const GRANITE = new THREE.MeshStandardMaterial({ color: "#2c3138", roughness: 0.46, metalness: 0.05 });
 const Aspect = () => {
   const a = useThree((s) => s.size.width / Math.max(1, s.size.height));

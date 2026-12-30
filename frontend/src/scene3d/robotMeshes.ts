@@ -18,7 +18,7 @@ import { WELD_SCALE, PAL_SCALE } from "../twin/machines/cells";
 import { glbKey } from "./models";
 import { asset } from "../web";
 
-interface RobotSpec { prefix: string; dir: string; scale: number; a4dz: number; flange: number; paint: string }
+export interface RobotSpec { prefix: string; dir: string; scale: number; a4dz: number; flange: number; paint: string }
 /** machine id -> arms on it */
 export const ROBOT_MODELS: Record<string, RobotSpec[]> = {
   WLD: [
@@ -27,7 +27,7 @@ export const ROBOT_MODELS: Record<string, RobotSpec[]> = {
   ],
   PAL: [{ prefix: "PAL.R", dir: "kr120r2500pro", scale: PAL_SCALE, a4dz: -0.041, flange: 0.215, paint: "#f2b705" }],
 };
-const LINKS = ["base_link", "link_1", "link_2", "link_3", "link_4", "link_5", "link_6"];
+export const LINKS = ["base_link", "link_1", "link_2", "link_3", "link_4", "link_5", "link_6"];
 const PART = ["base", "j1", "j2", "j3", "j4", "j5", "j6"];
 /** procedural extras that the real castings already contain -> the part whose mesh now shows them */
 const HOSTS: Record<string, string> = { jbox: "base", j1m: "j1", j2m: "j2", j2r: "j2", cb: "j2", cbSpring: "j2", j3m: "j3", j3r: "j3", dress: "j3" };
@@ -38,7 +38,7 @@ for (const specs of Object.values(ROBOT_MODELS)) for (const r of specs) for (con
 }
 
 /** link mesh (Collada scene) -> one geometry in our joint frame, KUKA paint replaced by the robot's colour. */
-function bake(scene: THREE.Object3D, link: number, r: RobotSpec): THREE.BufferGeometry {
+export function bake(scene: THREE.Object3D, link: number, r: RobotSpec): THREE.BufferGeometry {
   scene.updateMatrixWorld(true);                              // ColladaLoader already turned Z-up into Y-up
   const paint = new THREE.Color(r.paint);
   const parts: THREE.BufferGeometry[] = [];

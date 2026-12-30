@@ -1,15 +1,16 @@
 // A plant pack as a place: every station becomes a base frame with its drive built from the component models, one after
-// the other along the shaft, and behind it the outline of the machine it moves. No drawing is needed for a new company.
+// the other along the shaft, and behind it the machine it moves (machines.ts). No drawing is needed for a new company.
 import * as THREE from "three";
 import { geometryFor } from "../../scene3d/cad";
 import { mergePieces, trs, type Finish, type Piece } from "../../scene3d/merge";
 import { finishOf } from "../../scene3d/paint";
-import type { MachineKind, Plant, Station } from "../pack";
+import type { Plant, Station } from "../pack";
 import { AXIS, BESIDE, modelOf, type Model } from "./models";
 
 export const PITCH = 4.4, K = 1.45;                                         // distance between stations; the drives are drawn 1.45 times bigger than the machines, to be readable
 export const DECK = 0.2 * K, SHAFT = DECK + AXIS * K;                       // height of the base frame, height of the shafts
-const BACK = -1.9, BELT_Y = 0.95;                                          // where the products travel
+export const BACK = -1.9;
+const BELT_Y = 0.95;                                          // where the products travel
 export interface Place { comp: number; model: Model; x: number; y: number; z: number }
 export interface Bay { station: Station; x: number; width: number; places: Place[]; units: number[] }      // units: z of each machine of a group
 
@@ -54,26 +55,13 @@ export function conveyor(bays: Bay[]) {
 }
 export const track = (bays: Bay[]) => ({ x0: bays[0].x - PITCH * 0.72, x1: bays[bays.length - 1].x + PITCH * 0.72, y: BELT_Y + 0.11, z: BACK });
 
-/** Outline of the machine that a drive moves, drawn like a blueprint: faint volume, clear edges. */
-export function outline(kind: MachineKind) {
-  const g: [THREE.BufferGeometry, THREE.Matrix4][] = [], add = (geo: THREE.BufferGeometry, m: THREE.Matrix4) => g.push([geo, m]), sharp = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d), tube = (r: number, h: number, r2 = r, seg = 20) => new THREE.CylinderGeometry(r2, r, h, seg);
-  const z = BACK;
-  if (kind === "press") { for (const s of [-1, 1]) add(sharp(0.28, 2.5, 0.9), M(s * 0.85, 1.25, z)); add(sharp(2, 0.5, 1), M(0, 2.6, z)); add(sharp(1.3, 0.34, 0.7), M(0, 1.75, z)); add(tube(0.18, 0.5), M(0, 2.15, z)); }
-  if (kind === "mill") { add(sharp(2.3, 2.1, 1.2), M(0, 1.05, z)); add(sharp(0.9, 0.9, 0.04), M(-0.25, 1.35, z + 0.61)); add(sharp(0.36, 0.6, 0.06), M(0.9, 1.4, z + 0.62)); }
-  if (kind === "carousel") { add(tube(0.95, 0.3, 0.95, 32), M(0, 0.75, z)); add(tube(0.95, 0.12, 0.95, 32), M(0, 1.9, z)); add(tube(0.18, 1.3), M(0, 1.3, z)); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; add(tube(0.035, 0.36, 0.035, 8), M(Math.cos(a) * 0.82, 1.1, z + Math.sin(a) * 0.82)); } }
-  if (kind === "conveyor") { add(sharp(2.4, 0.16, 0.7), M(0, 1.02, z)); for (const s of [-1, 1]) add(tube(0.14, 0.7), M(s * 1.15, 1.02, z, Math.PI / 2)); add(sharp(0.5, 0.6, 0.6), M(0.3, 1.5, z)); }
-  if (kind === "tank") { for (const s of [-0.6, 0.6]) { add(tube(0.5, 1.7, 0.5, 28), M(s, 1.25, z)); add(tube(0.5, 0.22, 0.2, 28), M(s, 2.2, z)); } add(tube(0.07, 1.2), M(0, 0.5, z, 0, 0, Math.PI / 2)); }
-  if (kind === "pumpset") { add(tube(0.2, 3.6, 0.2, 20), M(0, 1.7, z, 0, 0, Math.PI / 2)); for (const s of [-0.9, 0, 0.9]) add(tube(0.13, 1.2), M(s, 1.05, z)); add(sharp(0.5, 0.5, 0.4), M(0, 1.7, z)); }
-  if (kind === "robot") { add(tube(0.34, 0.5, 0.28, 20), M(-0.3, 0.25, z)); add(sharp(0.26, 1.1, 0.26), M(-0.18, 1.0, z, 0, 0, -0.25)); add(sharp(1.1, 0.22, 0.22), M(0.42, 1.62, z, 0, 0, -0.2)); add(tube(0.05, 0.4, 0.02, 10), M(0.98, 1.3, z)); add(sharp(2.4, 0.04, 1.3), M(0, 2.2, z)); }
-  if (kind === "packer") { for (const s of [-1, 1]) for (const d of [-1, 1]) add(sharp(0.1, 2.3, 0.1), M(s * 1.05, 1.15, z + d * 0.5)); add(sharp(2.2, 0.14, 1.1), M(0, 2.3, z)); add(sharp(0.7, 0.4, 0.6), M(0.1, 1.75, z)); add(sharp(0.9, 0.7, 0.8), M(0, 1.3, z)); }
-  const solid = new THREE.BufferGeometry(), edges: number[] = [], pos: number[] = [], v = new THREE.Vector3();
-  for (const [geo, m] of g) {
-    const f = geo.toNonIndexed().attributes.position, e = new THREE.EdgesGeometry(geo, 28).attributes.position;
-    for (let i = 0; i < f.count; i++) { v.fromBufferAttribute(f, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); }
-    for (let i = 0; i < e.count; i++) { v.fromBufferAttribute(e, i).applyMatrix4(m); edges.push(v.x, v.y, v.z); }
-  }
-  solid.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  return { solid, edges: new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(edges, 3)) };
+/** Water travels in a pipe, not in boxes on a belt. */
+export const piped = (plant: Plant) => plant.stations.some((s) => s.machine === "pumpset");
+export function pipeline(bays: Bay[]) {
+  const p: Piece[] = [], add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, finish: Finish) => p.push({ id: String(p.length), geometry, matrix, finish }), { x0, x1 } = track(bays), PIPE: Finish = { color: "#2b5c95", rough: 0.4, metal: 0.14, relief: 0.3 }, RING: Finish = { color: "#a4abb4", rough: 0.32, metal: 0.92 };
+  add(cyl(0.2, x1 - x0), M((x0 + x1) / 2, BELT_Y, BACK, 0, 0, Math.PI / 2), PIPE);
+  for (const b of bays) for (const s of [-1, 1]) { const x = b.x + s * (PITCH / 2 - 0.35); for (const d of [-0.025, 0.025]) add(cyl(0.29, 0.035), M(x + d, BELT_Y, BACK, 0, 0, Math.PI / 2), RING); add(box(0.09, BELT_Y - 0.2, 0.09, 0.006), M(x - s * 0.4, (BELT_Y - 0.2) / 2, BACK), DECKS); add(box(0.34, 0.04, 0.3, 0.006), M(x - s * 0.4, 0.02, BACK), DECKS); add(box(0.2, 0.05, 0.42, 0.01), M(x - s * 0.4, BELT_Y - 0.2, BACK), DECKS); }
+  return mergePieces(p).geometry;
 }
 
 // ------------------------------------------------------------------ a component as few meshes as possible

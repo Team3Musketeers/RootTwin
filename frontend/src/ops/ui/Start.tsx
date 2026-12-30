@@ -31,7 +31,7 @@ export function Start({ plants, own: first, onStart, onTogether, trouble }: { pl
         {own && <div ref={form}><Own plants={plants} first={first ? plants.length - 1 : 0} onChange={setMine} /></div>}
         <div className="sticky bottom-0 mt-auto flex flex-wrap gap-2 border-t border-hmi-line bg-hmi-panel px-4 py-3"><button className={primary} disabled={own && !mine} onClick={() => (own ? mine && onStart(mine.plant, mine.s, false) : onStart(plant, sc!, false))}>Start the shift</button><button className={plain} disabled={own && !mine} onClick={() => (own ? mine && onStart(mine.plant, mine.s, true) : onStart(plant, sc!, true))}>Watch the agents, 1 minute</button>{server && <button className={plain} disabled={own && !mine} onClick={() => (own ? mine && onTogether(mine.plant, mine.s) : onTogether(plant, sc!))}>Play with phones</button>}{trouble && <p role="alert" className="w-full text-body text-warn">{trouble}</p>}</div>
       </aside>
-      <Window className="min-w-0 flex-1 max-[820px]:h-[26vh] max-[820px]:flex-none"><Scene far={46}>{scene}</Scene>
+      <Window className="min-w-0 flex-1 max-[820px]:h-[26vh] max-[820px]:flex-none"><Scene far={90}>{scene}</Scene>
         <p className="pointer-events-none absolute bottom-4 left-4 max-w-[560px] text-body text-hmi-muted max-[820px]:hidden"><span className="cond block text-title font-semibold text-hmi-text">{plant.pack.name}</span>{plant.pack.about}{plant.pack.illustrative && !/assumption/.test(plant.pack.about ?? "") ? " Prices and names are invented." : ""}</p></Window>
     </div>
   );

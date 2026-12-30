@@ -121,7 +121,7 @@ function Preview({ plant }: { plant: Plant }) {
   const scene = useMemo(() => <LineView session={still} focus={null} explode={0} xray={false} mode={null} wear={never} running={yes} onPick={nothing} />, [still]), by = (c: Coverage) => plant.comps.filter((x) => x.coverage === c).length, next = nextSensor(plant);
   useEffect(() => { frame([0, 0.95, -0.7], 3.6, [-0.12, 0.34, 1], false, Math.max(3, n) * 4.4 + 2.4); }, [n]);
   return (
-    <><Scene far={60}>{scene}</Scene>
+    <><Scene far={90}>{scene}</Scene>
       <p className="pointer-events-none absolute inset-x-4 bottom-2.5 text-body text-hmi-muted"><span className="text-hmi-text">{plant.comps.length} parts:</span> {by("direct")} with their own sensor, {by("virtual")} seen from a distance, {by("rounds")} only on rounds.{next && <> Next sensor worth its price: <span className="text-hmi-text">{low(MEASURE[next.measure].name)} on the {low(plant.comps[next.comp].name)} of the {plant.stations[plant.comps[next.comp].station].name}</span>.</>}</p></>
   );
 }

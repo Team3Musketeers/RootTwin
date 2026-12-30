@@ -9,10 +9,10 @@
   "limit": 0.89,
   "could": 0.82,
   "person": 0.94,
-  "inside": 0.97,
+  "inside": 0.98,
   "sureOfHealthy": 1,
   "missed": {
-   "agents": 15,
+   "agents": 18,
    "limit": 87,
    "person": 59
   }
@@ -38,14 +38,14 @@
    "runs": 39,
    "saw": 0.06,
    "named": 0.26,
-   "limit": 0.79,
+   "limit": 0.8,
    "could": 0.86,
    "person": 0.96
   },
   "MOT-ROTOR": {
    "runs": 39,
    "saw": 0.13,
-   "named": 0.76,
+   "named": 0.73,
    "limit": 0.96,
    "could": 0.84,
    "person": 0.94
@@ -61,7 +61,7 @@
   "CPL-ALIGN": {
    "runs": 12,
    "saw": 0.18,
-   "named": 0.23,
+   "named": 0.22,
    "limit": 1,
    "could": 0.86,
    "person": 0.97
@@ -86,7 +86,7 @@
    "runs": 15,
    "saw": 0.08,
    "named": 0.11,
-   "limit": 0.85,
+   "limit": 0.84,
    "could": 0.8,
    "person": 0.93
   },
@@ -125,8 +125,8 @@
   "VLV-STICK": {
    "runs": 12,
    "saw": 0.07,
-   "named": 0.17,
-   "limit": 0.73,
+   "named": 0.15,
+   "limit": 0.72,
    "could": 0.85,
    "person": 1
   },
@@ -149,7 +149,7 @@
   "FAN-DUST": {
    "runs": 20,
    "saw": 0.01,
-   "named": 0.15,
+   "named": 0.14,
    "limit": 0.75,
    "could": 0.81,
    "person": 0.92,

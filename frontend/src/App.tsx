@@ -134,7 +134,7 @@ export default function App() {
     setTimeout(() => cameraApi.view(j.machineId, "34"), 30);
     if (g.on && (j.state === "open" || j.state === "accepted")) {
       if (tool === "select") setToolState("pen");
-      companion.say(`Measure the ${MACHINE[j.machineId].name}: vibration pen on moving parts, multimeter on electrics and sensors. The faulty part reads far outside the normal zone: tag it.`);
+      companion.say(`Measure the ${MACHINE[j.machineId].name}: vibration pen on the housing of what turns, multimeter on electrics and sensors. The faulty part reads far outside the normal zone: tag it.`);
     }
   };
   /** Repair bench: lockout, teardown onto the cart, refit, test run (the job must be diagnosed during a shift). */

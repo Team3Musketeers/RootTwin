@@ -49,9 +49,9 @@ say so. The number that counts is the customer's own: [the interview guide](FIEL
 
 | 207 worn parts, 120 stretches of three days | Good crew | with alarm limits | with agents |
 |---|---|---|---|
-| Breakdowns | 154 | 144 | **21** |
-| Breakdowns in a plant with a bit of everything | 166 | 164 | **65** |
-| Unplanned stop per three days | 306 min | 247 min | **66 min** |
+| Breakdowns | 154 | 144 | **24** |
+| Breakdowns in a plant with a bit of everything | 166 | 164 | **70** |
+| Unplanned stop per three days | 306 min | 247 min | **67 min** |
 
 This is a comparison in our own simulator, with weeks squeezed into hours. **It is not a promise of savings.** The jury's objection belongs next to it: whoever really
 looks at every part every day misses next to nothing ([limits, 4.2](PROTOTYPE_LIMITS.md)). The agents are worth their price where nobody can do that.

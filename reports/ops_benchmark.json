@@ -24,11 +24,11 @@
    },
    "agents": {
     "breakdowns": 5,
-    "stopMinPerShift": 82.6,
-    "costPerShift": 10801,
-    "wastedJobs": 4,
-    "lateMinPerShift": 113.3,
-    "checks": 231
+    "stopMinPerShift": 83.5,
+    "costPerShift": 10788,
+    "wastedJobs": 3,
+    "lateMinPerShift": 113.5,
+    "checks": 232
    }
   },
   "roottwin-line": {
@@ -52,12 +52,12 @@
     "checks": 147
    },
    "agents": {
-    "breakdowns": 1,
-    "stopMinPerShift": 34.1,
-    "costPerShift": 14340,
+    "breakdowns": 4,
+    "stopMinPerShift": 36.5,
+    "costPerShift": 15448,
     "wastedJobs": 2,
-    "lateMinPerShift": 19.6,
-    "checks": 153
+    "lateMinPerShift": 22.3,
+    "checks": 148
    }
   },
   "water-station": {
@@ -83,10 +83,10 @@
    "agents": {
     "breakdowns": 15,
     "stopMinPerShift": 80.3,
-    "costPerShift": 10207,
+    "costPerShift": 10214,
     "wastedJobs": 1,
     "lateMinPerShift": 61.8,
-    "checks": 152
+    "checks": 149
    }
   }
  }

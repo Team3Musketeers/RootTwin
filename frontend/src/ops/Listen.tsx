@@ -86,7 +86,7 @@ export default function Listen() {
       {on && <>
         <section aria-live="polite" className={`mt-5 border-l-4 py-1 pl-4 ${state === "changed" ? "border-warn" : state === "normal" ? "border-hmi-muted" : "border-sel"}`}>
           <h2 className="cond text-[23px] font-semibold leading-7">{!state ? "Waiting for the first sound" : state === "learning" ? `Learning what is normal here, ${left} s` : state === "normal" ? "Normal" : "This is not its normal any more"}</h2>
-          <p className="mt-0.5 text-title text-hmi-muted">{!state || state === "learning" ? "Leave the machine alone, and speak little." : state === "normal" ? "Now change something: hold a card to the blades, press on the housing, slow it down." : heard!.changes.map((c) => `${NAMES[c.band]}: ${dB(c.db)}`).join(", ")}</p></section>
+          <p className="mt-0.5 text-title text-hmi-muted">{!state || state === "learning" ? "Leave the machine alone, and speak little." : state === "normal" ? "Now change something: hold a sheet of paper into the air stream, or slow it down. Keep away from the blades." : heard!.changes.map((c) => `${NAMES[c.band]}: ${dB(c.db)}`).join(", ")}</p></section>
         <Bands h={heard} />
         <figure className="mt-5"><canvas ref={canvas} className="block h-[150px] w-full" role="img" aria-label="Spectrum of the sound, 25 Hz to 16 kHz" /><figcaption className="mt-1 text-meta text-hmi-dim">The sound from low to high. Grey: learned as normal. White: now.</figcaption></figure>
         <div className="mt-5 grid gap-6 min-[720px]:grid-cols-2">

@@ -19,7 +19,8 @@ def ask(monkeypatch):
     pytest.importorskip("anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     voice._asked.clear()
-    voice._day.update(since=0.0, asked=0)
+    voice._day.update(since=0.0, asked=0, others=0)
+    monkeypatch.setattr(voice.auth, "here", lambda request: "x-far" not in request.headers)          # the test client has no address
     sent: list[dict] = []
     box = {"text": "{}", "stop": "end_turn"}
 
@@ -49,7 +50,11 @@ def ask(monkeypatch):
     ("It stops at 03:00.", False, ["3:00"]),
     ("Waiting costs twice as much.", False, ["twice"]),
     ("Cela coûte la moitié.", True, ["moitié"]),
-    ("Il s'arrête dans 24 h.", True, ["24"]),
+    ("Il s'arrête dans 24 h.", True, ["24 h"]),
+    ("There is a twenty percent chance.", False, ["20 %"]),        # spelled out it is a number too
+    ("Il s'arrête dans dix heures.", True, ["10 h"]),
+    ("It will stop in 12 days.", False, ["12 days"]),              # 12 is a share here, not a number of days
+    ("Le roulement neuf arrive avant 02:00.", True, []),           # "neuf" is new, not nine
 ])
 def test_every_number_must_have_been_calculated(text, french, wrong):
     assert voice.invented(text, FACTS, "", french) == wrong
@@ -89,6 +94,17 @@ def test_french_is_asked_for_in_french(ask):
 def test_nobody_can_run_up_a_bill(ask):
     codes = [ask("say", '{"answer": null}').status_code for _ in range(voice.A_MINUTE + 1)]
     assert codes[-1] == 429 and set(codes[:-1]) == {200}
+
+
+def test_another_device_gets_half_and_never_the_last_question(ask):
+    far = [ask.client.post("/voice/say", json={"question": "Why?", "facts": []}, headers={"x-far": "1"}).status_code for _ in range(voice.A_MINUTE // 2 + 1)]
+    assert far[-1] == 429 and set(far[:-1]) == {200}
+    assert ask("say", '{"answer": null}').status_code == 200
+
+
+@pytest.mark.parametrize("facts", [["x" * 601], ["x" * 500] * 25, ["x"] * 81])
+def test_nobody_can_send_a_book(ask, facts):
+    assert ask("say", '{"answer": null}', facts=facts).status_code == 422 and not ask.sent
 
 
 def test_a_forgotten_page_cannot_ask_all_night(ask, monkeypatch):
@@ -146,7 +162,7 @@ def test_the_real_package_sends_what_the_model_expects(monkeypatch):
     monkeypatch.setattr(voice, "_client", None)
     voice._asked.clear()
     try:
-        assert voice.say(voice.Told(question="What does it cost?", facts=FACTS))["text"] == "It costs about €2,300."
+        assert voice.say(voice.Told(question="What does it cost?", facts=FACTS), N(headers={}, client=None))["text"] == "It costs about €2,300."
     finally:
         server.shutdown()
     k = got[0]

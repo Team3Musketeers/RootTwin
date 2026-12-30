@@ -12,8 +12,8 @@ let known: Promise<boolean> | null = null;
 /** Is a model there? Asked once, and only where our server is. */
 export const hasVoice = () => (known ??= network().then(async (n) => { if (!n) return false; const r = await fetch("/voice"); return r.ok && !!((await r.json()) as { on: boolean }).on; }).catch(() => false));
 
-async function post<T>(what: string, body: object): Promise<T | null> {
-  try { const r = await fetch(`/voice/${what}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(40_000) }); return r.ok ? ((await r.json()) as T) : null; } catch { return null; }
+async function post<T>(what: string, body: object, ms: number): Promise<T | null> {
+  try { const r = await fetch(`/voice/${what}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) }); return r.ok ? ((await r.json()) as T) : null; } catch { return null; }
 }
 /** What the agents know at this moment, one line each. All numbers come from their state. */
 export function facts(g: Shift): string[] {
@@ -34,12 +34,14 @@ export function facts(g: Shift): string[] {
   return out;
 }
 const worth = (c: Case) => c.options.find((k) => k.none)?.cost ?? 0;
+/** No more than the server takes: 80 lines, 12,000 characters. The first ones answer the question. */
+const short = (lines: string[]) => { let left = 11_500; return lines.slice(0, 80).map((l) => l.slice(0, 600)).filter((l) => (left -= l.length) > 0); };
 /** The answers of tested code as facts, with every row of their tables. */
 export const told = (a: Answer) => [`${a.by}: ${a.text}`, ...a.rows.map(([k, v]) => `${k}: ${v}`), ...(a.from ? [`(${a.from})`] : [])];
 
-/** Which tested questions are meant. Null: the model did not answer, the key words have to do. */
-export async function listen(question: string, before: Turn[], known: string[]): Promise<Question[] | null> {
-  const r = await post<{ asks: { ask: Question["ask"]; value: number | null }[] | null }>("understand", { question, before, facts: known });
+/** Which tested questions are meant. Null: the model did not answer, the key words have to do. When they have understood it already, the model gets four seconds. */
+export async function listen(question: string, before: Turn[], known: string[], understood: boolean): Promise<Question[] | null> {
+  const r = await post<{ asks: { ask: Question["ask"]; value: number | null }[] | null }>("understand", { question, before, facts: short(known) }, understood ? 4000 : 20_000);
   return r?.asks ? r.asks.map(({ ask, value }) => complete(ask, value)) : null;
 }
 /** The model gives a kind of question and perhaps a number. The limits are the same as for a question that is typed. */
@@ -50,4 +52,4 @@ export function complete(ask: Question["ask"], value: number | null): Question {
   if (ask === "wait") return { ask, hours: within(v ?? 24, 0.25, 48) };
   return { ask };
 }
-export const speak = (question: string, lang: string, before: Turn[], known: string[]) => post<{ text: string | null }>("say", { question, lang, before, facts: known.slice(0, 80) }).then((r) => r?.text ?? null);
+export const speak = (question: string, lang: string, before: Turn[], known: string[]) => post<{ text: string | null }>("say", { question, lang, before, facts: short(known) }, 40_000).then((r) => r?.text ?? null);

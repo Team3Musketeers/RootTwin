@@ -147,11 +147,12 @@ function Shape({ bay, session, speeds, model }: MachineProps & { model: ReturnTy
 function StationTag({ session, i }: { session: Look; i: number }) {
   const ref = useRef<HTMLDivElement>(null), st = session.plant.stations[i];
   useEffect(() => {
+    let said = "";
     const show = () => {
       const w = session.world, el = ref.current?.lastElementChild as HTMLElement | null;
       if (!el) return;
       const text = w.cal.inStop(w.t) ? "planned stop" : w.down[i] >= 0 ? "stopped" : w.waits(i) ? "waiting" : w.running(i) <= 0 ? "in repair" : w.speed[i] < 1 ? `${Math.round(w.speed[i] * 100)} % speed` : "running";
-      if (el.textContent !== text) { el.textContent = text; el.style.color = text === "stopped" ? "var(--color-alarm)" : text === "running" ? "var(--color-hmi-dim)" : "var(--color-hmi-muted)"; }
+      if (said !== text) { said = text; el.textContent = text; el.style.color = text === "stopped" ? "var(--color-alarm)" : text === "running" ? "var(--color-hmi-dim)" : "var(--color-hmi-muted)"; }
     };
     const line = () => { const m = loudest(st.comps.map((c) => marks(session)[c])), el = ref.current; if (el) el.style.boxShadow = m === "none" ? "" : `inset 0 -2px 0 ${MARK[m]}`; }, both = () => { show(); line(); };
     both(); const t = setInterval(both, 300);

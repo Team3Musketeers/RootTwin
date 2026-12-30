@@ -45,6 +45,19 @@ every five minutes, and they called a technician two or three times in ten weeks
 
 Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when somebody always hears the last day of a part, the higher one when nobody does.
 
+## The second story, thirty seconds: at night there is no technician
+
+For whoever says again that a technician would have noticed. Page `?ops`, scenario **Lights out**: *Start the shift*, *Next event* twice, *Go as Noa*, *Next event*,
+*Approve this plan*. It is the same every time.
+
+**Français :** « Un technicien l'aurait vu ? **À 3 h 23 du matin ?** Cette usine fait des bouchons de médicaments, et après 22 heures il n'y a plus personne. Sans agents, un
+refroidisseur lâche à 3 h 23, la pièce arrive à midi : dix heures d'arrêt, 15 700 euros. Avec les agents : une question à 9 h 36, un plan à 9 h 47, et la pièce est
+changée le soir même, pendant le nettoyage. 1 800 euros. C'est une simulation, et c'est une usine que nos agents n'avaient jamais vue. »
+
+**English:** "A technician would have noticed? **At 3:23 in the morning?** This plant makes caps for medicine bottles, and after ten in the evening nobody is there. Without
+agents a cooler gives up at 3:23, the spare comes at noon: ten hours of standstill, 15,700 euros. With agents: one question at 9:36, a plan at 9:47, and the part is
+swapped the same evening, during the cleaning. 1,800 euros. It is a simulation, and a plant that our agents had never seen."
+
 ## If they ask
 
 | Question | Answer in one breath | Show |

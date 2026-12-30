@@ -23,7 +23,7 @@ from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -205,7 +205,7 @@ app.include_router(rooms_router)
 
 from roottwin.voice import router as voice_router  # noqa: E402
 
-app.include_router(voice_router)
+app.include_router(voice_router, dependencies=[Depends(auth.looks)])
 app.include_router(live_router)
 app.include_router(auth.router)
 

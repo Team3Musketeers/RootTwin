@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import os
 import re
 import time
 from collections import deque
@@ -28,6 +29,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/voice")
 MODEL = "claude-opus-5-6"
 A_MINUTE = 30                      # each question costs money: phones in the same room may ask too
+A_DAY = int(os.getenv("ROOTTWIN_VOICE_A_DAY", "500"))          # and a page that somebody forgot must not ask all night. Counted from the start of the program
 # what tested code can answer (frontend/src/ops/ask.ts), and what the value means
 ASKS = {
     "why": "why the agents think it is this cause and not another one",
@@ -118,6 +120,7 @@ def invented(text: str, facts: list[str], question: str = "", french: bool = Fal
 # -- the model ---------------------------------------------------------------------------------------------------------------------
 _client = None
 _asked: deque[float] = deque(maxlen=A_MINUTE)
+_day = {"since": 0.0, "asked": 0}
 
 
 def ready() -> bool:
@@ -128,6 +131,11 @@ def turn() -> None:
     now = time.monotonic()
     if len(_asked) == A_MINUTE and now - _asked[0] < 60:
         raise HTTPException(429, "too many questions at once, try again in a minute")
+    if not _day["asked"] or now - _day["since"] > 86_400:
+        _day.update(since=now, asked=0)
+    if _day["asked"] >= A_DAY:
+        raise HTTPException(429, "no more questions to the language model today")
+    _day["asked"] += 1
     _asked.append(now)
 
 

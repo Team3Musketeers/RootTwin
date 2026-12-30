@@ -19,6 +19,7 @@ def ask(monkeypatch):
     pytest.importorskip("anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     voice._asked.clear()
+    voice._day.update(since=0.0, asked=0)
     sent: list[dict] = []
     box = {"text": "{}", "stop": "end_turn"}
 
@@ -90,6 +91,37 @@ def test_nobody_can_run_up_a_bill(ask):
     assert codes[-1] == 429 and set(codes[:-1]) == {200}
 
 
+def test_a_forgotten_page_cannot_ask_all_night(ask, monkeypatch):
+    monkeypatch.setattr(voice, "A_DAY", 3)
+    now = [1000.0]
+    monkeypatch.setattr(voice.time, "monotonic", lambda: now[0])
+
+    def later(minutes):
+        now[0] += 60 * minutes
+        return ask("say", '{"answer": null}').status_code
+    assert [later(5) for _ in range(4)] == [200, 200, 200, 429]
+    assert later(24 * 60) == 200
+
+
+def test_who_may_not_look_at_the_plant_may_not_ask(ask, monkeypatch, tmp_path):
+    from fastapi import Depends
+
+    from roottwin import auth
+    people = auth.People(tmp_path / "people.json")
+    monkeypatch.setattr(auth, "people", people)
+    monkeypatch.setattr(auth, "COST", 2 ** 10)
+    app = FastAPI()
+    app.include_router(voice.router, dependencies=[Depends(auth.looks)])
+    app.include_router(auth.router)
+    c, question = TestClient(app), {"question": "Why?", "facts": []}
+    assert c.post("/voice/say", json=question).status_code == 200             # nobody has a login here: a guest may look, so a guest may ask
+    people.add("lea", "lead", "a long secret 1")
+    before = len(ask.sent)
+    assert c.post("/voice/say", json=question).status_code == 401 and len(ask.sent) == before
+    assert c.post("/auth/login", json={"name": "lea", "password": "a long secret 1"}).status_code == 200
+    assert c.post("/voice/say", json=question).status_code == 200
+
+
 def test_the_real_package_sends_what_the_model_expects(monkeypatch):
     """The SDK against a server that answers like the model: no network, no credentials."""
     pytest.importorskip("anthropic")
@@ -134,12 +166,14 @@ def test_without_credentials_nothing_is_asked(monkeypatch):
 
 
 @pytest.mark.parametrize("program, words", [("live", ["--simulate"]), ("futures", ["--room"])])
-def test_the_programs_that_people_start_have_a_voice(program, words, monkeypatch):
+def test_the_programs_that_people_start_have_a_voice(program, words, monkeypatch, tmp_path):
     """Both put their server together inside main(), where an import that was forgotten shows only when somebody starts them."""
     import importlib
     import sys
 
     import uvicorn
+    from roottwin import auth
+    monkeypatch.setattr(auth, "people", auth.People(tmp_path / "people.json"))
     module, started = importlib.import_module(f"roottwin.{program}"), []
 
     async def no_page(scope, receive, send):

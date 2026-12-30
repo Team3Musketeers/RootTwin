@@ -167,6 +167,11 @@ def need(request: Request, what: str) -> Person:
     return p
 
 
+def looks(request: Request) -> None:
+    """For routes that know nothing of people, such as the voice of the agents: whoever may look at the plant may use them."""
+    need(request, "see")
+
+
 class Login(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     password: str = Field(min_length=1, max_length=200)

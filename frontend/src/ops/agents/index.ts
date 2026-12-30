@@ -4,7 +4,7 @@
 // carries out only what their level of trust allows.
 import { LIBRARY, MEASURE, MODES, low, type Measure } from "../library";
 import { damageAt, forecast, riskUntil, type Forecast } from "./forecaster";
-import { bestQuestion, changeQuestion, diagnose, nameOf, openQuestion, type Question, type Suspect, type Test } from "./diagnostician";
+import { able, bestQuestion, changeQuestion, diagnose, nameOf, openQuestion, type Question, type Suspect, type Test } from "./diagnostician";
 import { grows, passes, review, spotless, STILL, type Check } from "./guard";
 import { Ledger, type Level } from "./ledger";
 import { finish, planning, rank, type Bites, type Option } from "./planner";
@@ -103,6 +103,7 @@ export class Agents {
     }
     const age = c.drifts.length ? o.t - Math.min(...c.drifts.map((d) => d.since)) : 0, alone = (c.drifts.length < 2 || !grows(age, c.forecast, life)) && !c.tests.some((t) => t.comp === top.comp && t.positive);      // alone: nothing but a check by hand would be evidence
     const unsure = top.p < 0.92 || alone, time = this.time(o, c, top);
+    if (c.ask && !c.ask.open && !able(o, c.ask.tool)) { const other = bestQuestion(o, c.suspects, c.tests, alone && top.kind === "part"); if (other && able(o, other.tool)) c.ask = null; }      // the electrician has gone home: is there another way?
     if (!c.ask && unsure && time !== "wait" && o.t - c.opened >= 10) {
       c.ask = bestQuestion(o, c.suspects, c.tests, alone && top.kind === "part");
       if (c.ask) { this.say(o, "Diagnostician", c.station, `One question: ${c.ask.text}. It decides between ${c.ask.between[0]} and ${c.ask.between[1]}.`); if (c.state === "watching") c.state = "asking"; }

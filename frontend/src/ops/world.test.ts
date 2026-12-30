@@ -33,7 +33,7 @@ describe("component library", () => {
   });
   it("bearing tones match the published factors of the 6205 (CWRU data set)", () => {
     const f = bearingTones("6205", 60, 39.04);
-    expect(f.outer).toBeCloseTo(3.585, 2); expect(f.inner).toBeCloseTo(5.415, 2); expect(f.cage).toBeCloseTo(0.398, 2);
+    expect(f.outer).toBeCloseTo(3.585, 2); expect(f.inner).toBeCloseTo(5.415, 2); expect(f.cage).toBeCloseTo(0.398, 2); expect(f.ball).toBeCloseTo(4.714, 2);          // the ball hits both races in every turn of its own
   });
 });
 

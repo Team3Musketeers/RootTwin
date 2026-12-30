@@ -34,7 +34,7 @@
         { "id": "fan", "type": "fan", "name": "Drying fan", "vanes": 11 },
         { "id": "heater", "type": "heater", "name": "Air heater" },
         { "id": "filter", "type": "filter", "name": "Dust filter" },
-        { "id": "hose", "type": "hose", "name": "Grain hose", "bore": 32 }
+        { "id": "hose", "type": "hose", "name": "Cooling water hose", "bore": 32 }
       ]
     },
     {
@@ -63,7 +63,7 @@
       "machine": "robot",
       "tells": { "running": "Iny.Robot.En_Marcha", "count": "Iny.Robot.Contador", "product": "Iny.Robot.Molde" },
       "drive": [
-        { "id": "motor", "type": "motor", "name": "Lift servo", "kW": 1.5, "rpm": 3000 },
+        { "id": "motor", "type": "motor", "name": "Lift motor", "kW": 1.5, "rpm": 3000 },
         { "id": "brake", "type": "brake", "name": "Lift brake" },
         { "id": "guide", "type": "guide", "name": "Long axis guide" },
         { "id": "gripper", "type": "gripper", "name": "Cap gripper", "bore": 40 }
@@ -95,7 +95,7 @@
       "tells": { "running": "Iny.Empaquetadora.En_Marcha", "count": "Iny.Empaquetadora.Contador", "product": "Iny.Empaquetadora.Molde" },
       "drive": [
         { "id": "motor", "type": "motor", "name": "Packer motor", "kW": 2.2, "rpm": 1450 },
-        { "id": "belt", "type": "belt", "name": "Timing belt" },
+        { "id": "belt", "type": "belt", "name": "Packer drive belt" },
         { "id": "guide", "type": "guide", "name": "Pusher guide" },
         { "id": "cylinder", "type": "cylinder", "name": "Tray pusher", "bore": 63, "stroke": 250 }
       ]

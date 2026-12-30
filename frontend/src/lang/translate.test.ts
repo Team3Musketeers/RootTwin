@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { answer, chips } from "../ops/ask";
 import { Game } from "../ops/game";
-import { LIBRARY, MODES } from "../ops/library";
+import { LIBRARY, low, MODES, TOOL } from "../ops/library";
 import { complete, EXAMPLES } from "../ops/pack";
 import { careful } from "../ops/play";
 import { SCENARIOS } from "../ops/scenarios";
@@ -14,7 +14,9 @@ describe("the French of the control room", () => {
   it.each([
     ["Swap the input bearing", "Remplacer le roulement d'entrée"],
     ["Swap the main motor", "Remplacer le moteur principal"],
-    ["Hold the vibration pen on the input bearing.", "Poser le stylo vibromètre sur le roulement d'entrée."], ["€640, 1 of 24 futures breaks first", "640 €, casse avant dans 1 futur sur 24"],
+    ["Hold the vibration analyser on the housing at the input bearing.", "Poser l'analyseur de vibrations sur le carter, près du roulement d'entrée."], ["€640, 1 of 24 futures breaks first", "640 €, casse avant dans 1 futur sur 24"],
+    ["Point the thermal camera at the oil cooler.", "Viser le refroidisseur d'huile avec la caméra thermique."], ["Look through the guard at the pump coupling.", "Regarder l'accouplement de pompe à travers le carter."],
+    ["In the cabinet, put the clamp meter on the supply lead of the spindle motor, while the machine runs.", "Dans l'armoire, mettre la pince ampèremétrique sur le câble d'alimentation du moteur de broche, machine en marche."],
     ["30 min ago", "il y a 30 min"], ["In 2 days", "Dans 2 jours"],
     ["Order the oil cooler", "Commander le refroidisseur d'huile"],
     ["  Nothing to decide ", "  Rien à décider "],
@@ -32,6 +34,11 @@ describe("the French of the control room", () => {
     const words = [...Object.values(LIBRARY).flatMap((x) => [x.name, x.does]), ...Object.values(MODES).flatMap((m) => [m.name, m.cause, m.sense, m.finding, ...m.steps])].filter(Boolean);
     expect(words.filter((w) => t.text(w) === null)).toEqual([]);
   });
+  it("puts every question about every part, and every finding, into one French sentence", () => {
+    const own = new Translator(fr), english = /\b(the|at|of|on|you|and|with|while)\b|[.,;:] [.,;:]|\. [a-zà-ÿ]/, parts = [...new Set(EXAMPLES.flatMap((p) => complete(p).comps.map((c) => low(c.name))))];
+    const all = [...Object.values(TOOL).flatMap((x) => parts.flatMap((p) => [`${x.asks} ${p}`, `${x.asks} ${p}.`, `${x.asks} ${p}, while the machine runs.`, `Noor is here now. ${x.asks} ${p}`])), ...Object.values(MODES).flatMap((m) => [`If it is the fault, you find ${m.finding}.`, `${m.finding}. The machine runs during the check.`])];
+    expect(all.map((s) => [s, own.text(s)] as const).filter(([, f]) => !f || english.test(f)).slice(0, 5)).toEqual([]); expect([...own.missing].slice(0, 5)).toEqual([]);
+  });
 });
 
 // what the agents say in a whole shift is put together from numbers, names and reasons: no line may stay English
@@ -46,7 +53,7 @@ describe("a shift in French", () => {
         for (const { text, q } of chips(g, c)) { said.add(text); if (asked.has(text)) continue; asked.add(text); const run = answer(g, c, q); let step = run.next(); while (!step.done) step = run.next(); said.add(step.value.text); for (const [a, b] of step.value.rows) { said.add(a); said.add(b); } said.add(`From: ${step.value.from}.`); }
       }
     };
-    careful(g, 20, look); g.agents.log.forEach((l) => said.add(l.text));
+    careful(g, 20, look); g.agents.log.forEach((l) => said.add(l.text)); g.alerts.forEach((a) => said.add(a.text));
     for (const s of said) t.text(s);
     expect([...t.missing].filter((s) => !/^[A-Z0-9_./ -]+$/.test(s) && !plants[sc.plant].pack.crew.some((p) => p.name === s))).toEqual([]);
   }, 60_000);

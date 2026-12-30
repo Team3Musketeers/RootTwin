@@ -1,6 +1,7 @@
 // Two ways to play a shift, for the tests: a careful player and one who is not there. Not part of the app.
 import { passes } from "./agents";
 import { Game, LOCKOUT } from "./game";
+import { mayUse } from "./library";
 import { complete, EXAMPLES } from "./pack";
 import { rounds } from "./policies";
 import { SCENARIOS } from "./scenarios";
@@ -18,7 +19,8 @@ export function careful(g: Game, every = 20, look?: () => void) {
     g.jump(every); look?.();
     if (g.work) { for (let i = 0; i < LOCKOUT.length; i++) g.lock(i); g.swapped(); g.report(g.bench(), g.strange()?.name); }
     for (const c of g.agents.open()) {
-      if (c.ask && g.hands()[0]) g.check(g.hands()[0].id, c.ask.comp, c.ask.tool, c.id);
+      const able = c.ask && g.hands().find((p) => mayUse(p, c.ask!.tool));
+      if (c.ask && able) g.check(able.id, c.ask.comp, c.ask.tool, c.id);
       else if (c.suspects[0]?.kind === "sensor" && c.suspects[0].p > 0.75 && !c.ask && g.hands()[0]) g.setSensor(c, g.hands()[0].id);
       else if (c.state === "proposed" && c.options.length && passes(c.checks)) { const x = c.options[0], plan = `${Math.round(x.start / 20)}|${x.speed}`; if (last.get(c.id) === plan) asked.twice++; last.set(c.id, plan); g.approve(c, x); }
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Agents, nameOf, passes, type Case, type Option } from "./agents";
-import { diagnose } from "./agents/diagnostician";
+import { able, bestQuestion, diagnose, type Suspect } from "./agents/diagnostician";
 import { forecast } from "./agents/forecaster";
 import { review } from "./agents/guard";
 import { Ledger } from "./agents/ledger";
@@ -44,6 +44,13 @@ describe("Diagnostician", () => {
       const s = worn(key, mode, 20, 900), o = s.observe(), top = diagnose(o, line.comps[at(key)].station, []).slice(0, 2);
       expect(top.some((x) => x.comp === at(key)), `${key}: ${top.map((x) => nameOf(o, x)).join(" / ")}`).toBe(true);
     }
+  });
+  it("asks what somebody on duty may answer, and for the electrician only when nothing else helps", () => {
+    const base = worn("CNC.motor", "MOT-WIND", 27, 900).observe(), at3 = (t: number) => ({ ...base, t }), night = at3(17 * 60), noon = at3(4 * 60), empty = { ...night, plant: { ...base.plant, pack: { ...base.plant.pack, crew: base.plant.pack.crew.filter((p) => p.id !== "yanis") } } };
+    const of = (key: string, mode: string, p: number): Suspect => ({ kind: "part", comp: at(key), mode, signal: -1, d: 0.2, p }), list = [of("CNC.motor", "MOT-WIND", 0.5), of("CNC.bearing", "BRG-LUBE", 0.45), of("CNC.filter", "FLT-CLOG", 0.05)];
+    expect([able(noon, "meter"), able(night, "meter"), able(night, "camera"), able(empty, "meter")]).toEqual([true, false, true, true]);              // Noor by day, Yanis at night, nobody at all
+    expect(bestQuestion(night, list, [])?.tool).toBe("camera");
+    expect(bestQuestion(night, [of("CNC.motor", "MOT-WIND", 1)], [], true)?.tool).toBe("meter");                                                       // it waits for the morning
   });
   it("a check by hand moves the odds", () => {
     const o = worn("WLD.clamp", "CYL-LEAK", 20, 900).observe(), c = at("WLD.clamp"), p = (tests: Parameters<typeof diagnose>[2]) => diagnose(o, 2, tests).filter((x) => x.comp === c && x.kind === "part").reduce((a, x) => a + x.p, 0);

@@ -4,7 +4,7 @@
 //   agents  the agents of this project, with a person who answers their question and says yes when the Guard is content
 // None is a straw man: all three crews repair well, order spares and prefer planned stops.
 import { passes } from "./agents";
-import { MODES, type Measure } from "./library";
+import { mayUse, MODES, type Measure } from "./library";
 import type { Session } from "./session";
 import { Rng } from "./world";
 
@@ -72,7 +72,8 @@ export function agents(delay = 15): Policy {
     const free = s.plant.pack.crew.filter((p) => w.cal.onDuty(p, s.t) && !w.isAway(p.id) && !s.tasks.some((k) => k.who === p.id) && !w.jobs.some((j) => j.who === p.id && /ing$/.test(j.state)));
     for (const c of a.open()) {
       const top = c.suspects[0];
-      if (c.ask && free.length && wait(`${c.id}ask${c.ask.comp}${c.ask.tool}`)) s.send(free.shift()!.id, c.ask.comp, c.ask.tool, c.id);
+      const able = c.ask ? free.findIndex((p) => mayUse(p, c.ask!.tool)) : -1;
+      if (c.ask && able >= 0 && wait(`${c.id}ask${c.ask.comp}${c.ask.tool}`)) s.send(free.splice(able, 1)[0].id, c.ask.comp, c.ask.tool, c.id);
       else if (top?.kind === "sensor" && top.p > 0.75 && !c.ask && free.length && s.t - c.opened > 60) s.changeSensor(c, top.signal, free[0].id);
       else if (c.state === "proposed" && c.options.length && passes(c.checks) && wait(`${c.id}plan${c.options[0].id}`)) s.approve(c, c.options[0], "The lead");
     }

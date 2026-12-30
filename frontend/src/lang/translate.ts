@@ -53,17 +53,23 @@ export class Translator {
     const small = lower(s); if (small !== s) { const h = this.words.get(small); if (h) return { ...h, text: upper(h.text) }; }
     return null;
   }
+  /** A name and what follows it in the same hole: a full stop, or a clause (", while the machine runs."). In French that goes to the end. */
+  private named(raw: string, deep: number): [Name, string] | null {
+    const w = this.name(raw), dot = w ? null : raw.endsWith(".") ? this.name(raw.slice(0, -1)) : null; if (w) return [w, ""]; if (dot) return [dot, "."];
+    const i = raw.indexOf(", "), n = i > 0 ? this.name(raw.slice(0, i)) : null, t = n && this.fill(CUT + raw.slice(i), deep + 1, "one");
+    return n && t?.startsWith(CUT) ? [n, t.slice(1)] : null;
+  }
   private fill(s: string, deep: number, how: "one" | "any"): string | null {
     for (const p of this.patterns) {
       if (p.key && !s.includes(p.key)) continue;
       const m = p[how].exec(s); if (!m) continue;
-      let lost = false; const raws: string[] = [];
+      let lost = false, stop = ""; const raws: string[] = [];
       const out = p.out.replace(/\{(\d)(?::(\w+))?\}/g, (_, n: string, form?: Form) => {
-        const raw = m[+n]; if (form && form !== "low") { const dot = raw.endsWith(".") ? "." : "", w = this.name(dot ? raw.slice(0, -1) : raw); if (w) return article(w, form) + dot; }
+        const raw = m[+n]; if (form && form !== "low") { const w = this.named(raw, deep); if (w) { stop ||= w[1]; return article(w[0], form); } }
         const t = this.find(raw, deep + 1); if (t === null && !/^[A-Z][\w.-]*$/.test(raw)) { raws.push(raw); if (p.weight < 9) lost = true; }
         return form === "low" ? lower(t ?? raw) : t ?? raw;
       });
-      if (!lost) { raws.forEach((x) => this.missing.add(x)); return out; }             // a thin pattern ("{} to {}") does not count when its holes stay English
+      if (!lost) { raws.forEach((x) => this.missing.add(x)); return stop === "." && /[.?!]$/.test(out) ? out : out + stop; }             // a thin pattern ("{} to {}") does not count when its holes stay English
     }
     return null;
   }

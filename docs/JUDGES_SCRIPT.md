@@ -48,8 +48,10 @@ Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when so
 
 ## The second story, thirty seconds: at night there is no technician
 
-For whoever says again that a technician would have noticed. Page `?ops`, scenario **Lights out**: *Start the shift*, *Next event* twice, *Go as Noa*, *Next event*,
-*Approve this plan*. It is the same every time.
+For whoever says again that a technician would have noticed. It is the same every time.
+
+- `?ops&lang=fr`: *D'autres situations*, *Lumières éteintes*, *Commencer le poste*, *Suivant* deux fois, *Y aller : Noa*, *Suivant*, *Approuver ce plan*.
+- `?ops`: *More situations*, *Lights out*, *Start the shift*, *Next event* twice, *Go as Noa*, *Next event*, *Approve this plan*.
 
 **Français :** « Un technicien l'aurait vu ? **À 3 h 23 du matin ?** Cette usine fait des bouchons de médicaments, et après 22 heures il n'y a plus personne. Sans agents, un
 refroidisseur lâche à 3 h 23, la pièce arrive à midi : dix heures d'arrêt, 15 700 euros. Avec les agents : une question à 9 h 36, un plan à 9 h 47, et la pièce est

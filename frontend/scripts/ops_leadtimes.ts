@@ -8,7 +8,7 @@
 // Times are shares of the way from the first damage (0) to the stop (1), because the demo squeezes weeks into hours.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { benchOf, ELSEWHERE } from "../src/ops/bench";
-import { LIBRARY, MODES } from "../src/ops/library";
+import { LIBRARY, mayUse, MODES } from "../src/ops/library";
 import { complete, PACKS } from "../src/ops/pack";
 import { LIMIT } from "../src/ops/policies";
 import { Session } from "../src/ops/session";
@@ -34,7 +34,7 @@ for (const pack of bench ? ELSEWHERE.map((t) => benchOf([t])) : PACKS) {
       if (k && Number.isNaN(at.saw) && s.t > START) at.saw = s.t;
       if (top?.kind === "part" && top.comp === c.index && top.mode === m.code && top.p >= 0.9 && Number.isNaN(at.named)) { at.named = s.t; if (k!.forecast) range = [k!.forecast.early, k!.forecast.late]; }
       if (top?.kind === "part" && top.p >= 0.9 && !wrong && !w.wear[top.comp] && k!.drifts.length > 1) wrong = 1;       // sure of a healthy part
-      if (k?.ask && !s.tasks.length) { const p = plant.pack.crew.find((p) => w.cal.onDuty(p, s.t)); if (p) s.send(p.id, k.ask.comp, k.ask.tool, k.id); }
+      if (k?.ask && !s.tasks.length) { const p = plant.pack.crew.find((p) => w.cal.onDuty(p, s.t) && mayUse(p, k.ask!.tool)); if (p) s.send(p.id, k.ask.comp, k.ask.tool, k.id); }
       if (s.t % 5 === 0) { const o = s.observe(), last = o.times.length - 1; plant.signals.forEach((g, j) => { if (g.station !== c.station) return; const v = Math.exp(o.r[j][last]); over[j] = v > LIMIT[g.measure][0] || v < LIMIT[g.measure][1] ? over[j] + 1 : 0; if (over[j] === 3 && Number.isNaN(at.limit)) at.limit = s.t; }); }
       if (x && x.d >= m.notice && Number.isNaN(at.could)) at.could = s.t;
       if (x && Number.isNaN(at.person) && w.cal.minute(s.t) % 240 === 140 && plant.pack.crew.some((p) => w.cal.onDuty(p, s.t)) && rng.next() < (x.d - m.notice) / 0.2) at.person = s.t;

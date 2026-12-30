@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Game, rivals } from "./game";
+import { Board, Game, rivals } from "./game";
 import { Meanwhile } from "./meanwhile";
 import { complete, EXAMPLES, PACKS } from "./pack";
 import { SCENARIOS } from "./scenarios";
+import { World } from "./world";
 
 const plants = Object.fromEntries(EXAMPLES.map((p) => [p.id, complete(p)])), scenario = (id: string) => SCENARIOS.find((s) => s.id === id)!;
 const start = (id: string, o = {}) => new Game(plants[scenario(id).plant], scenario(id), o);
@@ -45,7 +46,17 @@ describe("a shift can be played", () => {
     const sc = scenario("lights-out"), g = new Game(plants[sc.plant], { ...sc, happenings: sc.happenings.slice(1) }), asked = () => g.alerts.filter((a) => a.kind === "ask");
     while (!g.over && asked().length < 2) g.jump();
     expect(asked()[0].t).toBeGreaterThan(16 * 60); expect(asked()[0].t).toBeLessThan(24 * 60);              // between ten in the evening and six in the morning nobody is there
-    expect(asked()[1]).toMatchObject({ t: 1440, caseId: asked()[0].caseId }); expect(asked()[1].text).toMatch(/^Noa is here now: /); expect(g.hands().map((p) => p.name)).toContain("Noa");
+    expect(asked()[1]).toMatchObject({ t: 1440, caseId: asked()[0].caseId }); expect(asked()[1].text).toMatch(/^Noa is here now\. [A-Z]/); expect(g.hands().map((p) => p.name)).toContain("Noa");
+  });
+  it("only an electrician measures in the cabinet, and is called when one comes in", () => {
+    const plant = plants["roottwin-line"], motor = plant.comps.findIndex((c) => c.key === "CNC.motor"), g = new Game(plant, { ...scenario("late-truck"), happenings: [] });
+    while (g.t < 17 * 60) g.jump(10);                                                                      // eleven in the evening: only Yanis is there, a mechanic
+    expect(g.hands().map((p) => p.id)).toEqual(["yanis"]); expect(g.check("yanis", motor, "meter", null)).toBe(false); expect(g.check("yanis", motor, "camera", null)).toBe(true);
+    const w = new World(plant, 1), ask = { comp: motor, tool: "meter", text: "In the cabinet, put the clamp meter on the supply lead of the spindle motor" }, s = { world: w, agents: { cases: [{ id: 1, station: 0, state: "asking", suspects: [{ comp: motor }], options: [], ask }] }, get t() { return w.t; } }, b = new Board(plant, s as never);
+    w.t = 1300; b.look(); expect(b.alerts.map((a) => a.kind)).toEqual(["case", "ask"]);
+    w.t = 1439; b.look(); expect(b.alerts.length).toBe(2);
+    w.t = 1440; b.look(); expect(b.alerts[2]).toMatchObject({ kind: "ask", role: "technician" }); expect(b.alerts[2].text).toBe(`Noor is here now. ${ask.text}`);
+    w.t = 1441; b.look(); expect(b.alerts.length).toBe(3);
   });
   it("a false report costs points and teaches the agents something wrong", () => {
     const g = start("quiet-bearing"); const c = () => g.agents.cases[0];

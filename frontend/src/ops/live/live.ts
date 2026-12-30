@@ -6,7 +6,7 @@ import { Agents, type Case, type Option, type Wish } from "../agents";
 import { MONTH } from "../agents/forecaster";
 import { scatter } from "../agents/watcher";
 import type { Level } from "../agents/ledger";
-import { MODES, TOOL, low, type Measure, type Tool } from "../library";
+import { MODES, TOOL, low, mayUse, type Measure, type Tool } from "../library";
 import { shelve, type Order, type Person, type Plant, type Spare } from "../pack";
 import { door, normalOf, SAMPLE, type Observation, type Readings } from "../sensors";
 import type { Task } from "../session";
@@ -288,6 +288,7 @@ export class LiveSession {
       }
       case "send":
         if (!TOOL[a.tool] || !plant.comps[a.comp]) return "There is no such check.";
+        { const p = plant.pack.crew.find((x) => x.id === a.who); if (p && !mayUse(p, a.tool)) return "Only an electrician may measure in the cabinet."; }
         if (this.tasks.some((k) => k.who === a.who || (k.comp === a.comp && k.tool === a.tool))) return "Somebody is on the way already.";
         this.tasks.push({ id: this.seq++, who: a.who, comp: a.comp, tool: a.tool, left: TOOL[a.tool].minutes + 5, caseId: a.case }); return null;
       case "answer": case "explain": case "settle": {

@@ -1,7 +1,7 @@
 // The control room while a shift runs: the plant in 3D, the desk of the role on the right, the shift strip below.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Alert, Game, type Role, ROLE, type Shift } from "./game";
-import { MODES, low } from "./library";
+import { mayUse, MODES, low } from "./library";
 import { Meanwhile } from "./meanwhile";
 import { SPOT, type Look } from "./scene/damage";
 import { LineView, viewOf } from "./scene/LineView";
@@ -105,7 +105,7 @@ export function Room({ g, demo, shared, onDesk, onAgain, onLeave, onLoop }: { g:
   useEffect(() => { if (!hint) return; const t = setTimeout(() => setHint(null), 5000); return () => clearTimeout(t); }, [hint]);
   step.current = () => { if (wait.lead + wait.technician > 0 && !hint) { setHint(g.work ? "The machine is locked out. Finish the work first." : "The agents wait for an answer. Press again to go on without one."); return; } if (g.work) return; setHint(null); held.current = false; g.act({ do: "next" }); redraw(); };
   const before = useRef(g.version);
-  useEffect(() => { if (g.version !== before.current && !g.running && !g.paused && !g.work && !held.current) { const waiting = g.agents.open().some((c) => (c.ask && !g.session.tasks.some((k) => k.caseId === c.id) && g.hands().length > 0) || (c.state === "proposed" && c.options.length > 0)); if (!waiting && !done) resume(); } before.current = g.version; });
+  useEffect(() => { if (g.version !== before.current && !g.running && !g.paused && !g.work && !held.current) { const waiting = g.agents.open().some((c) => (c.ask && !g.session.tasks.some((k) => k.caseId === c.id) && g.hands().some((p) => mayUse(p, c.ask!.tool))) || (c.state === "proposed" && c.options.length > 0)); if (!waiting && !done) resume(); } before.current = g.version; });
   const wait: Record<Role, number> = { manager: 0, lead: g.agents.open().filter((c) => c.state === "proposed" && c.options.length > 0).length, technician: g.agents.open().filter((c) => c.ask && !g.session.tasks.some((k) => k.caseId === c.id)).length + (g.work ? 1 : 0) }, cal = g.session.world.cal, stopNow = cal.stop[cal.minute(g.t)], inStop = stopNow ? g.plant.pack.calendar.stops[stopNow - 1].name : null, key = `${role}|${wait.lead}|${wait.technician}|${g.pace}|${g.skipping}|${cal.label(g.t)}|${inStop}|${hint}|${g.live?.state}`;
   const due = `${wait.lead}|${wait.technician}`;
   useEffect(() => setHint(null), [due]);                        // answered: the reminder has done its work

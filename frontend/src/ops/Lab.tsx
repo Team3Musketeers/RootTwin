@@ -69,8 +69,8 @@ export default function Lab() {
         <Section title="What the sensors show" right={`at ${pct(d)} worn`}><Signature gain={m.gain} d={d} /></Section>
         <Size type={type} spec={{ ...SAMPLE_SPEC[type], ...size }} set={(x) => setSize({ ...size, ...x })} rpm={rpm} setRpm={setRpm} />
         {m.code === "BRG-SPALL" && <Measured show={() => { setSize({ bearing: "6205" }); setRpm(Math.round(measured.outer.rpm)); }} />}
-        <Section title="How a person proves it" right={`${TOOL[m.tool].minutes} minutes`}><p className="text-body text-hmi-muted"><span className="text-hmi-text">{TOOL[m.tool].name}:</span> {m.finding}. The machine keeps running.</p></Section>
-        <Section title="The swap" right={`${m.minutes} minutes, ${m.skill}`}><ol className="space-y-0.5 text-body text-hmi-muted">{["Lock out, six steps", ...m.steps].map((s, i) => <li key={s} className="flex gap-2.5"><span className="num w-3 shrink-0 text-hmi-dim">{i + 1}</span>{s}</li>)}</ol></Section>
+        <Section title="How a person proves it" right={`${TOOL[m.tool].minutes} minutes`}><p className="text-body text-hmi-muted"><span className="text-hmi-text">{TOOL[m.tool].name}:</span> {m.finding}. The machine runs during the check.</p></Section>
+        <Section title="The swap" right={`${m.minutes} minutes assumed, ${m.skill}`}><ol className="space-y-0.5 text-body text-hmi-muted">{["Lock out, six steps", ...m.steps].map((s, i) => <li key={s} className="flex gap-2.5"><span className="num w-3 shrink-0 text-hmi-dim">{i + 1}</span>{s}</li>)}</ol></Section>
         <Section title="Pieces" right={String(model.pieces.length)}><div className="flex flex-wrap gap-1.5">{model.pieces.map((p) => <button key={p.id} aria-pressed={p.id === piece} onClick={() => setPiece(p.id === piece ? null : p.id)} className={`rounded-[4px] border px-2 py-0.5 text-meta ${p.id === piece ? "border-sel bg-sel/20 text-hmi-text" : "border-hmi-line text-hmi-muted hover:text-hmi-text"}`}>{p.name}</button>)}</div></Section>
       </aside>
     </div>
@@ -113,7 +113,7 @@ function Size({ type, spec, set, rpm, setRpm }: { type: PartType; spec: DriveSpe
   return (
     <Section title="The size of yours">
       <div className="space-y-2">{fields}{list.length > 0 && slider("Shaft speed", rpm, 100, 3600, 10, setRpm, " rpm")}</div>
-      {list.length > 0 && <><table className="mt-2 w-full text-body"><tbody>{list.map(([n, hz]) => <tr key={n}><th scope="row" className="py-0.5 text-left font-normal text-hmi-muted">{n}</th><td className="num py-0.5 text-right text-hmi-text">{hz.toFixed(1)} Hz</td></tr>)}</tbody></table><p className="mt-1 text-meta text-hmi-dim">Where a vibration pen looks for the peak. This is geometry, so it is exact on any machine.</p></>}
+      {list.length > 0 && <><table className="mt-2 w-full text-body"><tbody>{list.map(([n, hz]) => <tr key={n}><th scope="row" className="py-0.5 text-left font-normal text-hmi-muted">{n}</th><td className="num py-0.5 text-right text-hmi-text">{hz.toFixed(1)} Hz</td></tr>)}</tbody></table><p className="mt-1 text-meta text-hmi-dim">Where an analyser looks for the peak. This is geometry: true on any machine to within about 2 %.</p></>}
     </Section>
   );
 }

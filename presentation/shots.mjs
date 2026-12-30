@@ -1,4 +1,4 @@
-// Pictures of the Control room for the slides (img/ops_seen, ops_ask, ops_lock): node presentation/shots.mjs [address of the page] [folder]
+// Pictures of the Control room for the slides (img/ops_seen, ops_ask, ops_plan, ops_lock, ops_connect): node presentation/shots.mjs [address of the page] [folder]
 // The page has to run (cd frontend; npm run dev), or give the online address. Same story and same moments as in the slides.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +23,8 @@ try {
   await send("Page.navigate", { url: at + "?ops&lang=fr" });
   await click("Commencer le poste"); await js(`document.head.insertAdjacentHTML("beforeend", "<style>* { scrollbar-width: none !important }</style>")`); await sleep(5000); await click("Suivant"); await sleep(2500); await click("Suivant"); await sleep(4500);
   await shoot("ops_seen", 0, 48, 962.7, 514.7); await shoot("ops_ask", 964, 48, 402, 170);
-  await click("Y aller"); await sleep(1200); await click("Suivant"); await sleep(1500); await click("Approuver ce plan"); await sleep(1000); await click("Suivant"); await sleep(2500);
+  await click("Y aller"); await sleep(1200); await click("Suivant"); await sleep(1500); await shoot("ops_plan", 964, 48, 402, 514.7); await click("Approuver ce plan"); await sleep(1000); await click("Suivant"); await sleep(2500);
   await click("Prévenir les personnes"); await sleep(800); await shoot("ops_lock", 964, 48, 402, 352);
+  await send("Page.navigate", { url: at + "?ops=connect&lang=fr" }); await click("Atelier de presses"); await sleep(7000); await shoot("ops_connect", 0, 0, 1366, 768);
   ws.close();
 } finally { run.kill(); await sleep(400); try { rmSync(home, { recursive: true, force: true }); } catch { /* Chrome still holds a file */ } }

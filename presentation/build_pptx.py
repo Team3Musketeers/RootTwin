@@ -38,7 +38,7 @@ def numbers():
     broke = lambda plants: tuple(round(100 * total(plants, c, "breakdowns") / faults(plants)) for c in ("rounds", "limits", "agents"))
     mean = lambda crew, key: round(total(usual, crew, key) / len(usual))
     span = lambda crew: (total(weeks["real"]["plants"], crew, "breakdowns"), total(weeks["real"]["plants"], crew + ", not heard", "breakdowns"))
-    calls = total(weeks["usual"]["plants"], "agents, week", "checks") / sum(p["stretches"] for p in weeks["usual"]["plants"].values())
+    calls = total(weeks["real"]["plants"], "agents, week", "checks") / sum(p["stretches"] for p in weeks["real"]["plants"].values())          # of the same runs as the bars on this slide
     return dict(saw=round(100 * lead["saw"]), limit=round(100 * lead["limit"]), person=round(100 * lead["person"]), runs=lead["runs"], missed=lead["missed"]["agents"],
                 usual=broke(usual), rough=broke(rough), new=broke({"new": new["usual"]}), worn=faults(usual), worn_new=new["usual"]["faults"], tries=sum(p["shifts"] for p in usual.values()),
                 stop=(mean("agents", "stopMinPerShift"), mean("rounds", "stopMinPerShift")), late=(mean("agents", "lateMinPerShift"), mean("rounds", "lateMinPerShift")),
@@ -404,7 +404,7 @@ def deck(pres, title_only):
             (632, 280, "3", "Vous décidez", "Le Gardien signale 12 % de risque. Vous approuvez, puis le technicien consigne.")]
     for x, w, n, h3, body in cols:
         text(sl, x, 128, w, 66, [[(n + "  ", {"font": HEAD, "size": 18, "color": "brand"}), (h3, {"font": HEAD, "size": 18, "color": "ink"})], body], size=12, line=1.05, after=3)
-    pic(sl, "ops_ask.jpg", 48, 206, 280, "Carte du technicien : poser l'analyseur de vibrations sur le carter, près du roulement d'entrée. Boutons : y aller, Amal ou Noor")
+    pic(sl, "ops_ask.jpg", 48, 206, 280, "Carte du technicien : poser l'analyseur de vibrations sur le palier, au plus près du roulement d'entrée. Boutons : y aller, Amal ou Noor")
     pic(sl, "ops_plan.jpg", 352, 206, 218, "Liste des plans avec leur prix et leur risque. Le premier : pendant l'entretien de nuit, 2 300 €")
     pic(sl, "ops_lock.jpg", 632, 206, 280, "Consignation : six étapes à mettre dans le bon ordre avant de toucher la machine")
     text(sl, 48, 330, 280, 150, [[("0 panne", {"font": HEAD, "size": 30, "color": "ink"})], [("420 € avec les agents", {"size": 14, "color": "ink"})],
@@ -545,7 +545,7 @@ def deck(pres, title_only):
     pic(sl, "bench.jpg", 48, 128, 520, "Banc de réparation : capots et engrenages posés sur le chariot, bac à rebut rouge, caisse de pièces neuves")
     text(sl, 48, 428, 520, 40, [[("Banc de réparation. ", {"color": "ink", "font": HEAD}), ("Consignation d'abord, puis démontage, pièce neuve, remontage dans l'ordre et essai.", {})]], size=12, line=1.1)
     pic(sl, "thermal_crop.jpg", 592, 128, 320, "Caméra thermique : le roulement apparaît orange, plus chaud que les pièces voisines")
-    text(sl, 592, 268, 320, 34, [[("Mesurer. ", {"color": "ink", "font": HEAD}), ("Caméra thermique, analyseur de vibrations, pince.", {})]], size=12, line=1.1)
+    text(sl, 592, 268, 320, 34, [[("Mesurer. ", {"color": "ink", "font": HEAD}), ("Caméra thermique, vibromètre, multimètre.", {})]], size=12, line=1.1)
     pic(sl, "game_crop.jpg", 592, 306, 320, "Mode jeu : ordre de travail issu d'une alerte précoce, budget de 1 000 euros")
     text(sl, 592, 446, 320, 40, [[("Jouer. ", {"color": "ink", "font": HEAD}), ("Un poste de 8 h en 8 min, avec budget et score.", {})]], size=12, line=1.1)
     notes(sl, "Annexe, si l'on demande la formation ou l'usine 3D de la demi-finale. Page d'accueil sans paramètre : l'usine complète, le banc de réparation, le mode jeu.")

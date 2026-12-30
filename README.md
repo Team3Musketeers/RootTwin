@@ -48,8 +48,10 @@ $env:ANTHROPIC_PROFILE = "default"   # only after ant auth login: tells RootTwin
 ```
 
 - The question and the facts of the shift, first names of the crew included, go to Anthropic. With real names ask the company first. The model needs an account that allows data to be kept for 30 days.
-- At most 30 requests a minute and 500 a day (`ROOTTWIN_VOICE_A_DAY`), two per question. Estimated two to three cents a question. Where people log in to the live plant, only they may ask.
+- At most 30 requests a minute and 500 a day (`ROOTTWIN_VOICE_A_DAY`), two per question, and 12,000 characters in each. Other devices in the network get half of that. Estimated two to three cents a question.
+  Where people log in to the live plant, only they may ask.
   The online version never has it.
+- What the check cannot notice: a calculated number in the wrong place. That is why the calculated answer stays below.
 - Code and limits: [voice.py](roottwin/voice.py), tests with a stand-in for the model: [test_voice.py](tests/test_voice.py). **The real model has not been asked yet:** try it before you show it.
 
 How it is built: `config/plants/*.json` (one file per plant) → `frontend/src/ops` (`world.ts` engine, `sensors.ts`, `agents/` watcher, diagnostician,
@@ -555,7 +557,7 @@ Prerequisites: Docker Desktop (running), Python 3.11+.
 copy .env.example .env                          # optional, defaults work
 docker compose up -d --build                    # broker + DB + ingestor + command API
 pip install -e ".[dev]"                         # roottwin package + notebook/test tools
-python -m pytest -q                             # 65 tests
+python -m pytest -q                             # server, live plant, simulation
 
 python scripts/download_datasets.py             # ~23 MB into data/raw (git-ignored)
 python scripts/load_datasets.py                 # clean + load into TimescaleDB + data/processed

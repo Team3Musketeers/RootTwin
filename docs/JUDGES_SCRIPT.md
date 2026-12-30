@@ -36,13 +36,15 @@ Keep the words "in this simulation": the prices are invented, and the jury respe
 Agree first. It is true, and we calculated how true it is.
 
 **Français :** « Vous avez raison, et nous l'avons calculé. Celui qui regarde chaque pièce chaque jour ne rate rien : 0 panne sur 207. Une fois par semaine,
-c'est entre 11 et 91. Une fois par mois, entre 19 et 168. **Avec nos agents et un seul regard par semaine : entre 0 et 3.** Une usine a des milliers de
-pièces, personne ne les regarde toutes chaque jour. Les agents regardent toutes les cinq minutes, et ils ont dérangé un technicien deux ou trois fois en dix semaines. C'est une simulation, la méthode
+c'est entre 11 et 91. Une fois par mois, entre 19 et 168. **Avec nos agents et un seul regard par semaine : entre 0 et 3.**
+Dans des conditions difficiles, celles de la diapositive 7, c'est entre 53 et 147 sans agents, et entre 3 et 8 avec eux. Une usine a des milliers de
+pièces, personne ne les regarde toutes chaque jour. Les agents regardent toutes les cinq minutes, et ils ont dérangé un technicien deux à quatre fois en dix semaines. C'est une simulation, la méthode
 est écrite. »
 
 **English:** "You are right, and we calculated it. Whoever looks at every part every day misses nothing: 0 of 207. Once a week it is between 11 and 91. Once a
-month between 19 and 168. **With our agents and one look a week: between 0 and 3.** A plant has thousands of parts, nobody looks at all of them every day. The agents look
-every five minutes, and they called a technician two or three times in ten weeks. It is a simulation, and the method is written down."
+month between 19 and 168. **With our agents and one look a week: between 0 and 3.**
+In a difficult plant, the one on slide 7, it is between 53 and 147 without agents and between 3 and 8 with them. A plant has thousands of parts, nobody looks at all of them every day. The agents look
+every five minutes, and they called a technician two to four times in ten weeks. It is a simulation, and the method is written down."
 
 Show: [Limits](PROTOTYPE_LIMITS.md), section 4.2. The lower number holds when somebody always hears the last day of a part, the higher one when nobody does.
 
@@ -70,7 +72,7 @@ swapped the same evening, during the cleaning. 1,800 euros. It is a simulation, 
 | **Will it replace technicians?** | "It needs them: 529 checks by hand in 120 test runs. And only the person who does the work may lock a machine out." | Technician desk |
 | **What if the AI is wrong?** | "It was: six healthy parts in 120 tests. So a separate Guard checks each plan, a human approves, and the track record is on the screen. Trust is earned." | Manager desk: *What the agents may do alone* |
 | **Is it real AI?** | "Statistics that notice, Bayes that names the cause, simulation that plans, an agent that says no. We chose methods we can test. A language model may explain, it does not decide." | Type a question into *Ask the agents* |
-| **What if the language model invents a number?** | "Then nobody sees it. The server compares every number in the sentence with what the agents calculated, and throws the sentence away. The calculated answer is always below." | Slide 5. Only with credentials: [README](../README.md) |
+| **What if the language model invents a number?** | "The server compares every number in the sentence with what the agents calculated, and throws the sentence away if one is new. It cannot notice a calculated number in the wrong place, so the calculated answer always stands below." | Slide 5. Only with credentials: [README](../README.md) |
 | **Why no reinforcement learning?** | "We tried. It stopped the line 14 % more than waiting for the failure. So it does not decide." | Slide 14 |
 | **What does it cost?** | "A pilot: one line, six weeks, reading only, €9,900. Then €450 per line and month. Our hypothesis, no customer has seen it. One prevented stop pays for the year if an hour costs you €4,000." | Slide 10, [business model](BUSINESS_MODEL.md) |
 | **What if it is something new?** | "Then they say: I do not know this pattern, please look. A person names it once, and from then on they look for it at every machine." | *More situations*, *The stranger* |
@@ -84,8 +86,8 @@ swapped the same evening, during the cleaning. 1,800 euros. It is a simulation, 
 ## If there are two more minutes
 
 1. **Live:** `?ops=live`, *Start it in this page*, *Break something*, choose a part, *Break it, quietly*. Let somebody from the jury choose. The agents only get
-   the messages of the controller. In our test of 34 failures half were noticed within 40 seconds and nine of ten within 90 (24 hours of wear, 5 hours a
-   minute). Not the conveyor shaft: it has no sensor nearby, and that is worth saying too.
+   the messages of the controller. In our test of 34 failures half were noticed within 40 seconds and 30 within 90 (24 hours of wear, 5 hours a
+   minute). Never the shaft of the conveyor and the seal of the palletiser: no sensor nearby, and that is worth saying too.
 2. **A real machine in the room:** `?ops=listen` on a phone or the laptop. A fan or a coffee machine runs for half a minute, then hold a sheet of paper into the
    air stream. Without a machine: *No machine here: use an example*.
 
@@ -94,5 +96,5 @@ swapped the same evening, during the cleaning. 1,800 euros. It is a simulation, 
 - [ ] Open `?ops&lang=fr` once and click *Commencer le poste* and *Suivant*: everything is loaded then.
 - [ ] Graphics setting chosen. Window full screen (F11). Notifications off.
 - [ ] `?ops=show&lang=fr` open in a second tab as plan B. A hidden tab costs nothing.
-- [ ] No internet needed: started from `Start-Control-Room.cmd`, everything is local.
+- [ ] After the last change: `Start-Control-Room.cmd` once **with** internet, it installs and builds. Then again with Wi-Fi off: from now on everything is local.
 - [ ] The listening page needs the microphone: allow it once before, in the same browser.

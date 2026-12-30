@@ -8,19 +8,19 @@ Comptez une heure pour la première et vingt minutes pour la seconde. Les cases 
 # A. Essai sur une machine réelle (1 heure)
 
 **Ce que l'essai montre :** l'agent qui veille dans la salle de contrôle remarque un changement sur une machine que personne n'a simulée.
-**Ce qu'il ne montre pas :** le nom de la pièce, ni le temps qui reste. Un téléphone entend toute la pièce, pas seulement la machine.
+**Ce qu'il ne montre pas :** le nom de la pièce, ni le temps qui reste. Un téléphone entend tout le local, pas seulement la machine.
 
 ### Matériel
 
 - Un ventilateur de table **avec sa grille**, ou un petit moteur, une pompe d'aquarium, une hotte
 - Un téléphone ou un portable, avec la page <https://team3musketeers.github.io/RootTwin/?ops=listen&lang=fr>
-- Une feuille de papier, un chronomètre, une deuxième personne, une pièce calme
+- Une feuille de papier, un chronomètre, une deuxième personne, un local calme
 
 ### Sécurité
 
 - La grille reste en place. **Rien ne passe à travers, rien ne touche les pales.** La feuille se tient dans le souffle, à 20 cm devant la grille.
 - On n'ouvre pas la machine, on ne touche à aucun fil, on ne bloque pas le moteur.
-- Dans un atelier : seulement avec la personne responsable, derrière la ligne, et la machine reste entre ses mains.
+- Dans un atelier : seulement avec la personne responsable, derrière le marquage au sol, et la machine reste entre ses mains.
 
 ### Déroulement
 
@@ -48,7 +48,7 @@ eux, on ne sait pas si l'agent crie toujours. Pour l'ordre, mélanger dix bouts 
 
 Machine : ______________ Téléphone : ______________ Date et lieu : ______________
 
-**Résultat :** entendu ___ fois sur 5. Fausses alarmes ___ sur 5. Délai du milieu : ___ secondes.
+**Résultat :** entendu ___ fois sur 5. Fausses alarmes ___ sur 5. Délai médian : ___ secondes.
 
 ### Ce qu'on peut dire ensuite
 
